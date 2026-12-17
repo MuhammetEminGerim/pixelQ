@@ -44,6 +44,12 @@ namespace Filiz
         public GameUI UI;
         public AudioDirector Audio;
         public ZombieSystem Zombies;
+        public SkyBackdrop Sky;
+
+        public const float CamPitch = 14.5f;
+        public const float CamYaw = 45f;
+        public const float CamDist = 14.5f;
+        public const float CamLift = 1.15f;
 
         public Vector3 Focus;
         public bool PointerOverUI;
@@ -105,10 +111,10 @@ namespace Filiz
             var camGo = new GameObject("MainCamera");
             camGo.tag = "MainCamera";
             Cam = camGo.AddComponent<Camera>();
-            Cam.orthographic = true;
-            Cam.orthographicSize = 6.2f;
-            Cam.nearClipPlane = 0.1f;
-            Cam.farClipPlane = 120f;
+            Cam.orthographic = false;
+            Cam.fieldOfView = 45f;
+            Cam.nearClipPlane = 0.2f;
+            Cam.farClipPlane = 150f;
             Cam.clearFlags = CameraClearFlags.SolidColor;
             Cam.backgroundColor = Cfg.UnderPlane;
             Cam.allowMSAA = false;
@@ -119,8 +125,8 @@ namespace Filiz
             Cam.aspect = (float)Cfg.RTW / Cfg.RTH;
             camGo.AddComponent<PixelCamFx>();
             camGo.AddComponent<AudioListener>();
-            camForward = Quaternion.Euler(35.264f, 45f, 0f) * Vector3.forward;
-            camGo.transform.rotation = Quaternion.Euler(35.264f, 45f, 0f);
+            camForward = Quaternion.Euler(CamPitch, CamYaw, 0f) * Vector3.forward;
+            camGo.transform.rotation = Quaternion.Euler(CamPitch, CamYaw, 0f);
 
             // ---- günes / ay
             var sunGo = new GameObject("Sun");
@@ -144,6 +150,8 @@ namespace Filiz
             Audio.Init(this);
             Zombies = new GameObject("Zombies").AddComponent<ZombieSystem>();
             Zombies.Init(this, Grid, View, Clock, Player);
+            Sky = new GameObject("Sky").AddComponent<SkyBackdrop>();
+            Sky.Init(this, Cam);
 
             Focus = Cfg.CampCenter;
             bool testMode = selfTest || persistTest || shotsDir != null;
@@ -629,7 +637,8 @@ namespace Filiz
             Focus = Vector3.Lerp(Focus, target, 1f - Mathf.Exp(-5f * dt));
             float lim = Cfg.N * 0.5f - 7.5f;
             Vector3 cf = new Vector3(Mathf.Clamp(Focus.x, -lim, lim), 0f, Mathf.Clamp(Focus.z, -lim, lim));
-            Cam.transform.position = cf - camForward * 30f;
+            Vector3 lookTarget = cf + new Vector3(0f, CamLift, 0f);
+            Cam.transform.position = lookTarget - camForward * CamDist;
         }
 
         // ------------------------------------------------------------------ kalicilik testi (kaydet -> sahneyi yeniden yükle -> devam et)
@@ -710,10 +719,29 @@ namespace Filiz
             Player.inputLock = 999f;
             yield return new WaitForSecondsRealtime(0.6f);
 
-            // ekran merkezi -> oyuncu (fare isinlama matematiği)
+            // ekran -> zemin -> ekran turu (perspektif kamerada oyuncunun ayak noktasi; fare isinlama matematigi)
+            Vector3 vp = Cam.WorldToViewportPoint(new Vector3(Player.Pos.x, 0f, Player.Pos.z));
             Vector3 gp;
-            bool ok = ScreenToGround(new Vector2(Cfg.RTW * 0.5f, Cfg.RTH * 0.5f), out gp);
-            Check(ref pass, ref fail, ok && Vector3.Distance(gp, Player.Pos) < 0.12f, "screen-center-to-ground gp=" + gp + " player=" + Player.Pos);
+            bool ok = ScreenToGround(new Vector2(vp.x * Cfg.RTW, vp.y * Cfg.RTH), out gp);
+            Check(ref pass, ref fail, ok && Vector3.Distance(gp, Player.Pos) < 0.12f, "screen-to-ground roundtrip gp=" + gp + " player=" + Player.Pos + " vp=" + vp);
+
+            // ---- kamera: egik 2.5D perspektif + gökyüzü + sis
+            float pitch = Mathf.DeltaAngle(0f, Cam.transform.eulerAngles.x);
+            float halfFov = Cam.fieldOfView * 0.5f * Mathf.Deg2Rad;
+            float horizonFromTop = 0.5f - Mathf.Tan(pitch * Mathf.Deg2Rad) / Mathf.Tan(halfFov) * 0.5f;
+            Ray topRay = Cam.ViewportPointToRay(new Vector3(0.5f, 1f, 0f));
+            Check(ref pass, ref fail, !Cam.orthographic && Mathf.Abs(Cam.fieldOfView - 45f) < 0.01f && Mathf.Abs(pitch - 14.5f) < 0.1f
+                && Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, 45f)) < 0.1f && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 150f) < 0.01f,
+                "camera perspective fov=" + Cam.fieldOfView + " pitch=" + pitch.ToString("0.0") + " yaw=" + Cam.transform.eulerAngles.y.ToString("0.0"));
+            Check(ref pass, ref fail, topRay.direction.y > 0.05f && horizonFromTop > 0.15f && horizonFromTop < 0.24f,
+                "top ray points into sky & horizon sits in top ~20-25% (topRayY=" + topRay.direction.y.ToString("0.000") + " horizonFromTop=" + (horizonFromTop * 100f).ToString("0.0") + "%)");
+            Color horCol = SkyPalette.HorizonAt(Clock.hour, RotMode);
+            float fogDiff = Mathf.Abs(RenderSettings.fogColor.r - horCol.r) + Mathf.Abs(RenderSettings.fogColor.g - horCol.g) + Mathf.Abs(RenderSettings.fogColor.b - horCol.b);
+            Check(ref pass, ref fail, RenderSettings.fog && RenderSettings.fogMode == FogMode.Linear && Mathf.Abs(RenderSettings.fogStartDistance - 26f) < 0.01f
+                && Mathf.Abs(RenderSettings.fogEndDistance - 72f) < 0.01f && fogDiff < 0.03f,
+                "linear fog 26..72 synced to horizon color (diff=" + fogDiff.ToString("0.000") + ")");
+            Check(ref pass, ref fail, Sky != null && Sky.Ready && Sky.StarCount >= 40 && Sky.StarCount <= 60 && Sky.CloudCount >= 10 && Sky.CloudCount <= 14,
+                "SkyBackdrop ready: stars=" + (Sky != null ? Sky.StarCount : 0) + " clouds=" + (Sky != null ? Sky.CloudCount : 0));
 
             // yön eşlemesi: W ekranda yukarı, D ekranda sağa gitmeli (kameranin gerçek eksenlerine göre)
             Transform ct = Cam.transform;
@@ -1000,7 +1028,7 @@ namespace Filiz
             yield return new WaitForSecondsRealtime(1.0f);
             yield return Shot("03_farm.png");
 
-            Clock.SetHour(19.1f);
+            Clock.SetHour(18.8f);
             yield return new WaitForSecondsRealtime(0.8f);
             yield return Shot("04_dusk.png");
 

@@ -213,13 +213,19 @@ namespace Filiz
         {
             if (inp.sqrMagnitude < 0.0001f) return Vector3.zero;
             Transform ct = Game.Cam.transform;
+            // ileri yönü: kameranin ileri ekseninin zemine izdüsümü (dik bakista yedek: ct.up)
+            Vector3 f = ct.forward;
+            f.y = 0f;
+            if (f.sqrMagnitude < 0.0004f)
+            {
+                f = ct.up;
+                f.y = 0f;
+            }
+            f.Normalize();
             Vector3 r = ct.right;
             r.y = 0f;
             r.Normalize();
-            Vector3 u = ct.up;
-            u.y = 0f;
-            u.Normalize();
-            return (r * inp.x + u * inp.y).normalized;
+            return (r * inp.x + f * inp.y).normalized;
         }
 
         void HandleMovement(float dt)
@@ -508,7 +514,7 @@ namespace Filiz
             // fare dünya görüntüsünün (letterbox) dışındaysa hedefleme yapma
             if (px < 0f || py < 0f || px > Cfg.RTW || py > Cfg.RTH) { HasHover = false; return; }
             Ray ray = Game.Cam.ScreenPointToRay(new Vector3(px, py, 0f));
-            if (ray.direction.y > -1e-4f) { HasHover = false; return; }
+            if (ray.direction.y > -0.006f) { HasHover = false; return; } // ufuk ve üstü: gök (hedef yok)
             float tg = -ray.origin.y / ray.direction.y;
             if (tg < 0f) { HasHover = false; return; }
             Vector3 gp = ray.origin + ray.direction * tg;
@@ -516,10 +522,11 @@ namespace Filiz
             Vector2Int gc = Cfg.CellOf(gp);
             Vector2Int best = gc;
             float bestT = tg;
-            // önce zemine değil, nesnelerin gövdelerine/kütlelerine çarpan isini tercih et (ağacın tepesine tıklayınca ağaç seçilsin)
-            for (int dz = -2; dz <= 2; dz++)
+            // Önce zemine değil, nesnelerin gövdelerine/kütlelerine çarpan isini tercih et (ağacın tepesine tıklayınca ağaç seçilsin).
+            // Egik kamerada nesnenin tepesi, zemin isinini kameraya dogru (negatif x/z) çok geride kesebilir; bu yüzden pencere genis.
+            for (int dz = -16; dz <= 2; dz++)
             {
-                for (int dx = -2; dx <= 2; dx++)
+                for (int dx = -16; dx <= 2; dx++)
                 {
                     int ix = gc.x + dx, iz = gc.y + dz;
                     if (!Grid.InPlay(ix, iz)) continue;

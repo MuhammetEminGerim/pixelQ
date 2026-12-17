@@ -418,8 +418,8 @@ namespace Filiz
                 Lbl(new Rect(r.x, r.y + 70f, slot, 30f), Loc.T("tool_" + i), 21, sel ? ColText : ColDim, TextAnchor.MiddleCenter, sel);
             }
 
-            // sol alt: hedef bilgisi
-            Rect hi = new Rect(m, vh - m - 92f, 604f, 92f);
+            // sol alt: hedef bilgisi — x = 26..580 (genislik 554; hotbar 666'da baslar -> 86px bosluk)
+            Rect hi = new Rect(m, vh - m - 92f, 554f, 92f);
             Panel(hi, ColPanel);
             string t1 = HoverInfo();
             string t2;
@@ -427,13 +427,14 @@ namespace Filiz
             else if (g.Player.HasHover && !g.Player.IsHoverInReach()) t2 = Loc.T("click_walk");
             else t2 = Loc.T("tool_" + g.Player.SelectedTool + "_desc");
             if (string.IsNullOrEmpty(t1)) t1 = Loc.T("h_grass");
-            Lbl(new Rect(hi.x + 20f, hi.y + 10f, hi.width - 40f, 38f), t1, 27, new Color(1f, 0.93f, 0.74f, 1f), TextAnchor.MiddleLeft, true);
-            Lbl(new Rect(hi.x + 20f, hi.y + 48f, hi.width - 40f, 32f), t2, 21, ColDim);
+            Lbl(new Rect(hi.x + 18f, hi.y + 10f, hi.width - 34f, 38f), t1, 24, new Color(1f, 0.93f, 0.74f, 1f), TextAnchor.MiddleLeft, true);
+            Lbl(new Rect(hi.x + 18f, hi.y + 49f, hi.width - 34f, 30f), t2, 19, ColDim);
 
-            // sag alt: ipuçlari
-            float hx = vw - m - 840f;
-            Lbl(new Rect(hx, vh - m - 56f, 840f, 28f), Loc.T("ctrl_line1"), 19, new Color(1f, 0.96f, 0.88f, 0.66f), TextAnchor.MiddleRight, false, true);
-            Lbl(new Rect(hx, vh - m - 28f, 840f, 28f), Loc.T("ctrl_line2"), 19, new Color(1f, 0.96f, 0.88f, 0.66f), TextAnchor.MiddleRight, false, true);
+            // sag alt: kontrol ipuçlari — x = 1290..1894 (genislik 604; hotbar 1254'te biter -> 36px bosluk)
+            Rect hint = new Rect(vw - m - 604f, vh - m - 76f, 604f, 76f);
+            Panel(hint, ColPanel);
+            Lbl(new Rect(hint.x + 14f, hint.y + 8f, hint.width - 28f, 28f), Loc.T("hint_br_1"), 20, new Color(1f, 0.96f, 0.88f, 0.88f), TextAnchor.MiddleCenter);
+            Lbl(new Rect(hint.x + 14f, hint.y + 39f, hint.width - 28f, 28f), Loc.T("hint_br_2"), 20, new Color(1f, 0.96f, 0.88f, 0.72f), TextAnchor.MiddleCenter);
 
             // insa paneli
             if (g.Player.Build != BuildKind.None) DrawBuildPanel();
@@ -468,8 +469,8 @@ namespace Filiz
             if (p.Build != BuildKind.None)
             {
                 BuildKind k = p.Build;
-                string extra = p.HasHover ? (p.CanBuild(p.HoverCell, k) ? "  ·  " + Loc.T("ok_yes") : "  ·  " + Loc.T("ok_no")) : "";
-                return Loc.T("b_" + Cfg.BuildIndex(k)) + "  ·  " + CostStr(k) + extra;
+                string extra = p.HasHover ? (p.CanBuild(p.HoverCell, k) ? " · " + Loc.T("ok_yes") : " · " + Loc.T("ok_no")) : "";
+                return Loc.T("b_" + Cfg.BuildIndex(k)) + " · " + CostStr(k) + extra;
             }
             if (!p.HasHover) return "";
             int ix = p.HoverCell.x, iz = p.HoverCell.y;

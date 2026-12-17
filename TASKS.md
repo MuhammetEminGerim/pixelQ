@@ -6,7 +6,7 @@
 
 ## Phase 1 — Visual Leap & Clean Foundation
 
-### [TODO] TASK-01: Fix HUD Overlap + Tilted 2.5D Sky Camera & Procedural Pixel Sky
+### [DONE] TASK-01: Fix HUD Overlap + Tilted 2.5D Sky Camera & Procedural Pixel Sky
 **Goal:** Immediately fix the broken bottom-right HUD overlap and upgrade the flat top-down camera into a vibrant **tilted 2.5D perspective camera** where the **pixel sky, sun/moon, stars, drifting clouds, and distant silhouettes** are clearly visible at the top ~20–25% of the screen.
 
 **Exact Requirements:**

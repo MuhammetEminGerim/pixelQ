@@ -94,7 +94,13 @@ namespace Filiz
             amb = Color.Lerp(amb, ambDusk, twilight * 0.45f);
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = amb;
-            RenderSettings.fog = false;
+
+            // ufukla uyumlu hafif dogrusal mesafe sisi (gökyüzü kaplamasi unlit/no-fog oldugundan etkilenmez)
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogStartDistance = 26f;
+            RenderSettings.fogEndDistance = 72f;
+            RenderSettings.fogColor = SkyPalette.HorizonAt(hour, game != null && game.RotMode);
         }
     }
 }
