@@ -48,11 +48,42 @@
 
 ## Phase 2 — Hades / Brotato Combat Core & Pixel VFX
 
-### [PENDING] TASK-02: Snappy Combat Feel (Dash, Slash Arc, Hit-Stop, Knockback, Floating Damage Numbers)
-- New files: `Assets/Scripts/Combat/CombatSystem.cs`, `Assets/Scripts/Combat/DamageNumbers.cs`.
-- Space/Right-Click or Shift-tap **Dash** with brief i-frames, ghost trail, cooldown indicator.
-- Smooth directional/mouse-aimed melee cleave (wider arc, hits multiple Rots), crisp **hit-stop** (30–50ms micro-freeze), camera micro-shake, knockback, flash, and floating pixel damage numbers.
-- Rots become faster/more varied and spawn in rhythmic night waves (still zero-punishment on faint).
+### [TODO] TASK-02: Snappy Hades/Brotato Combat Core (Dash, Cleave Arc, Hit-Stop, Micro-Shake, Damage Numbers)
+**Goal:** Transform Rot combat from clunky single-target clicks into snappy, rhythmic, flow-state action (*Hades / Brotato / UBERMOSH* feel) while keeping daytime cozy farming 100% intact.
+
+**Exact Requirements:**
+1. **New Module `Assets/Scripts/Combat/CombatSystem.cs` (≤ 320 lines):**
+   - **Dash (Space tap while moving, or Right-Click when not building, or `Q`/Shift-tap — keep `Space` tool-use intact when standing still OR bind Dash cleanly to `Right-Click` (when not in Build mode) + `Q` key, and show `Sağ tık / Q: Atıl` / `R-Click / Q: Dash` in controls!):**
+     - Wait: `Space` is currently "use tool in front" and `SelfTest` may check Space — so bind **Dash** to **`Right-Click` (when `Build == BuildKind.None`) AND `Q` key** (plus `LeftControl` as alt), keeping `Space` and `WASD` + `Shift` sprint 100% backwards-compatible!
+     - Dash impulse: fast burst (`~3.4` tiles over `0.16s`) along current movement direction (or facing/mouse direction if standing still), with `0.22s` invulnerability (`Player.Invuln`), `0.75s` cooldown, crisp dust trail particles, and subtle squash/stretch visual lean.
+     - Safe collision: steps smoothly through `Player.TryMove(...)` so the player can NEVER clip into solid walls/trees/water.
+   - **Cleave Melee Slash Arc (Hades / UBERMOSH feel):**
+     - When attacking with Axe/Tool (slot 5) OR clicking near a Rot with any tool, perform a **directional melee cleave arc** (`range ~2.25m`, `arc ~130°` toward mouse/facing) that can hit **multiple Rots at once**!
+     - Spawn a crisp **pixel-art slash arc mesh/quad** (using `FilizSkySprite` / procedural curved 16×16 point-filtered pixel slash texture) sweeping in front of the player for `0.14s`, tinted warm gold/white.
+     - Add a **0.35s combo rhythm** (alternating left→right / right→left slash flip, 3rd hit deals `+1` bonus crit damage with golden spark!).
+   - **Game Feel ("Juice"):**
+     - **Hit-Stop:** `0.035s` micro hit-stop (`hitStopTimer` pausing combat/zombie/player movement updates cleanly without freezing UI or coroutines — do NOT set `Time.timeScale = 0` so tests/coroutines never stall!).
+     - **Camera Micro-Shake:** Small damped trauma offset applied in `GameBootstrap.Update()` (`Cam.transform.position += Combat.ShakeOffset`), subtle on hits (`0.08–0.16m`) and dash (`0.04m`).
+     - **Smooth Knockback on Rots:** Give `Z` a `knockVel` velocity decay (instead of instant teleporting) so Rots slide back cleanly with hit flash + dust.
+   - **Optional Auto-Swing Flow:** Holding left-click while in Rot combat swings smoothly on cooldown (`0.34s`).
+2. **New Module `Assets/Scripts/Combat/DamageNumbers.cs` (≤ 180 lines):**
+   - Lightweight pooled floating pixel-style damage numbers rendered in `GameUI` (or world-to-screen IMGUI overlay in `1920×1080` virtual coords using `Cam.WorldToViewportPoint` mapped to `ViewRect`).
+   - Pops upward with slight horizontal spread + scale bounce, white for normal hits (`2`), bright gold for 3rd-hit crits (`3!`), red for player damage (`-1`).
+3. **HUD Dash Cooldown Indicator (`Assets/Scripts/UI/GameUI.cs`):**
+   - In `RotMode` (or always when dash is on cooldown), show a sleek compact **Dash ready/cooldown pip** neatly tucked beside the hearts under the top-left clock panel (zero overlap!).
+4. **Camp Visual Polish (`Assets/Scripts/Core/GameBootstrap.cs`):**
+   - In `PlaceInitialCamp()`, move the initial `Tent` behind the camp center relative to the camera (e.g. `CampCell.x - 1, CampCell.y + 1` or `CampCell.x + 1, CampCell.y + 2` where it doesn't sit in front of the player at `CampCenter` — verify in `02_morning.png` that the player's full body & campfire are clearly visible without the tent roof blocking them, while keeping `PersistTest` cell `(22, 23)` and `SelfTest` intact!).
+5. **Localization & Self-Tests (`Cfg.cs`, `GameBootstrap.cs`):**
+   - Add TR+EN keys for dash hint (`hint_br_1` / `hint_br_2` updated within `604px`), crit/dash feedback.
+   - Add `SelfTest` checks for: `CombatSystem` initialized, `TryDash()` moves player safely & triggers cooldown + invuln, `CleaveAttack()` hits multiple Rots and spawns damage numbers, `hitStop` and `ShakeOffset` decay cleanly to 0.
+   - Capture a combat action moment in `shots/06_rot.png` (showing slash arc + floating damage numbers + Rots!).
+
+**Acceptance Criteria:**
+- Dash feels crisp, cannot clip walls, has clear visual trail + HUD pip.
+- Cleave hits multiple Rots with visible pixel slash arc, floating damage numbers, micro hit-stop, and camera micro-shake.
+- Player is clearly visible at camp (not hidden behind tent roof) in `02_morning.png`.
+- `06_rot.png` clearly shows live action (slash arc and/or damage numbers).
+- Zero HUD overlap, 0 compile errors, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
 ### [PENDING] TASK-03: Pixel VFX System (`pixelfx`-Style Animated Sprite Effects)
 - New files: `Assets/Scripts/VFX/PixelVfxSystem.cs`, `Assets/Scripts/VFX/PixelVfxLibrary.cs` (plus optional `tools/import_pixelfx.py` or procedural frame-by-frame pixel sprite-sheet generator matching `patch-gg/pixelfx` quality).
