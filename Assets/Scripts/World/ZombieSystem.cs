@@ -20,6 +20,8 @@ namespace Filiz
             public float yaw, bobPhase, hurtT, blockedT, sidestepT, sidestepDir = 1f, atkCd, dieT, dieDur, phase;
             public int hp = 3;
             public bool burning;
+            public Vector3 knockVel;
+            public float knockT;
         }
 
         readonly List<Z> zs = new List<Z>();
@@ -198,7 +200,8 @@ namespace Filiz
                 Player.TakeHit(new Vector3(z.pos.x, 0f, z.pos.z));
             }
 
-            Vector3 want = z.pos + dir * sp * dt;
+            Vector3 kbv = z.knockT > 0f ? z.knockVel : Vector3.zero;
+            Vector3 want = z.pos + dir * sp * dt + kbv * dt;
             Vector3 np = z.pos;
             Vector3 tx = new Vector3(want.x, 0f, z.pos.z);
             if (Grid.CanStand(tx, 0.28f)) np = tx;
@@ -206,6 +209,11 @@ namespace Filiz
             if (Grid.CanStand(tz, 0.28f)) np = tz;
             float moved = Vector3.Distance(np, z.pos);
             z.pos = np;
+            if (z.knockT > 0f)
+            {
+                z.knockT -= dt;
+                z.knockVel = Vector3.Lerp(z.knockVel, Vector3.zero, dt * 6f);
+            }
 
             if (moved < sp * dt * 0.4f && d > 1.0f)
             {
@@ -289,12 +297,19 @@ namespace Filiz
         void Hit(Z z, Vector3 from)
         {
             int dmg = Game.Player.SelectedTool == (int)Tool.Axe ? 2 : 1;
+            DamageZ(z, from, dmg, 5f);
+        }
+
+        /// <summary>Tek bir Rota hasar + kaygan savrulma + hit flash + ölüm uygular.</summary>
+        void DamageZ(Z z, Vector3 from, int dmg, float knock)
+        {
             z.hp -= dmg;
             z.hurtT = 0.22f;
             Vector3 kb = new Vector3(z.pos.x - from.x, 0f, z.pos.z - from.z);
-            if (kb.sqrMagnitude > 0.0001f) kb = kb.normalized * 0.55f;
-            Vector3 np = z.pos + kb;
-            if (Grid.CanStand(np, 0.28f)) z.pos = np;
+            if (kb.sqrMagnitude > 0.0001f) kb = kb.normalized * knock;
+            else kb = Vector3.forward * knock;
+            z.knockVel = kb;
+            z.knockT = 0.22f;
             Game.Sfx("hit");
             Particles.Emit(z.pos + Vector3.up * 0.8f, H("b6e26a"), 5, 1.6f, 0.4f, 0.08f, 6f, 2f);
             if (z.hp <= 0)
@@ -306,6 +321,34 @@ namespace Filiz
                 Destroy(z.root.gameObject);
                 zs.Remove(z);
             }
+        }
+
+        /// <summary>Klev yayı: menzil + açı içindeki tüm Rotlara hasar verir, vurulan konumları doldurur.</summary>
+        public int CleaveHits(Vector3 origin, Vector3 facing, float range, float arcDeg, int damage, List<Vector3> hitPositions)
+        {
+            hitPositions.Clear();
+            if (Game.State != GameState.Playing) return 0;
+            Vector3 f = facing;
+            f.y = 0f;
+            if (f.sqrMagnitude < 0.0001f) f = Vector3.forward;
+            f.Normalize();
+            float half = arcDeg * 0.5f;
+            int count = 0;
+            for (int i = zs.Count - 1; i >= 0; i--)
+            {
+                Z z = zs[i];
+                if (z.burning) continue;
+                float dx = z.pos.x - origin.x, dz = z.pos.z - origin.z;
+                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                if (d > range) continue;
+                Vector3 to = new Vector3(dx, 0f, dz);
+                if (to.sqrMagnitude < 0.0001f) to = f; else to /= d;
+                if (Vector3.Angle(f, to) > half) continue;
+                DamageZ(z, origin, damage, 6.5f);
+                hitPositions.Add(z.pos);
+                count++;
+            }
+            return count;
         }
     }
 }

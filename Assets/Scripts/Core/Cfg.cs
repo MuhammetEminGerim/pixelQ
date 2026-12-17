@@ -28,6 +28,23 @@ namespace Filiz
         public const float WalkSpeed = 4.1f;
         public const float SprintSpeed = 5.5f;
 
+        // ---- TASK-02: savas + kamera hissi
+        public const float ZoomMin = 11.5f;
+        public const float ZoomMax = 24.5f;
+        public const float CamDistDefault = 17.5f;
+        public const float CamPitchClose = 13.5f;
+        public const float CamPitchFar = 17.0f;
+        public const float DashCooldown = 0.75f;
+        public const float DashInvuln = 0.22f;
+        public const float DashDuration = 0.16f;
+        public const float DashSpeed = 21.25f;   // ~3.4 tile / 0.16s
+        public const float CleaveRange = 2.25f;
+        public const float CleaveArc = 130f;
+        public const float SlashDuration = 0.14f;
+        public const float HitStopTime = 0.035f;
+        public const float ComboWindow = 0.55f;
+        public const float SwingCd = 0.34f;
+
         public static readonly Vector3 CampCenter = new Vector3(0.5f, 0f, 0.5f);
         public static readonly Vector2Int CampCell = new Vector2Int(N / 2, N / 2);
 
@@ -167,8 +184,10 @@ namespace Filiz
             {"f_far", new[]{"Çok uzak — biraz yaklaş", "Too far — get closer"}},
             {"f_no_path", new[]{"Oraya yürüyemem", "Can't walk there"}},
             {"click_walk", new[]{"Sol tık: yürü ve uygula · Shift+tık: sadece yürü", "LMB: walk & use · Shift+LMB: walk only"}},
-            {"hint_br_1", new[]{"WASD: Yürü · Sol tık: Uygula · Shift+tık: Yürü", "WASD: Move · LMB: Use · Shift+LMB: Walk"}},
-            {"hint_br_2", new[]{"E: Kullan · B: İnşa · 1-5: Alet · Esc: Menü", "E: Use · B: Build · 1-5: Tool · Esc: Menu"}},
+            {"hint_br_1", new[]{"Sağ tık / Q: Atıl · Sol tık: Uygula · Tekerlek: Zoom", "R-Click / Q: Dash · LMB: Use · Wheel: Zoom"}},
+            {"hint_br_2", new[]{"Shift+Teker: Alet · E: Kullan · B: İnşa · Esc: Menü", "Shift+Wheel: Tool · E: Use · B: Build · Esc: Menu"}},
+            {"hud_dash", new[]{"Atıl", "Dash"}},
+            {"hud_dash_ready", new[]{"Hazır", "Ready"}},
             {"f_seed_empty", new[]{"Tohumun kalmadı", "You're out of seeds"}},
             {"f_need_soil", new[]{"Önce çapayla toprağı sür", "Till the soil with the hoe first"}},
             {"f_need_grass", new[]{"Burada çayır yok", "No grass here"}},

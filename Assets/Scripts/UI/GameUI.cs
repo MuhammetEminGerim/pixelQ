@@ -263,6 +263,8 @@ namespace Filiz
             }
             DrawToasts();
 
+            if (g.Combat != null && g.Combat.Numbers != null) g.Combat.Numbers.Draw(g);
+
             GUI.matrix = oldM;
 
             g.PointerOverUI = false;
@@ -381,6 +383,18 @@ namespace Filiz
                     DrawTex(new Rect(hr.x - 2f, hr.y - 2f, hr.width + 4f, hr.height + 4f), new Color(0.05f, 0.04f, 0.06f, 0.8f));
                     DrawTex(new Rect(hr.x + 2f, hr.y + 2f, hr.width - 4f, hr.height - 4f), i < g.Player.Hp ? new Color(0.9f, 0.34f, 0.34f, 1f) : new Color(0.28f, 0.2f, 0.22f, 0.9f));
                 }
+            }
+
+            // Dash hazır/bekleme pip'i (kalplerin yanında)
+            if (g.RotMode && g.Combat != null)
+            {
+                float dx = m + 4f + Cfg.MaxHp * 36f + 8f;
+                Rect dp = new Rect(dx, clock.yMax + 14f, 28f, 28f);
+                float ready = g.Combat.DashReady01;
+                DrawTex(new Rect(dp.x - 2f, dp.y - 2f, dp.width + 4f, dp.height + 4f), new Color(0.05f, 0.04f, 0.06f, 0.8f));
+                Color dc = ready > 0.999f ? new Color(0.45f, 0.85f, 1f, 1f) : Color.Lerp(new Color(0.25f, 0.42f, 0.55f, 0.9f), new Color(0.45f, 0.85f, 1f, 1f), ready);
+                DrawTex(new Rect(dp.x + 3f, dp.y + 3f, (dp.width - 6f) * Mathf.Clamp01(ready), dp.height - 6f), dc);
+                Lbl(new Rect(dp.xMax + 8f, clock.yMax + 12f, 96f, 30f), Loc.T("hud_dash"), 16, ready > 0.999f ? ColText : ColDim, TextAnchor.MiddleLeft, false);
             }
 
             // sag üst: kaynaklar (pixel ikonlar)

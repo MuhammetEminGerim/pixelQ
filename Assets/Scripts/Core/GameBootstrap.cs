@@ -45,11 +45,12 @@ namespace Filiz
         public AudioDirector Audio;
         public ZombieSystem Zombies;
         public SkyBackdrop Sky;
+        public CombatSystem Combat;
 
-        public const float CamPitch = 14.5f;
         public const float CamYaw = 45f;
-        public const float CamDist = 14.5f;
         public const float CamLift = 1.15f;
+        public float camDist = Cfg.CamDistDefault;
+        public float targetCamDist = Cfg.CamDistDefault;
 
         public Vector3 Focus;
         public bool PointerOverUI;
@@ -125,8 +126,9 @@ namespace Filiz
             Cam.aspect = (float)Cfg.RTW / Cfg.RTH;
             camGo.AddComponent<PixelCamFx>();
             camGo.AddComponent<AudioListener>();
-            camForward = Quaternion.Euler(CamPitch, CamYaw, 0f) * Vector3.forward;
-            camGo.transform.rotation = Quaternion.Euler(CamPitch, CamYaw, 0f);
+            float pitch0 = CameraPitch();
+            camForward = Quaternion.Euler(pitch0, CamYaw, 0f) * Vector3.forward;
+            camGo.transform.rotation = Quaternion.Euler(pitch0, CamYaw, 0f);
 
             // ---- günes / ay
             var sunGo = new GameObject("Sun");
@@ -150,6 +152,8 @@ namespace Filiz
             Audio.Init(this);
             Zombies = new GameObject("Zombies").AddComponent<ZombieSystem>();
             Zombies.Init(this, Grid, View, Clock, Player);
+            Combat = new GameObject("Combat").AddComponent<CombatSystem>();
+            Combat.Init(this, Player, Zombies, Grid);
             Sky = new GameObject("Sky").AddComponent<SkyBackdrop>();
             Sky.Init(this, Cam);
 
@@ -243,7 +247,8 @@ namespace Filiz
 
         void PlaceInitialCamp()
         {
-            SetObj(Cfg.CampCell.x - 1, Cfg.CampCell.y - 1, ObjType.Tent);
+            // Çadırı kamera bakışında kamp merkezinin ARKASINA (kuzey-doğu) taşı — oyuncuyu/gömme ateşini örtmesin.
+            SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y + 1, ObjType.Tent);
             SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y, ObjType.Campfire);
             SetObj(Cfg.CampCell.x, Cfg.CampCell.y + 2, ObjType.Workbench);
             SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y - 1, ObjType.Lantern);
@@ -589,6 +594,17 @@ namespace Filiz
             return true;
         }
 
+        // ------------------------------------------------------------------ kamera zoom
+        public float CameraPitch()
+        {
+            return Mathf.Lerp(Cfg.CamPitchClose, Cfg.CamPitchFar, Mathf.InverseLerp(Cfg.ZoomMin, Cfg.ZoomMax, camDist));
+        }
+
+        public void AdjustZoom(float wheel)
+        {
+            targetCamDist = Mathf.Clamp(targetCamDist - wheel * 4.5f, Cfg.ZoomMin, Cfg.ZoomMax);
+        }
+
         // ------------------------------------------------------------------ güncelleme
         void Update()
         {
@@ -598,6 +614,13 @@ namespace Filiz
             if ((shotsDir != null || selfTest) && Time.realtimeSinceStartup > autoQuitAt)
             {
                 Application.Quit();
+            }
+
+            // hit-stop: 0.035s donma (Time.timeScale asla değiştirilmez)
+            if (Combat != null && Combat.HitStop > 0f)
+            {
+                Combat.HitStop -= dt;
+                return;
             }
 
             if (Input.GetKeyDown(KeyCode.Escape))
@@ -625,7 +648,13 @@ namespace Filiz
             {
                 Clock.Tick(dt);
                 Zombies.Tick(dt);
+                if (Combat != null) Combat.Tick(dt);
             }
+
+            // yumuşak zoom
+            targetCamDist = Mathf.Clamp(targetCamDist, Cfg.ZoomMin, Cfg.ZoomMax);
+            camDist = Mathf.Lerp(camDist, targetCamDist, 1f - Mathf.Exp(-6f * dt));
+            float pitch = CameraPitch();
 
             Vector3 target;
             if (State == GameState.Title)
@@ -638,7 +667,10 @@ namespace Filiz
             float lim = Cfg.N * 0.5f - 7.5f;
             Vector3 cf = new Vector3(Mathf.Clamp(Focus.x, -lim, lim), 0f, Mathf.Clamp(Focus.z, -lim, lim));
             Vector3 lookTarget = cf + new Vector3(0f, CamLift, 0f);
-            Cam.transform.position = lookTarget - camForward * CamDist;
+            camForward = Quaternion.Euler(pitch, CamYaw, 0f) * Vector3.forward;
+            Cam.transform.rotation = Quaternion.Euler(pitch, CamYaw, 0f);
+            Vector3 shake = Combat != null ? Combat.ShakeOffset : Vector3.zero;
+            Cam.transform.position = lookTarget - camForward * camDist + shake;
         }
 
         // ------------------------------------------------------------------ kalicilik testi (kaydet -> sahneyi yeniden yükle -> devam et)
@@ -730,16 +762,17 @@ namespace Filiz
             float halfFov = Cam.fieldOfView * 0.5f * Mathf.Deg2Rad;
             float horizonFromTop = 0.5f - Mathf.Tan(pitch * Mathf.Deg2Rad) / Mathf.Tan(halfFov) * 0.5f;
             Ray topRay = Cam.ViewportPointToRay(new Vector3(0.5f, 1f, 0f));
-            Check(ref pass, ref fail, !Cam.orthographic && Mathf.Abs(Cam.fieldOfView - 45f) < 0.01f && Mathf.Abs(pitch - 14.5f) < 0.1f
+            Check(ref pass, ref fail, !Cam.orthographic && Mathf.Abs(Cam.fieldOfView - 45f) < 0.01f && Mathf.Abs(pitch - CameraPitch()) < 0.15f
                 && Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, 45f)) < 0.1f && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 150f) < 0.01f,
                 "camera perspective fov=" + Cam.fieldOfView + " pitch=" + pitch.ToString("0.0") + " yaw=" + Cam.transform.eulerAngles.y.ToString("0.0"));
             Check(ref pass, ref fail, topRay.direction.y > 0.05f && horizonFromTop > 0.15f && horizonFromTop < 0.24f,
                 "top ray points into sky & horizon sits in top ~20-25% (topRayY=" + topRay.direction.y.ToString("0.000") + " horizonFromTop=" + (horizonFromTop * 100f).ToString("0.0") + "%)");
             Color horCol = SkyPalette.HorizonAt(Clock.hour, RotMode);
             float fogDiff = Mathf.Abs(RenderSettings.fogColor.r - horCol.r) + Mathf.Abs(RenderSettings.fogColor.g - horCol.g) + Mathf.Abs(RenderSettings.fogColor.b - horCol.b);
-            Check(ref pass, ref fail, RenderSettings.fog && RenderSettings.fogMode == FogMode.Linear && Mathf.Abs(RenderSettings.fogStartDistance - 26f) < 0.01f
-                && Mathf.Abs(RenderSettings.fogEndDistance - 72f) < 0.01f && fogDiff < 0.03f,
-                "linear fog 26..72 synced to horizon color (diff=" + fogDiff.ToString("0.000") + ")");
+            Check(ref pass, ref fail, RenderSettings.fog && RenderSettings.fogMode == FogMode.Linear
+                && Mathf.Abs(RenderSettings.fogStartDistance - (camDist + 13f)) < 0.01f
+                && Mathf.Abs(RenderSettings.fogEndDistance - (camDist + 58f)) < 0.01f && fogDiff < 0.03f,
+                "linear fog scaled to camDist (diff=" + fogDiff.ToString("0.000") + ")");
             Check(ref pass, ref fail, Sky != null && Sky.Ready && Sky.StarCount >= 40 && Sky.StarCount <= 60 && Sky.CloudCount >= 10 && Sky.CloudCount <= 14,
                 "SkyBackdrop ready: stars=" + (Sky != null ? Sky.StarCount : 0) + " clouds=" + (Sky != null ? Sky.CloudCount : 0));
 
@@ -892,6 +925,70 @@ namespace Filiz
             yield return new WaitForSecondsRealtime(3.4f);
             Check(ref pass, ref fail, Player.Hp < hp0, "Rot reaches and hits player (hp " + hp0 + " -> " + Player.Hp + ")");
 
+            // ---- TASK-02: savas çekirdeği (dash, cleave, hit-stop, shake, zoom)
+            Check(ref pass, ref fail, Combat != null && Combat.Numbers != null, "CombatSystem + DamageNumbers initialized");
+
+            // dash: koridoru temizle, -z yönünde güvenli atılma
+            Player.Teleport(CampSpawnPoint());
+            for (int dz = 1; dz <= 4; dz++)
+            {
+                Vector2Int dc = new Vector2Int(Cfg.CampCell.x, Cfg.CampCell.y - dz);
+                int di = Grid.Idx(dc.x, dc.y);
+                Grid.obj[di] = ObjType.None; Grid.crop[di] = 0; Grid.terrain[di] = Terrain.Grass; Grid.watered[di] = false;
+                View.RefreshCell(dc.x, dc.y);
+            }
+            Player.Yaw = 180f;
+            Vector3 dashFrom = Player.Pos;
+            bool dashed = Combat.TryDash(Quaternion.Euler(0f, Player.Yaw, 0f) * Vector3.forward);
+            bool dashInvuln = Player.Invuln > 0f;
+            bool dashCd = Combat.DashCooldown > 0f;
+            float dashWait = 0f;
+            while (dashWait < 0.25f) { dashWait += Time.deltaTime; yield return null; }
+            float dashMoved = Vector3.Distance(Player.Pos, dashFrom);
+            Check(ref pass, ref fail, dashed && dashInvuln && dashCd && dashMoved > 2.2f,
+                "TryDash moves player safely + invuln + cooldown (moved=" + dashMoved.ToString("0.0") + " invuln=" + dashInvuln + " cd=" + dashCd + ")");
+
+            // cleave: 3 Rot, tek yay vuruşu çoğuna vurur + hasar sayilari
+            Player.Teleport(CampSpawnPoint());
+            Player.Hp = Cfg.MaxHp;
+            Player.Invuln = 0f;
+            Player.Yaw = 45f;
+            Vector3 fwd = Quaternion.Euler(0f, Player.Yaw, 0f) * Vector3.forward;
+            for (int zi = 0; zi < 3; zi++)
+            {
+                Vector3 off = Quaternion.Euler(0f, (zi - 1) * 40f, 0f) * fwd * 1.5f;
+                Zombies.DebugSpawn(Player.Pos + off);
+            }
+            yield return new WaitForSecondsRealtime(0.12f);
+            Player.SelectTool((int)Tool.Axe);
+            int dn0 = Combat.Numbers.Count;
+            int cleaveHits = Combat.CleaveAttack(Player.Pos + fwd * 1.5f);
+            yield return new WaitForSecondsRealtime(0.05f);
+            Check(ref pass, ref fail, cleaveHits >= 2 && Combat.Numbers.Count > dn0,
+                "CleaveAttack hits multiple Rots + spawns damage numbers (hits=" + cleaveHits + " numbers=" + (Combat.Numbers.Count - dn0) + ")");
+
+            // hit-stop + shake sıfıra sönümlenmeli
+            Combat.TriggerHitStop();
+            Combat.AddTrauma(0.7f);
+            float jw = 0f;
+            while (jw < 0.6f) { jw += Time.deltaTime; yield return null; }
+            bool hsOk = Combat.HitStop <= 0f;
+            bool shakeOk = Combat.ShakeOffset.sqrMagnitude < 0.001f;
+            Check(ref pass, ref fail, hsOk && shakeOk, "hitStop + shake decay to 0");
+
+            // zoom kıskaçlari + varsayılan zoomda gökyüzü görünürlüğü
+            AdjustZoom(100f);
+            bool zMin = Mathf.Abs(targetCamDist - Cfg.ZoomMin) < 0.001f;
+            AdjustZoom(-100f);
+            bool zMax = Mathf.Abs(targetCamDist - Cfg.ZoomMax) < 0.001f;
+            targetCamDist = Cfg.CamDistDefault;
+            camDist = Cfg.CamDistDefault;
+            yield return new WaitForSecondsRealtime(0.1f);
+            float pz = Mathf.DeltaAngle(0f, Cam.transform.eulerAngles.x);
+            float hz = 0.5f - Mathf.Tan(pz * Mathf.Deg2Rad) / Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 0.5f;
+            Check(ref pass, ref fail, zMin && zMax && hz > 0.15f && hz < 0.24f,
+                "AdjustZoom clamps 11.5..24.5 & sky visible at default (hz=" + (hz * 100f).ToString("0.0") + "%)");
+
             // ---- kayit / ayarlar
             SaveSystem.OverrideDir = Path.Combine(Application.persistentDataPath, "filiz_selftest_tmp");
             forceSave = true;
@@ -1037,15 +1134,20 @@ namespace Filiz
             yield return new WaitForSecondsRealtime(1.2f);
             yield return Shot("05_night.png");
 
-            // Rotlu mod: gece zombileri
+            // Rotlu mod: gece zombileri + aktif savas anı (slash arc + hasar sayilari)
             RotMode = true;
-            Player.Hp = 4;
+            Player.Hp = Cfg.MaxHp;
             Player.SelectTool(4);
             Clock.SetHour(22f);
-            Zombies.DebugSpawn(new Vector3(3.6f, 0f, 2.6f));
-            Zombies.DebugSpawn(new Vector3(-2.6f, 0f, 2.4f));
-            Zombies.DebugSpawn(new Vector3(2.8f, 0f, -2.6f));
-            yield return new WaitForSecondsRealtime(2.0f);
+            Player.Teleport(CampSpawnPoint());
+            Player.Yaw = 45f;
+            Vector3 fwd = Quaternion.Euler(0f, Player.Yaw, 0f) * Vector3.forward;
+            Zombies.DebugSpawn(Player.Pos + fwd * 1.5f + new Vector3(0.7f, 0f, -0.4f));
+            Zombies.DebugSpawn(Player.Pos + fwd * 1.7f + new Vector3(-0.7f, 0f, 0.4f));
+            Zombies.DebugSpawn(Player.Pos + fwd * 2.0f);
+            yield return new WaitForSecondsRealtime(0.7f);
+            if (Combat != null) Combat.CleaveAttack(Player.Pos + fwd * 1.7f);
+            yield return new WaitForSecondsRealtime(0.06f);
             yield return Shot("06_rot.png");
 
             // insa modu

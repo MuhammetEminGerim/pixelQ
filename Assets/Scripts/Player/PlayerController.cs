@@ -67,6 +67,9 @@ namespace Filiz
             UpdateToolVisual();
         }
 
+        /// <summary>Dash squash/stretch ve görsel efektler için karakterin gövdesi.</summary>
+        public Transform Visual { get { return visual; } }
+
         Transform Pivot(string n, Transform parent, Vector3 lp)
         {
             var g = new GameObject(n);
@@ -186,6 +189,11 @@ namespace Filiz
         {
             float dt = Time.deltaTime;
             bool playing = Game != null && Game.State == GameState.Playing;
+            if (playing && Game.Combat != null && Game.Combat.HitStop > 0f)
+            {
+                // hit-stop: dünyayı 0.035s dondur (UI/coroutine'ler etkilenmez)
+                return;
+            }
             if (!playing)
             {
                 moving = false;
@@ -206,6 +214,17 @@ namespace Filiz
             HandleInput();
             UpdateFrameAndGhost();
             UpdateAnim(dt);
+        }
+
+        /// <summary>WASD/ok tuşu ham hareket vektörü (x=sag, y=ileri).</summary>
+        public Vector2 ReadMoveInput()
+        {
+            Vector2 inp = Vector2.zero;
+            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) inp.y += 1f;
+            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) inp.y -= 1f;
+            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) inp.x += 1f;
+            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) inp.x -= 1f;
+            return inp;
         }
 
         /// <summary>Girdi vektörünü (x=sag/sol, y=ileri/geri) kameranin gerçek sağ ve yukarı eksenlerinin zemin izdüşümüne çevirir.</summary>
@@ -230,11 +249,7 @@ namespace Filiz
 
         void HandleMovement(float dt)
         {
-            Vector2 inp = Vector2.zero;
-            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) inp.y += 1f;
-            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) inp.y -= 1f;
-            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) inp.x += 1f;
-            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) inp.x -= 1f;
+            Vector2 inp = ReadMoveInput();
             bool hasInput = inp.sqrMagnitude > 0.01f;
             if (hasInput) CancelAuto();
             moving = false;
@@ -453,6 +468,13 @@ namespace Filiz
             if (Grid.CanStand(p)) Pos = p;
         }
 
+        /// <summary>Güvenli çarpışmalı yer değiştirme (Dash gibi dış sistemler için).</summary>
+        public void MoveBy(Vector3 delta)
+        {
+            TryMove(delta.x, 0f);
+            TryMove(0f, delta.z);
+        }
+
         static bool RayAabb(Vector3 ro, Vector3 rd, Vector3 c, Vector3 he, out float tHit)
         {
             tHit = 0f;
@@ -569,12 +591,19 @@ namespace Filiz
 
         void HandleInput()
         {
+            // Tekerlek: Shift+Teker = alet değiştir, düz Teker = kamera zoom
+            float wheel = Input.GetAxis("Mouse ScrollWheel");
+            if (Mathf.Abs(wheel) > 0.01f && !Game.PointerOverUI)
+            {
+                bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                if (shift) { if (Build == BuildKind.None) SelectTool((SelectedTool + (wheel > 0f ? 4 : 1)) % 5); }
+                else Game.AdjustZoom(wheel);
+            }
+
             if (Build == BuildKind.None)
             {
                 for (int k = 0; k < 5; k++)
                     if (Input.GetKeyDown(KeyCode.Alpha1 + k)) SelectTool(k);
-                float wheel = Input.GetAxis("Mouse ScrollWheel");
-                if (Mathf.Abs(wheel) > 0.01f) SelectTool((SelectedTool + (wheel > 0f ? 4 : 1)) % 5);
                 if (Input.GetKeyDown(KeyCode.B))
                 {
                     StartBuild(BuildKind.Fence);
@@ -590,6 +619,18 @@ namespace Filiz
             }
 
             if (inputLock > 0f) return;
+
+            // Dash: Q / LeftControl / Sağ tık (inşa modu değilken)
+            bool dashKey = Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.LeftControl);
+            bool dashRmb = Input.GetMouseButtonDown(1) && Build == BuildKind.None && !Game.PointerOverUI;
+            if (dashKey || dashRmb)
+            {
+                if (Game.Combat != null && Game.Combat.TryDash(InputToWorld(ReadMoveInput())))
+                {
+                    CancelAuto();
+                    return;
+                }
+            }
 
             if (Input.GetKeyDown(KeyCode.E)) { CancelAuto(); TryInteractNearest(); return; }
 
@@ -614,11 +655,12 @@ namespace Filiz
                 if (Input.GetMouseButtonDown(0))
                 {
                     bool onZombie = Game.Zombies != null && Game.Zombies.IsZombieNear(HoverPoint);
-                    if (onZombie && Game.Zombies.TryHitAt(HoverPoint, Pos))
+                    if (onZombie && WithinReach(HoverCell, Cfg.Reach))
                     {
                         CancelAuto();
                         swing = 1f;
-                        actionCd = 0.25f;
+                        actionCd = 0.3f;
+                        if (Game.Combat != null) Game.Combat.CleaveAttack(HoverPoint);
                         return;
                     }
                     bool reach = WithinReach(HoverCell, Cfg.Reach);
@@ -629,13 +671,25 @@ namespace Filiz
                         return;
                     }
                     CancelAuto();
-                    if (onZombie) { swing = 1f; actionCd = 0.25f; return; }
+                    if (Game.RotMode && SelectedTool == (int)Tool.Axe)
+                    {
+                        swing = 1f; actionCd = 0.3f;
+                        if (Game.Combat != null) Game.Combat.CleaveAttack(HoverPoint);
+                        return;
+                    }
                     UseToolOn(HoverCell);
                     return;
                 }
-                if (Input.GetMouseButton(0) && WithinReach(HoverCell, Cfg.Reach) && !HoverIsZombie())
+                if (Input.GetMouseButton(0) && !HoverIsZombie())
                 {
-                    UseToolOn(HoverCell);
+                    if (Game.RotMode && SelectedTool == (int)Tool.Axe)
+                    {
+                        if (Game.Combat != null) { swing = 1f; Game.Combat.CleaveAttack(HoverPoint); }
+                    }
+                    else if (WithinReach(HoverCell, Cfg.Reach))
+                    {
+                        UseToolOn(HoverCell);
+                    }
                 }
             }
             else
@@ -1009,6 +1063,7 @@ namespace Filiz
             Hp--;
             Flash = 1f;
             Game.Sfx("hurt");
+            if (Game.Combat != null && Game.Combat.Numbers != null) Game.Combat.Numbers.Spawn(Pos, "-1", H("ff5a4a"));
             Vector3 d = new Vector3(Pos.x - fromDir.x, 0f, Pos.z - fromDir.z);
             if (d.sqrMagnitude > 0.001f) d.Normalize();
             knockVel = d * 5.5f;

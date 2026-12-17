@@ -48,7 +48,7 @@
 
 ## Phase 2 — Hades / Brotato Combat Core & Pixel VFX
 
-### [TODO] TASK-02: Snappy Hades/Brotato Combat Core (Dash, Cleave Arc, Hit-Stop, Micro-Shake, Damage Numbers)
+### [DONE] TASK-02: Snappy Hades/Brotato Combat Core (Dash, Cleave Arc, Hit-Stop, Micro-Shake, Damage Numbers)
 **Goal:** Transform Rot combat from clunky single-target clicks into snappy, rhythmic, flow-state action (*Hades / Brotato / UBERMOSH* feel) while keeping daytime cozy farming 100% intact.
 
 **Exact Requirements:**
