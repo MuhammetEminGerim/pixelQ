@@ -135,7 +135,53 @@
 - All new textures use `FilterMode.Point` and `TextureWrapMode.Clamp`.
 - Zero HUD overlap, 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
-### [PENDING] TASK-04: Night Progression — XP Essence Orbs & 3-Card Roguelite Level-Up System (*Brotato / Hades*)
+### [TODO] TASK-03B: Expanded 96×96 Multi-Biome Valley, 360° Camera Orbit, Space Dash & Pixel Minimap
+**Goal:** Replace the cramped `44×44` single-meadow yard with an expansive, living **`96×96` multi-biome valley** (Pond, Pine & Mushroom Grove, Ancient Stone Circle Highland, Wildflower Arena, connecting dirt paths), add smooth **360° Right-Click Drag camera rotation**, move **Dash to `Space`** (*Hades/Brotato* muscle memory), and add a crisp **Pixel Minimap** so exploration feels effortless.
+
+**Exact Requirements:**
+1. **New Module `Assets/Scripts/World/WorldBiomes.cs` (≤ 300 lines):**
+   - Increase `Cfg.N = 96`, `Cfg.Border = 4` (playable `88×88` = ~7.5× larger!).
+   - Extend `Terrain` enum in `Cfg.cs` with `Water` and `Path` (`enum Terrain : byte { Grass, Tilled, Water, Path }`).
+   - Implement deterministic biome & landmark generation called by `WorldGrid.Generate(int seed)`:
+     - **Center Camp Meadow** (`r < 12` around `CampCell`): flat fertile meadow, dirt paths (`Terrain.Path`) gently winding out toward the 4 outer biomes.
+     - **Shimmering Pond** (SE area around `CampCell + (17, -12)`, organic Perlin radius `6..8` tiles): `Terrain.Water` tiles (non-walkable, non-tillable, non-buildable in `WorldGrid.IsSolid`) with sandy shore tint & reed/lily decor along the edge.
+     - **Deep Pine & Mushroom Grove** (NW area): lush dark mossy grass, denser pine trees, extra bushes & mushroom clusters.
+     - **Rocky Highland & Ancient Stone Circle** (NE area around `CampCell + (18, 17)`): rocky olive-slate grass, abundant stone rocks, plus a clear ring of 6 tall weathered stone monoliths (rendered in `WorldView` or `Props` as a landmark without blocking the center clearing).
+     - **Wildflower Valley** (SW area): bright warm sunlit meadow, extra wildflowers/berry bushes, wide open space ideal for high-speed combat kiting.
+   - Provide `BiomeColor(int ix, int iz, Terrain t)` helper so `WorldView` renders rich ground tinting + shimmering animated water surface quads (subtle pixel wave shimmer in `WorldView.Update()`).
+   - Ensure `WorldView.BuildGround` / `BuildDecor` / `BuildBorder` use `Mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32` when needed so `96×96` meshes never hit the 65k vertex cap.
+   - Update `SkyBackdrop` silhouette ring radius (`~76..98m`, centered on camera XZ, `Cam.farClipPlane = 180f`) so distant mountain/forest silhouettes ALWAYS surround the horizon cleanly anywhere inside the `96×96` map and NEVER cut across playable terrain!
+   - Update `PlayerController.PlanPathTo` with a safe search cap (`maxVisited = 1400`) so clicking across the larger map never stalls a frame.
+2. **Backwards-Compatible Save & Relative Test Coords (`SaveSystem.cs`, `GameBootstrap.cs`):**
+   - In `SaveSystem.Load()`, if an older `44×44` (`1936`-length) save is loaded, cleanly migrate its grid arrays centered into `96×96` (offset `+26, +26`) rather than crashing; `96×96` saves load directly.
+   - Update `PersistTestA` and `Start()` persist check in `GameBootstrap.cs` to use `new Vector2Int(Cfg.CampCell.x, Cfg.CampCell.y + 1)` instead of hardcoded `(22, 23)`!
+   - Update camera clamp `lim = Cfg.N * 0.5f - 9f` so the player can walk and explore all the way to the forest borders.
+3. **360° Smooth Camera Rotation + `Space` Dash (`GameBootstrap.cs`, `PlayerController.cs`, `Cfg.cs`):**
+   - Add smooth 360° camera orbit (`targetCamYaw` damped into `camYaw`, default `45f`):
+     - **Right-Click Drag** (`> 6px` mouse movement while holding RMB) OR **Middle-Click Drag** rotates `targetCamYaw` smoothly (`~0.30 deg/px`).
+     - **Quick Right-Click** (`<= 6px` drag on release) cancels Build mode or auto-walk (no conflict with rotation!).
+     - Optional keyboard rotate backup: `[` / `]` or `PageUp` / `PageDown` (small helper `AdjustCamYaw(float deltaDeg)`).
+     - Verify `SkyBackdrop`, `PlayerController.InputToWorld`, `CombatSystem`, and `PixelVfxSystem` billboards stay 100% synced at ANY `camYaw` (`0°..360°`)!
+   - Rebind **Dash** to **`Space`** (primary *Hades/Brotato* key!) + keep `Q` and `LeftControl` as secondary Dash keys (remove single-click RMB Dash so RMB is cleanly dedicated to Drag-Orbit / Cancel!).
+   - Move keyboard "use tool in front" to **`F`** key (keep a public `Player.UseToolInFront()` method so tests remain clean).
+   - Update TR+EN control hints (`hint_br_1` / `hint_br_2`) cleanly within `604px` (zero overlap!): e.g. `Space: Atıl · Sağ sürükle: Döndür · Tekerlek: Zoom` / `Sol tık: Uygula · E: Kullan · B: İnşa · Esc: Menü`.
+4. **New Module `Assets/Scripts/UI/MinimapUI.cs` (≤ 220 lines):**
+   - Crisp pixel-art minimap (`152×152` virtual px inside a dark `ColPanel` frame with subtle border, positioned top-right below the resource bar at `x = vw - 26 - 160`, `y = 108` — automatically hidden while `Build` panel is open so zero overlap!).
+   - Generates a cached `96×96` `FilterMode.Point` `Texture2D` from `WorldGrid` showing biomes, dirt paths, blue shimmering pond, stone circle, trees/rocks, bright orange **Campfire dot**, bright white **Player dot + camera view direction indicator**, and red **Rot dots** at night!
+   - Refreshes efficiently only when terrain/objects change (plus live dynamic dots for player/Rots — zero per-frame texture rebuilds!).
+   - Register minimap rect via `GameUI` blocker so clicks on it don't trigger world clicks.
+5. **Self-Tests & Screenshots (`GameBootstrap.cs`):**
+   - Add `SelfTest` checks verifying: `Cfg.N == 96`, Pond has `Terrain.Water` tiles & `IsSolid` blocks walking on water, `AdjustCamYaw(90f)` rotates camera yaw cleanly & `InputToWorld` stays aligned with rotated camera, `Space` Dash + `MinimapUI` initialized cleanly.
+   - Make sure `shots/02_morning.png` shows the expanded camp + minimap + updated controls cleanly, and verify no mountain silhouette clips inside the playable ground.
+
+**Acceptance Criteria:**
+- Map is `96×96` with distinct visible biomes (Pond, Pine Grove, Ancient Stone Circle, Wildflower Meadow, dirt paths) and smooth 60 FPS startup/runtime.
+- Right-Click Drag smoothly rotates camera 360° with aligned WASD + sky + VFX; quick Right-Click still cancels Build/auto-walk.
+- `Space` triggers crisp Dash with `DashBurst` VFX; `Scroll` zooms smoothly.
+- Pixel Minimap sits cleanly top-right below resources with zero overlap (and hides cleanly when Build panel is open).
+- Zero HUD overlap, 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
+
+### [PENDING] TASK-04: Night Progression — XP Essence Orbs, 3-Card Roguelite Level-Up, Summon Night & Action Audio (*Brotato / Hades*)
 - New files: `Assets/Scripts/Combat/UpgradeSystem.cs`, `Assets/Scripts/UI/UpgradeCardUI.cs`.
 - Defeated Rots drop magnetic glowing **Essence Orbs** (auto-pull toward player when close, musical chime!).
 - Filling the Essence bar pauses combat cleanly and opens a sleek **3-Card Upgrade Picker** (1/2/3 keys or click) with synergies (e.g. Wider Cleave, Swift Dash, Chain Spark, Orbiting Wisp, Lifesteal Berry, Rapid Swing, Thorns Fence, Magnet Aura).
