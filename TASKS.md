@@ -93,9 +93,47 @@
 - `06_rot.png` clearly shows live action (slash arc and/or damage numbers).
 - Zero HUD overlap, 0 compile errors, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
-### [PENDING] TASK-03: Pixel VFX System (`pixelfx`-Style Animated Sprite Effects)
-- New files: `Assets/Scripts/VFX/PixelVfxSystem.cs`, `Assets/Scripts/VFX/PixelVfxLibrary.cs` (plus optional `tools/import_pixelfx.py` or procedural frame-by-frame pixel sprite-sheet generator matching `patch-gg/pixelfx` quality).
-- Replace plain cube bursts with crisp animated billboard pixel-art VFX (`FilterMode.Point`): melee slash arc, hit sparks, dash dust puff, water splash, crop growth sparkle, harvest burst, campfire embers, Rot dissolve puff.
+### [TODO] TASK-03: Pixel VFX System (`pixelfx`-Style Multi-Frame Animated Pixel Effects)
+**Goal:** Give EVERY daytime and nighttime action unmistakable, joyful, high-craft **pixel-art animated VFX** (inspired by `https://patch-gg.github.io/pixelfx/`) so the game immediately feels alive and juicy from the very first click — fixing the weak/barely-visible slash & dash feedback from TASK-02.
+
+**Exact Requirements:**
+1. **New Module `Assets/Scripts/VFX/PixelVfxLibrary.cs` (≤ 330 lines):**
+   - Procedurally generates crisp **multi-frame pixel-art sprite sheets** (`FilterMode.Point`, `TextureWrapMode.Clamp`, `RGBA32`, transparent background, high-contrast outlines/highlights) once at startup and caches them:
+     - `SlashArc` (6 frames × 32×32): bold sweeping crescent arc (bright white core + warm gold or cyan trail + trailing pixel sparks; 180° sweeping motion across frames 0→5).
+     - `HitSpark` (6 frames × 24×24): expanding pixel starburst + crisp cross-flash + flying spark dots.
+     - `DashBurst` (6 frames × 24×24): stylized pixel wind-ring + rolling dust cloud puffs expanding outward.
+     - `WaterSplash` (6 frames × 24×24): animated sky-blue water droplet arc + expanding ground puddle ripple.
+     - `HarvestSparkle` (6 frames × 24×24): golden/emerald 4-point twinkling pixel stars + rising leaf pixels.
+     - `ChopBurst` (6 frames × 24×24): warm wood/stone impact burst + shockwave puff.
+     - `RotPop` (7 frames × 32×32): juicy purple-lime spore cloud + orange ember ring when a Rot is defeated.
+   - Expose frame-slice UV helpers or `Texture2D[]` frames per `VfxKind` so `PixelVfxSystem` swaps frames cleanly with zero per-frame allocation.
+2. **New Module `Assets/Scripts/VFX/PixelVfxSystem.cs` (≤ 300 lines):**
+   - Pooled billboard & ground-tilted quad emitter (`48` pooled quads using `FilizSkySprite` shader + `MaterialPropertyBlock` or per-pool cached material instance — zero `new GameObject` or `new Material` in `Update()`!).
+   - Supports two orientations:
+     - **Billboard** (faces `Game.Cam.transform.rotation`) for `HitSpark`, `DashBurst`, `WaterSplash`, `HarvestSparkle`, `ChopBurst`, `RotPop`.
+     - **Ground-tilted slash plane** (e.g. pitched `~58°` toward camera / tilted horizontal around player yaw at `y = 0.65f`, `scale ~2.8–3.2m`, supports horizontal mirror flip for alternating left/right combo!) so `SlashArc` is **huge, vibrant, and impossible to miss** in 2.5D view!
+   - Public static/instance helpers: `Play(VfxKind kind, Vector3 pos, Color tint, float scale = 1f, float duration = 0.28f)` and `PlaySlash(Vector3 pos, float yawDeg, bool flip, bool crit)`.
+3. **Upgrade Combat & Daytime Juice Hookups (minimal edits):**
+   - `Assets/Scripts/Combat/CombatSystem.cs`:
+     - Replace the weak single-frame `slashGo` quad with `PixelVfxSystem.PlaySlash(...)` (bright cyan-white on hits 1–2, blazing gold on 3rd-hit crit!).
+     - On `TryDash(...)`, spawn `VfxKind.DashBurst` at takeoff AND 2–3 trailing puff/sparkle bursts along the dash path so pressing `Right-Click` or `Q` feels unmistakably snappy even during daytime!
+     - Also allow Axe (`Tool.Axe`, slot 5) left-click in open air (within reach, non-interactable empty grass) in `RotMode` to perform a snappy cleave swing with slash VFX so players can immediately feel combat flow!
+   - `Assets/Scripts/Combat/DamageNumbers.cs`:
+     - Upgrade damage numbers with a crisp **4-way dark outline** (`±2px`) and slightly larger font (`30` normal, `36` crit) so numbers pop cleanly against bright campfire light.
+   - `Assets/Scripts/World/ZombieSystem.cs`:
+     - Spawn `VfxKind.HitSpark` on hit and `VfxKind.RotPop` on kill!
+   - `Assets/Scripts/Player/PlayerController.cs`:
+     - Hook `PixelVfxSystem` into daytime actions: `WaterSplash` when watering, `HarvestSparkle` when harvesting crops/bushes or planting, `ChopBurst` when tilling/chopping trees/mining rocks!
+   - `Assets/Scripts/Core/GameBootstrap.cs`:
+     - Initialize `PixelVfxSystem` in `Start()`, tick it in `Update()`, add `SelfTest` checks verifying `PixelVfxLibrary` built all 7 `VfxKind` frame sets with `FilterMode.Point` and `PixelVfxSystem.Play`/`PlaySlash` activates pooled VFX cleanly and recycles them to 0 active after lifetime.
+     - Capture daytime VFX (`WaterSplash` / `HarvestSparkle`) in `shots/03_farm.png` and vivid combat VFX (`SlashArc` + `HitSpark` + outlined damage numbers) in `shots/06_rot.png`.
+
+**Acceptance Criteria:**
+- `shots/06_rot.png` clearly shows a bold, unmistakable animated pixel crescent `SlashArc` + `HitSpark` + crisp outlined damage numbers!
+- `shots/03_farm.png` clearly shows crisp daytime pixel VFX (`WaterSplash` or `HarvestSparkle`)!
+- Dash (`Right-Click` / `Q`) leaves an immediate, unmistakable pixel wind/dust burst trail.
+- All new textures use `FilterMode.Point` and `TextureWrapMode.Clamp`.
+- Zero HUD overlap, 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
 ### [PENDING] TASK-04: Night Progression — XP Essence Orbs & 3-Card Roguelite Level-Up System (*Brotato / Hades*)
 - New files: `Assets/Scripts/Combat/UpgradeSystem.cs`, `Assets/Scripts/UI/UpgradeCardUI.cs`.
