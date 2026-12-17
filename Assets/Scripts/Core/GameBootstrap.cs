@@ -1,0 +1,1052 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+
+namespace Filiz
+{
+    [System.Serializable]
+    public class Inventory
+    {
+        public int wood, stone, fiber, seed, crop;
+    }
+
+    public class DayStats
+    {
+        public int harvested, built, killed, grown, matured, dry, chopped;
+    }
+
+    public class GameBootstrap : MonoBehaviour
+    {
+        public static GameBootstrap I;
+        static bool pendingStart;
+        static bool pendingRot;
+        static bool pendingLoad;
+        static int persistPhase;
+
+        public bool HasSave;
+        public int SaveDay = 1;
+        public bool SaveRot;
+        public GameState State = GameState.Title;
+        public bool RotMode;
+        public Inventory Inv = new Inventory();
+        public DayStats Stats = new DayStats();
+        public int LastHarvest, LastKilled, LastDry;
+
+        public Camera Cam;
+        public RenderTexture RT;
+        public WorldGrid Grid;
+        public WorldView View;
+        public PlayerController Player;
+        public DayNight Clock;
+        public GameUI UI;
+        public AudioDirector Audio;
+        public ZombieSystem Zombies;
+
+        public Vector3 Focus;
+        public bool PointerOverUI;
+        public float FadeAlpha;
+        public bool DebugLogInput;
+
+        public Rect ViewRect = new Rect(0f, 0f, 1280f, 720f);
+        Vector3 camForward;
+        string shotsDir;
+        bool autoStart;
+        bool autoRot;
+        bool selfTest;
+        bool persistTest;
+        bool forceSave;
+        float autoQuitAt;
+        const int WorldSeed = 1337;
+
+        void Awake()
+        {
+            I = this;
+            bool enFlag = false;
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "-shots" && i + 1 < args.Length) shotsDir = args[i + 1];
+                if (args[i] == "-mode" && i + 1 < args.Length) autoRot = args[i + 1].ToLower() == "rot";
+                if (args[i] == "-autostart") autoStart = true;
+                if (args[i] == "-selftest") selfTest = true;
+                if (args[i] == "-persisttest") persistTest = true;
+                if (args[i] == "-savedir" && i + 1 < args.Length) SaveSystem.OverrideDir = args[i + 1];
+                if (args[i] == "-en") enFlag = true;
+            }
+            SettingsData st = SaveSystem.LoadSettings();
+            Settings.music = Mathf.Clamp01(st.music);
+            Settings.sfx = Mathf.Clamp01(st.sfx);
+            Settings.fullscreen = st.fullscreen;
+            Loc.Cur = (Lang)Mathf.Clamp(st.lang, 0, 1);
+            if (enFlag) Loc.Cur = Lang.EN;
+        }
+
+        void Start()
+        {
+            Application.targetFrameRate = 60;
+            QualitySettings.vSyncCount = 1;
+            QualitySettings.pixelLightCount = 6;
+            QualitySettings.shadowDistance = 80f;
+            MatLib.Init();
+            RenderSettings.ambientMode = AmbientMode.Flat;
+
+            Grid = new WorldGrid();
+            Grid.Generate(WorldSeed);
+            PlaceInitialCamp();
+            Inv.seed = Cfg.StartSeeds;
+            Inv.wood = 6;
+            Inv.stone = 3;
+            Inv.fiber = 2;
+
+            // ---- kamera + düsük çözünürlüklü hedef
+            var camGo = new GameObject("MainCamera");
+            camGo.tag = "MainCamera";
+            Cam = camGo.AddComponent<Camera>();
+            Cam.orthographic = true;
+            Cam.orthographicSize = 6.2f;
+            Cam.nearClipPlane = 0.1f;
+            Cam.farClipPlane = 120f;
+            Cam.clearFlags = CameraClearFlags.SolidColor;
+            Cam.backgroundColor = Cfg.UnderPlane;
+            Cam.allowMSAA = false;
+            Cam.allowHDR = false;
+            RT = new RenderTexture(Cfg.RTW, Cfg.RTH, 24, RenderTextureFormat.ARGB32) { name = "PixelRT", filterMode = FilterMode.Point, antiAliasing = 1 };
+            RT.Create();
+            Cam.targetTexture = RT;
+            Cam.aspect = (float)Cfg.RTW / Cfg.RTH;
+            camGo.AddComponent<PixelCamFx>();
+            camGo.AddComponent<AudioListener>();
+            camForward = Quaternion.Euler(35.264f, 45f, 0f) * Vector3.forward;
+            camGo.transform.rotation = Quaternion.Euler(35.264f, 45f, 0f);
+
+            // ---- günes / ay
+            var sunGo = new GameObject("Sun");
+            Light sun = sunGo.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.shadows = LightShadows.Hard;
+            sun.shadowStrength = 0.72f;
+            sun.shadowBias = 0.05f;
+            sun.shadowNormalBias = 0.3f;
+
+            // ---- sistemler
+            new GameObject("Particles").AddComponent<Particles>().Init(120);
+            Clock = new GameObject("Clock").AddComponent<DayNight>();
+            View = new GameObject("View").AddComponent<WorldView>();
+            View.Build(Grid, Clock, this, WorldSeed);
+            Clock.Init(sun, this);
+            Player = new GameObject("Player").AddComponent<PlayerController>();
+            Player.Init(this, Grid, View, new Vector3(Cfg.CampCenter.x, 0f, Cfg.CampCenter.z));
+            UI = new GameObject("UI").AddComponent<GameUI>();
+            Audio = new GameObject("Audio").AddComponent<AudioDirector>();
+            Audio.Init(this);
+            Zombies = new GameObject("Zombies").AddComponent<ZombieSystem>();
+            Zombies.Init(this, Grid, View, Clock, Player);
+
+            Focus = Cfg.CampCenter;
+            bool testMode = selfTest || persistTest || shotsDir != null;
+
+            // kalicilik testi: sahne yeniden yuklendikten sonra kayittan yükle ve dogrula
+            if (persistTest && persistPhase == 1)
+            {
+                pendingLoad = false;
+                SaveData pd = SaveSystem.Load();
+                LoadFromSave(pd);
+                int ti = Grid.Idx(22, 23);
+                bool ok = pd != null && Grid.terrain[ti] == Terrain.Tilled && Grid.crop[ti] == 1 && Grid.watered[ti] && Inv.wood == 9
+                    && Clock.day == 1 && Mathf.Abs(Clock.hour - 13.5f) < 0.01f && State == GameState.Playing && View.HasCropVisual(22, 23);
+                Log("PERSIST TEST " + (ok ? "PASS" : "FAIL") + " terrain=" + Grid.terrain[ti] + " crop=" + Grid.crop[ti] + " watered=" + Grid.watered[ti]
+                    + " wood=" + Inv.wood + " day=" + Clock.day + " hour=" + Clock.hour.ToString("0.00") + " state=" + State + " cropView=" + View.HasCropVisual(22, 23));
+                persistPhase = 0;
+                Application.Quit();
+                return;
+            }
+
+            SaveData peek = SaveSystem.Load();
+            HasSave = peek != null;
+            if (peek != null)
+            {
+                SaveDay = peek.day;
+                SaveRot = peek.rotMode;
+            }
+
+            if (Settings.fullscreen && !testMode) ApplyFullscreen(true);
+
+            if (selfTest)
+            {
+                Application.runInBackground = true;
+                autoQuitAt = Time.realtimeSinceStartup + 120f;
+                StartCoroutine(SelfTestRoutine());
+            }
+            else if (persistTest)
+            {
+                Application.runInBackground = true;
+                autoQuitAt = Time.realtimeSinceStartup + 60f;
+                StartCoroutine(PersistTestA());
+            }
+            else if (shotsDir != null)
+            {
+                Application.runInBackground = true;
+                autoQuitAt = Time.realtimeSinceStartup + 60f;
+                StartCoroutine(Autoshot());
+            }
+            else if (pendingLoad)
+            {
+                pendingLoad = false;
+                SaveData d = SaveSystem.Load();
+                if (d != null)
+                {
+                    LoadFromSave(d);
+                    Toast(Loc.F("loaded_toast", Clock.day));
+                }
+                else
+                {
+                    State = GameState.Title;
+                }
+            }
+            else if (pendingStart)
+            {
+                pendingStart = false;
+                StartGame(pendingRot);
+            }
+            else if (autoStart)
+            {
+                StartGame(autoRot);
+            }
+        }
+
+        void OnApplicationQuit()
+        {
+            if (Clock != null && (State == GameState.Playing || State == GameState.Paused)) SaveGame();
+        }
+
+        void OnDestroy()
+        {
+            if (RT != null)
+            {
+                RT.Release();
+                Destroy(RT);
+                RT = null;
+            }
+            if (I == this) I = null;
+        }
+
+        void PlaceInitialCamp()
+        {
+            SetObj(Cfg.CampCell.x - 1, Cfg.CampCell.y - 1, ObjType.Tent);
+            SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y, ObjType.Campfire);
+            SetObj(Cfg.CampCell.x, Cfg.CampCell.y + 2, ObjType.Workbench);
+            SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y - 1, ObjType.Lantern);
+            SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y + 1, ObjType.Crate);
+        }
+
+        void SetObj(int ix, int iz, ObjType o)
+        {
+            int i = Grid.Idx(ix, iz);
+            Grid.obj[i] = o;
+            Grid.hp[i] = o == ObjType.Fence ? (byte)3 : (byte)0;
+            Grid.crop[i] = 0;
+            Grid.terrain[i] = Terrain.Grass;
+            Grid.watered[i] = false;
+            Grid.regrowDay[i] = 0;
+        }
+
+        // ------------------------------------------------------------------ durum geçisleri
+        public void StartGame(bool rot)
+        {
+            RotMode = rot;
+            State = GameState.Playing;
+            Player.inputLock = 0.35f;
+            Focus = Player.Pos;
+            Clock.SetHour(Cfg.DayStart);
+            Audio.Sfx("click");
+            Toast(Loc.F("t_day", Clock.day));
+            SaveGame(); // yeni oyun eski kaydin üzerine yazar
+        }
+
+        public void ResumeGame()
+        {
+            if (State != GameState.Paused) return;
+            State = GameState.Playing;
+            Player.inputLock = 0.3f;
+        }
+
+        public void Restart()
+        {
+            pendingStart = true;
+            pendingRot = RotMode;
+            pendingLoad = false;
+            GameUI.ModeSel = RotMode ? 1 : 0;
+            SceneManager.LoadScene(0);
+        }
+
+        public void BackToTitle()
+        {
+            if (State == GameState.Playing || State == GameState.Paused) SaveGame();
+            pendingStart = false;
+            pendingLoad = false;
+            GameUI.ModeSel = RotMode ? 1 : 0;
+            SceneManager.LoadScene(0);
+        }
+
+        public void NewGame(bool rot)
+        {
+            pendingStart = true;
+            pendingRot = rot;
+            pendingLoad = false;
+            GameUI.ModeSel = rot ? 1 : 0;
+            SceneManager.LoadScene(0);
+        }
+
+        public void ContinueGame()
+        {
+            if (!HasSave) return;
+            pendingLoad = true;
+            pendingStart = false;
+            SceneManager.LoadScene(0);
+        }
+
+        // ------------------------------------------------------------------ kayit / yükleme
+        public bool CanSave
+        {
+            get { return (shotsDir == null && !selfTest) || persistTest || forceSave; }
+        }
+
+        public bool SaveGame()
+        {
+            if (!CanSave || Clock == null || Grid == null || Player == null) return false;
+            var d = new SaveData();
+            d.version = SaveData.Version;
+            d.seed = WorldSeed;
+            d.day = Clock.day;
+            d.hour = Clock.hour;
+            d.rotMode = RotMode;
+            int n = Cfg.N * Cfg.N;
+            d.terrain = new int[n];
+            d.obj = new int[n];
+            d.crop = new int[n];
+            d.hp = new int[n];
+            d.regrowDay = new int[n];
+            d.watered = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                d.terrain[i] = (int)Grid.terrain[i];
+                d.obj[i] = (int)Grid.obj[i];
+                d.crop[i] = Grid.crop[i];
+                d.hp[i] = Grid.hp[i];
+                d.regrowDay[i] = Grid.regrowDay[i];
+                d.watered[i] = Grid.watered[i];
+            }
+            d.wood = Inv.wood;
+            d.stone = Inv.stone;
+            d.fiber = Inv.fiber;
+            d.seedCount = Inv.seed;
+            d.cropCount = Inv.crop;
+            d.harvested = Stats.harvested;
+            d.built = Stats.built;
+            d.killed = Stats.killed;
+            d.chopped = Stats.chopped;
+            d.px = Player.Pos.x;
+            d.pz = Player.Pos.z;
+            d.yaw = Player.Yaw;
+            d.hpPlayer = Player.Hp;
+            bool ok = SaveSystem.Save(d);
+            if (ok)
+            {
+                HasSave = true;
+                SaveDay = d.day;
+                SaveRot = d.rotMode;
+            }
+            return ok;
+        }
+
+        public void SaveGameManual()
+        {
+            if (State != GameState.Playing && State != GameState.Paused) return;
+            if (SaveGame()) Toast(Loc.F("saved_toast", Clock.day));
+        }
+
+        public void LoadFromSave(SaveData d)
+        {
+            if (d == null)
+            {
+                State = GameState.Title;
+                return;
+            }
+            int n = Cfg.N * Cfg.N;
+            for (int i = 0; i < n; i++)
+            {
+                Grid.terrain[i] = (Terrain)d.terrain[i];
+                Grid.obj[i] = (ObjType)d.obj[i];
+                Grid.crop[i] = (byte)d.crop[i];
+                Grid.hp[i] = (byte)d.hp[i];
+                Grid.regrowDay[i] = d.regrowDay[i];
+                Grid.watered[i] = d.watered[i];
+            }
+            // eski kayitlarda yeni kamp dekorlari (fener, sandik) yoksa bos yerlerine ekle
+            int li = Grid.Idx(Cfg.CampCell.x + 2, Cfg.CampCell.y - 1);
+            if (Grid.obj[li] == ObjType.None && Grid.crop[li] == 0 && Grid.terrain[li] == Terrain.Grass) { Grid.obj[li] = ObjType.Lantern; Grid.hp[li] = 0; }
+            int ci = Grid.Idx(Cfg.CampCell.x + 2, Cfg.CampCell.y + 1);
+            if (Grid.obj[ci] == ObjType.None && Grid.crop[ci] == 0 && Grid.terrain[ci] == Terrain.Grass) { Grid.obj[ci] = ObjType.Crate; Grid.hp[ci] = 0; }
+
+            Inv.wood = d.wood;
+            Inv.stone = d.stone;
+            Inv.fiber = d.fiber;
+            Inv.seed = d.seedCount;
+            Inv.crop = d.cropCount;
+            Stats.harvested = d.harvested;
+            Stats.built = d.built;
+            Stats.killed = d.killed;
+            Stats.chopped = d.chopped;
+            Stats.grown = 0;
+            Stats.matured = 0;
+            Stats.dry = 0;
+            LastDry = 0;
+            LastHarvest = 0;
+            LastKilled = 0;
+            RotMode = d.rotMode;
+            Clock.day = Mathf.Max(1, d.day);
+            Clock.SetHour(d.hour);
+            View.RebuildAll();
+            Vector3 p = new Vector3(d.px, 0f, d.pz);
+            if (!Grid.CanStand(p)) p = CampSpawnPoint();
+            Player.CancelBuild();
+            Player.Teleport(p);
+            Player.Yaw = d.yaw;
+            Player.Hp = Mathf.Clamp(d.hpPlayer <= 0 ? Cfg.MaxHp : d.hpPlayer, 1, Cfg.MaxHp);
+            Player.Invuln = 0f;
+            Focus = p;
+            FadeAlpha = 0f;
+            State = GameState.Playing;
+            Player.inputLock = 0.4f;
+            HasSave = true;
+            SaveDay = Clock.day;
+            SaveRot = RotMode;
+        }
+
+        // ------------------------------------------------------------------ ayarlar
+        public void SaveSettings()
+        {
+            SaveSystem.SaveSettings(Settings.ToData());
+        }
+
+        public void ToggleFullscreen()
+        {
+            Settings.fullscreen = !Settings.fullscreen;
+            SaveSettings();
+            if (shotsDir == null && !selfTest && !persistTest) ApplyFullscreen(Settings.fullscreen);
+        }
+
+        public void ApplyFullscreen(bool on)
+        {
+            if (on) Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
+            else Screen.SetResolution(1280, 720, FullScreenMode.Windowed);
+        }
+
+        public void Toast(string text)
+        {
+            if (UI != null) UI.ShowToast(text);
+        }
+
+        public static void Log(string s)
+        {
+            Debug.Log("[Filiz] " + Time.realtimeSinceStartup.ToString("0.00") + " " + s);
+        }
+
+        public void Sfx(string name, float vol = 1f)
+        {
+            if (Audio != null) Audio.Sfx(name, vol);
+        }
+
+        // ------------------------------------------------------------------ uyku
+        public void BeginSleep()
+        {
+            if (State != GameState.Playing) return;
+            State = GameState.Sleeping;
+            Log("BeginSleep");
+            StartCoroutine(SleepRoutine());
+        }
+
+        IEnumerator SleepRoutine()
+        {
+            float t = 0f;
+            while (t < 1f)
+            {
+                t += Time.unscaledDeltaTime / 0.7f;
+                FadeAlpha = Mathf.Clamp01(t);
+                yield return null;
+            }
+            FadeAlpha = 1f;
+            Log("SleepRoutine morning");
+            Clock.SleepToMorning();
+            State = GameState.Summary;
+            Log("Summary set");
+            Sfx("sleep");
+        }
+
+        public void WakeUp()
+        {
+            if (State != GameState.Summary) return;
+            Log("WakeUp");
+            StartCoroutine(WakeRoutine());
+        }
+
+        IEnumerator WakeRoutine()
+        {
+            State = GameState.Sleeping;
+            float t = 1f;
+            while (t > 0f)
+            {
+                t -= Time.unscaledDeltaTime / 0.6f;
+                FadeAlpha = Mathf.Clamp01(t);
+                yield return null;
+            }
+            FadeAlpha = 0f;
+            State = GameState.Playing;
+            Log("Wake done");
+            Player.inputLock = shotsDir != null ? 999f : 0.35f;
+            Clock.Apply();
+        }
+
+        // ------------------------------------------------------------------ gün dönümü
+        public void OnNewDay(bool fromSleep)
+        {
+            List<int> changed = new List<int>();
+            DayResult r = Grid.NewDay(Clock.day, changed);
+            Stats.grown = r.grown;
+            Stats.matured = r.matured;
+            Stats.dry = r.dry;
+            LastHarvest = Stats.harvested;
+            LastKilled = Stats.killed;
+            LastDry = r.dry;
+            Stats.harvested = 0;
+            Stats.killed = 0;
+            for (int k = 0; k < changed.Count; k++)
+            {
+                int i = changed[k];
+                View.RefreshCell(i % Cfg.N, i / Cfg.N);
+            }
+            if (r.grown + r.matured > 0) Sfx("grow");
+            if (!fromSleep)
+            {
+                Toast(Loc.F("t_day", Clock.day));
+                if (r.grown + r.matured > 0) Toast(Loc.T("summary_rest"));
+            }
+            SaveGame(); // her sabah otomatik kayit
+        }
+
+        public Vector3 CampSpawnPoint()
+        {
+            Vector2Int c = Cfg.CampCell;
+            Vector3 cc = Cfg.CellCenter(c.x, c.y);
+            if (Grid.CanStand(cc)) return cc;
+            for (int r = 1; r < 6; r++)
+            {
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        int ix = c.x + dx, iz = c.y + dz;
+                        if (!Grid.InPlay(ix, iz)) continue;
+                        Vector3 p = Cfg.CellCenter(ix, iz);
+                        if (Grid.CanStand(p)) return p;
+                    }
+                }
+            }
+            return Cfg.CampCenter;
+        }
+
+        // ------------------------------------------------------------------ fare -> dünya
+        public bool MouseToGround(out Vector3 point)
+        {
+            point = Vector3.zero;
+            Vector3 m = Input.mousePosition;
+            float cx = (m.x - ViewRect.x) / Mathf.Max(1f, ViewRect.width) * Cfg.RTW;
+            float cy = (m.y - ViewRect.y) / Mathf.Max(1f, ViewRect.height) * Cfg.RTH;
+            return ScreenToGround(new Vector2(cx, cy), out point);
+        }
+
+        public bool ScreenToGround(Vector2 rtPixel, out Vector3 point)
+        {
+            point = Vector3.zero;
+            if (Cam == null) return false;
+            Ray r = Cam.ScreenPointToRay(new Vector3(rtPixel.x, rtPixel.y, 0f));
+            if (Mathf.Abs(r.direction.y) < 1e-4f) return false;
+            float t = -r.origin.y / r.direction.y;
+            if (t < 0f) return false;
+            point = r.origin + r.direction * t;
+            point.y = 0f;
+            return true;
+        }
+
+        // ------------------------------------------------------------------ güncelleme
+        void Update()
+        {
+            if (Clock == null) return;
+            float dt = Time.deltaTime;
+
+            if ((shotsDir != null || selfTest) && Time.realtimeSinceStartup > autoQuitAt)
+            {
+                Application.Quit();
+            }
+
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                Log("ESC state=" + State);
+                if (State == GameState.Playing)
+                {
+                    if (Player.Build != BuildKind.None) Player.CancelBuild();
+                    else
+                    {
+                        State = GameState.Paused;
+                        SaveGame();
+                    }
+                }
+                else if (State == GameState.Paused) ResumeGame();
+            }
+            if (State == GameState.Title && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
+            {
+                if (HasSave) UI.RequestContinue();
+                else UI.RequestStart();
+            }
+            if (State == GameState.Summary && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))) { Log("Key wake"); UI.RequestWake(); }
+
+            if (State == GameState.Playing)
+            {
+                Clock.Tick(dt);
+                Zombies.Tick(dt);
+            }
+
+            Vector3 target;
+            if (State == GameState.Title)
+            {
+                float tt = Time.unscaledTime;
+                target = Cfg.CampCenter + new Vector3(0.5f + Mathf.Sin(tt * 0.12f) * 1.4f, 0f, 0.4f + Mathf.Cos(tt * 0.1f) * 1.1f);
+            }
+            else target = Player.Pos;
+            Focus = Vector3.Lerp(Focus, target, 1f - Mathf.Exp(-5f * dt));
+            float lim = Cfg.N * 0.5f - 7.5f;
+            Vector3 cf = new Vector3(Mathf.Clamp(Focus.x, -lim, lim), 0f, Mathf.Clamp(Focus.z, -lim, lim));
+            Cam.transform.position = cf - camForward * 30f;
+        }
+
+        // ------------------------------------------------------------------ kalicilik testi (kaydet -> sahneyi yeniden yükle -> devam et)
+        IEnumerator PersistTestA()
+        {
+            yield return new WaitForSecondsRealtime(0.6f);
+            StartGame(false);
+            Player.inputLock = 999f;
+            yield return new WaitForSecondsRealtime(0.5f);
+            Vector2Int c = new Vector2Int(22, 23);
+            int i = Grid.Idx(c.x, c.y);
+            Grid.obj[i] = ObjType.None; Grid.crop[i] = 0; Grid.terrain[i] = Terrain.Grass; Grid.watered[i] = false;
+            View.RefreshCell(c.x, c.y);
+            Player.SelectTool((int)Tool.Hoe);
+            Player.UseToolOn(c);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Player.SelectTool((int)Tool.Seed);
+            Player.UseToolOn(c);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Player.SelectTool((int)Tool.Water);
+            Player.UseToolOn(c);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Inv.wood = 9;
+            Clock.SetHour(13.5f);
+            SaveGame();
+            Log("PERSIST saved terrain=" + Grid.terrain[i] + " crop=" + Grid.crop[i] + " watered=" + Grid.watered[i] + " wood=" + Inv.wood + " hour=" + Clock.hour.ToString("0.00"));
+            persistPhase = 1;
+            pendingLoad = true;
+            yield return null;
+            SceneManager.LoadScene(0);
+        }
+
+        // ------------------------------------------------------------------ otomatik oynanis testi
+        void Check(ref int pass, ref int fail, bool cond, string name)
+        {
+            if (cond) { pass++; Log("TEST PASS " + name); }
+            else { fail++; Log("TEST FAIL " + name); }
+        }
+
+        bool FindStand(Vector2Int cell, out Vector2Int stand)
+        {
+            stand = cell;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dz == 0) continue;
+                    int sx = cell.x + dx, sz = cell.y + dz;
+                    if (!Grid.InPlay(sx, sz)) continue;
+                    if (Grid.CanStand(Cfg.CellCenter(sx, sz))) { stand = new Vector2Int(sx, sz); return true; }
+                }
+            }
+            return false;
+        }
+
+        Vector2Int FindObj(ObjType type, out bool found)
+        {
+            found = false;
+            for (int iz = Cfg.Border; iz < Cfg.N - Cfg.Border; iz++)
+            {
+                for (int ix = Cfg.Border; ix < Cfg.N - Cfg.Border; ix++)
+                {
+                    if (Grid.obj[Grid.Idx(ix, iz)] != type) continue;
+                    Vector2Int st;
+                    if (!FindStand(new Vector2Int(ix, iz), out st)) continue;
+                    found = true;
+                    return new Vector2Int(ix, iz);
+                }
+            }
+            return Vector2Int.zero;
+        }
+
+        IEnumerator SelfTestRoutine()
+        {
+            int pass = 0, fail = 0;
+            yield return new WaitForSecondsRealtime(0.6f);
+            StartGame(false);
+            Player.inputLock = 999f;
+            yield return new WaitForSecondsRealtime(0.6f);
+
+            // ekran merkezi -> oyuncu (fare isinlama matematiği)
+            Vector3 gp;
+            bool ok = ScreenToGround(new Vector2(Cfg.RTW * 0.5f, Cfg.RTH * 0.5f), out gp);
+            Check(ref pass, ref fail, ok && Vector3.Distance(gp, Player.Pos) < 0.12f, "screen-center-to-ground gp=" + gp + " player=" + Player.Pos);
+
+            // yön eşlemesi: W ekranda yukarı, D ekranda sağa gitmeli (kameranin gerçek eksenlerine göre)
+            Transform ct = Cam.transform;
+            Vector3 sr3 = ct.right; sr3.y = 0f; sr3.Normalize();
+            Vector3 su3 = ct.up; su3.y = 0f; su3.Normalize();
+            Vector3 wDir = Player.InputToWorld(new Vector2(0f, 1f));
+            Vector3 sDir = Player.InputToWorld(new Vector2(0f, -1f));
+            Vector3 dDir = Player.InputToWorld(new Vector2(1f, 0f));
+            Vector3 aDir = Player.InputToWorld(new Vector2(-1f, 0f));
+            Vector2 wScr = new Vector2(Vector3.Dot(wDir, sr3), Vector3.Dot(wDir, su3));
+            Vector2 sScr = new Vector2(Vector3.Dot(sDir, sr3), Vector3.Dot(sDir, su3));
+            Vector2 dScr = new Vector2(Vector3.Dot(dDir, sr3), Vector3.Dot(dDir, su3));
+            Vector2 aScr = new Vector2(Vector3.Dot(aDir, sr3), Vector3.Dot(aDir, su3));
+            bool dirOk = wScr.y > 0.99f && Mathf.Abs(wScr.x) < 0.01f && sScr.y < -0.99f && Mathf.Abs(sScr.x) < 0.01f
+                && dScr.x > 0.99f && Mathf.Abs(dScr.y) < 0.01f && aScr.x < -0.99f && Mathf.Abs(aScr.y) < 0.01f;
+            Check(ref pass, ref fail, dirOk, "W=screen-up S=down A=left D=right (W:" + wScr + " S:" + sScr + " D:" + dScr + " A:" + aScr + ") camRightGround=" + sr3 + " camUpGround=" + su3);
+
+            // ---- tarim
+            Vector2Int c1 = new Vector2Int(22, 23), c2 = new Vector2Int(21, 22);
+            int i1 = Grid.Idx(c1.x, c1.y), i2 = Grid.Idx(c2.x, c2.y);
+            Grid.obj[i1] = ObjType.None; Grid.crop[i1] = 0; Grid.terrain[i1] = Terrain.Grass;
+            Grid.obj[i2] = ObjType.None; Grid.crop[i2] = 0; Grid.terrain[i2] = Terrain.Grass;
+            View.RefreshCell(c1.x, c1.y); View.RefreshCell(c2.x, c2.y);
+
+            Player.SelectTool((int)Tool.Hoe);
+            Player.UseToolOn(c1);
+            Check(ref pass, ref fail, Grid.terrain[i1] == Terrain.Tilled, "hoe tills grass");
+            yield return new WaitForSecondsRealtime(0.3f);
+            int s0 = Inv.seed;
+            Player.SelectTool((int)Tool.Seed);
+            Player.UseToolOn(c1);
+            Check(ref pass, ref fail, Grid.crop[i1] == 1 && Inv.seed == s0 - 1, "seed plants & consumes seed");
+            yield return new WaitForSecondsRealtime(0.3f);
+            Player.SelectTool((int)Tool.Water);
+            Player.UseToolOn(c1);
+            Check(ref pass, ref fail, Grid.watered[i1], "watering sets wet");
+            yield return new WaitForSecondsRealtime(0.3f);
+            Player.SelectTool((int)Tool.Hoe);
+            Player.UseToolOn(c2);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Player.SelectTool((int)Tool.Seed);
+            Player.UseToolOn(c2);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Check(ref pass, ref fail, Grid.crop[i2] == 1 && !Grid.watered[i2], "second crop planted dry");
+
+            // ---- gece / buyume
+            Clock.SleepToMorning();
+            Check(ref pass, ref fail, Grid.crop[i1] == 2 && !Grid.watered[i1], "watered crop grows a stage and dries");
+            Check(ref pass, ref fail, Grid.crop[i2] == 1, "dry crop does not grow");
+            Check(ref pass, ref fail, Stats.grown == 1 && Stats.dry == 1, "day stats grown=1 dry=1 (got " + Stats.grown + "," + Stats.dry + ")");
+
+            // ---- hasat
+            Grid.crop[i1] = 4;
+            View.RefreshCell(c1.x, c1.y);
+            Player.SelectTool((int)Tool.Gather);
+            int cr0 = Inv.crop, s1 = Inv.seed;
+            Player.UseToolOn(c1);
+            Check(ref pass, ref fail, Grid.crop[i1] == 0 && Inv.crop == cr0 + 2 && Inv.seed == s1 + 1, "harvest yields 2 crop + 1 seed");
+            yield return new WaitForSecondsRealtime(0.3f);
+
+            // ---- agac
+            bool found;
+            Vector2Int tc = FindObj(ObjType.Tree, out found);
+            Vector2Int st = new Vector2Int();
+            if (found) FindStand(tc, out st);
+            Check(ref pass, ref fail, found, "found choppable tree");
+            if (found)
+            {
+                Player.Teleport(Cfg.CellCenter(st.x, st.y));
+                Player.SelectTool((int)Tool.Axe);
+                int w0 = Inv.wood;
+                for (int h = 0; h < 3; h++) { Player.UseToolOn(tc); yield return new WaitForSecondsRealtime(0.31f); }
+                Check(ref pass, ref fail, Grid.obj[Grid.Idx(tc.x, tc.y)] == ObjType.Stump && Inv.wood == w0 + 4, "chop tree: 3 hits -> stump, +4 wood (got +" + (Inv.wood - w0) + ")");
+                // --- kaya
+                Vector2Int rc = FindObj(ObjType.Rock, out found);
+                if (found) FindStand(rc, out st);
+                Check(ref pass, ref fail, found, "found breakable rock");
+                if (found)
+                {
+                    Player.Teleport(Cfg.CellCenter(st.x, st.y));
+                    int q0 = Inv.stone;
+                    for (int h = 0; h < 3; h++) { Player.UseToolOn(rc); yield return new WaitForSecondsRealtime(0.31f); }
+                    Check(ref pass, ref fail, Grid.obj[Grid.Idx(rc.x, rc.y)] == ObjType.RockSmall && Inv.stone == q0 + 4, "break rock: 3 hits -> pebble, +4 stone (got +" + (Inv.stone - q0) + ")");
+                }
+                // --- cali
+                Vector2Int bsh = FindObj(ObjType.Bush, out found);
+                if (found) FindStand(bsh, out st);
+                Check(ref pass, ref fail, found, "found pickable bush");
+                if (found)
+                {
+                    Player.Teleport(Cfg.CellCenter(st.x, st.y));
+                    Player.SelectTool((int)Tool.Gather);
+                    int f0 = Inv.fiber;
+                    Player.UseToolOn(bsh);
+                    Check(ref pass, ref fail, Grid.obj[Grid.Idx(bsh.x, bsh.y)] == ObjType.BushPicked && Inv.fiber == f0 + 2, "gather bush -> +2 fiber");
+                    yield return new WaitForSecondsRealtime(0.31f);
+                }
+            }
+
+            // ---- insa
+            Player.Teleport(CampSpawnPoint());
+            yield return new WaitForSecondsRealtime(0.15f);
+            Inv.wood = 20; Inv.stone = 20; Inv.fiber = 20;
+            Vector2Int pc1 = new Vector2Int(24, 24), pc2 = new Vector2Int(23, 24);
+            int pi1 = Grid.Idx(pc1.x, pc1.y);
+            Grid.obj[pi1] = ObjType.None; Grid.crop[pi1] = 0; Grid.terrain[pi1] = Terrain.Grass; Grid.watered[pi1] = false;
+            View.RefreshCell(pc1.x, pc1.y);
+            Player.StartBuild(BuildKind.Fence);
+            bool canB = Player.CanBuild(pc1, BuildKind.Fence);
+            Player.TryPlace(pc1);
+            Check(ref pass, ref fail, canB && Grid.obj[pi1] == ObjType.Fence && Grid.hp[pi1] == 3 && Inv.wood == 18, "place fence: costs 2 wood, hp 3 (can=" + canB + " obj=" + Grid.obj[pi1] + " wood=" + Inv.wood + ")");
+            yield return new WaitForSecondsRealtime(0.25f);
+            int wBefore = Inv.wood;
+            Player.TryPlace(pc1);
+            Check(ref pass, ref fail, Inv.wood == wBefore && Grid.obj[pi1] == ObjType.Fence, "cannot build on occupied tile");
+            Check(ref pass, ref fail, !Player.CanBuild(new Vector2Int(27, 24), BuildKind.Fence), "cannot build out of reach");
+            Player.SetBuild(BuildKind.Tent);
+            Inv.wood = 0; Inv.stone = 0; Inv.fiber = 0;
+            Check(ref pass, ref fail, !Player.CanBuild(pc2, BuildKind.Tent), "cannot build tent without resources");
+            Player.TryPlace(pc2);
+            Check(ref pass, ref fail, !Cfg.IsStructure(Grid.obj[Grid.Idx(pc2.x, pc2.y)]), "unaffordable placement does nothing");
+            yield return new WaitForSecondsRealtime(0.25f);
+            Inv.wood = 20; Inv.stone = 20; Inv.fiber = 20;
+            Player.SetBuild(BuildKind.Campfire);
+            Player.TryPlace(pc2);
+            Check(ref pass, ref fail, Grid.obj[Grid.Idx(pc2.x, pc2.y)] == ObjType.Campfire && Inv.wood == 16 && Inv.stone == 18, "place campfire: costs 4 wood 2 stone");
+            Player.CancelBuild();
+
+            // ---- zombi
+            RotMode = true;
+            Clock.SetHour(22f);
+            yield return new WaitForSecondsRealtime(0.15f);
+            int k0 = Stats.killed;
+            Player.SelectTool((int)Tool.Axe);
+            Vector3 zp = Player.Pos + new Vector3(-1.4f, 0f, 0f);
+            Zombies.DebugSpawn(zp);
+            yield return new WaitForSecondsRealtime(0.12f);
+            bool hit1 = Zombies.TryHitAt(zp + new Vector3(-0.05f, 0f, 0f), Player.Pos);
+            yield return new WaitForSecondsRealtime(0.06f);
+            bool hit2 = Zombies.TryHitAt(zp + new Vector3(-0.7f, 0f, 0f), Player.Pos);
+            Check(ref pass, ref fail, hit1 && hit2 && Stats.killed == k0 + 1, "axe kills a Rot in 2 hits (h1=" + hit1 + " h2=" + hit2 + " kills=" + (Stats.killed - k0) + ")");
+
+            yield return new WaitForSecondsRealtime(0.8f);
+            Player.Hp = Cfg.MaxHp;
+            Player.Invuln = 0f;
+            int hp0 = Player.Hp;
+            Zombies.DebugSpawn(Player.Pos + new Vector3(0f, 0f, -2.4f));
+            yield return new WaitForSecondsRealtime(3.4f);
+            Check(ref pass, ref fail, Player.Hp < hp0, "Rot reaches and hits player (hp " + hp0 + " -> " + Player.Hp + ")");
+
+            // ---- kayit / ayarlar
+            SaveSystem.OverrideDir = Path.Combine(Application.persistentDataPath, "filiz_selftest_tmp");
+            forceSave = true;
+            Vector2Int uc = new Vector2Int(22, 23);
+            int ui = Grid.Idx(uc.x, uc.y);
+            Grid.obj[ui] = ObjType.None; Grid.terrain[ui] = Terrain.Tilled; Grid.crop[ui] = 2; Grid.watered[ui] = true; Grid.regrowDay[ui] = 0;
+            View.RefreshCell(uc.x, uc.y);
+            Inv.wood = 7; Inv.seed = 3; Inv.stone = 4; Inv.fiber = 5; Inv.crop = 6;
+            Stats.built = 2; Stats.harvested = 3; Stats.killed = 1; Stats.chopped = 4;
+            Clock.day = 5; Clock.SetHour(14.25f);
+            RotMode = true;
+            Player.Hp = 3;
+            bool saved = SaveGame();
+            // boz
+            Grid.terrain[ui] = Terrain.Grass; Grid.crop[ui] = 0; Grid.watered[ui] = false; View.RefreshCell(uc.x, uc.y);
+            Inv.wood = 0; Inv.seed = 0; Inv.crop = 0; Clock.day = 1; Clock.SetHour(9f); RotMode = false; Player.Hp = 5;
+            SaveData ld = SaveSystem.Load();
+            LoadFromSave(ld);
+            Check(ref pass, ref fail, saved && ld != null && Grid.terrain[ui] == Terrain.Tilled && Grid.crop[ui] == 2 && Grid.watered[ui]
+                && Inv.wood == 7 && Inv.seed == 3 && Inv.stone == 4 && Inv.fiber == 5 && Inv.crop == 6, "save/load restores grid & inventory");
+            Check(ref pass, ref fail, Clock.day == 5 && Mathf.Abs(Clock.hour - 14.25f) < 0.01f && RotMode && Player.Hp == 3 && Stats.built == 2 && Stats.harvested == 3 && State == GameState.Playing, "save/load restores clock, mode, hp, stats");
+            Check(ref pass, ref fail, View.HasCropVisual(uc.x, uc.y), "save/load rebuilds crop visuals");
+            Settings.music = 0.33f; Settings.sfx = 0.44f; Settings.fullscreen = true; Loc.Cur = Lang.EN;
+            SaveSettings();
+            Settings.music = 1f; Settings.sfx = 1f; Settings.fullscreen = false; Loc.Cur = Lang.TR;
+            SettingsData s2 = SaveSystem.LoadSettings();
+            Check(ref pass, ref fail, Mathf.Abs(s2.music - 0.33f) < 0.001f && Mathf.Abs(s2.sfx - 0.44f) < 0.001f && s2.fullscreen && s2.lang == (int)Lang.EN, "settings roundtrip (volume, fullscreen, language)");
+            Settings.music = 0.8f; Settings.sfx = 0.85f; Settings.fullscreen = false; Loc.Cur = Lang.TR;
+            View.RebuildAll();
+            try { if (Directory.Exists(SaveSystem.OverrideDir)) Directory.Delete(SaveSystem.OverrideDir, true); } catch (System.Exception) { }
+            SaveSystem.OverrideDir = null;
+            forceSave = false;
+
+            RotMode = false;
+            Clock.SetHour(10f);
+
+            // ---- yol bulma + tıkla-yürü ve uygula
+            Player.Teleport(CampSpawnPoint());
+            Player.CancelAuto();
+            Player.Hp = Cfg.MaxHp;
+            yield return new WaitForSecondsRealtime(0.25f);
+            var hoverTmp = new List<Vector2Int>();
+            Vector2Int tcell = FindObj(ObjType.Tree, out found);
+            bool pathOk = found && Player.PlanPathTo(tcell, hoverTmp, false) && hoverTmp.Count > 0;
+            Vector2Int last = hoverTmp.Count > 0 ? hoverTmp[hoverTmp.Count - 1] : Vector2Int.zero;
+            bool adjOk = pathOk && Grid.IsSolid(tcell.x, tcell.y) && Mathf.Abs(last.x - tcell.x) <= 1 && Mathf.Abs(last.y - tcell.y) <= 1 && !(last.x == tcell.x && last.y == tcell.y);
+            Check(ref pass, ref fail, adjOk, "A* finds path to tile next to solid tree (len=" + hoverTmp.Count + " last=" + last + " tree=" + tcell + ")");
+            Check(ref pass, ref fail, !Player.PlanPathTo(new Vector2Int(1, 1), hoverTmp, false), "no path to outside/border tile");
+            Vector2Int walkTarget = new Vector2Int(19, 21);
+            int wi = Grid.Idx(walkTarget.x, walkTarget.y);
+            Grid.obj[wi] = ObjType.None; Grid.crop[wi] = 0; Grid.terrain[wi] = Terrain.Grass; Grid.watered[wi] = false;
+            View.RefreshCell(walkTarget.x, walkTarget.y);
+            Player.SelectTool((int)Tool.Hoe);
+            float wdist = Vector3.Distance(Player.Pos, Cfg.CellCenter(walkTarget.x, walkTarget.y));
+            bool started = Player.StartAuto(walkTarget, false);
+            float waited = 0f;
+            while (waited < 5f && Grid.terrain[wi] != Terrain.Tilled) { waited += Time.deltaTime; yield return null; }
+            Check(ref pass, ref fail, started && wdist > Cfg.Reach && Grid.terrain[wi] == Terrain.Tilled, "click-to-walk: walks " + wdist.ToString("0.0") + " units and hoes far tile in " + waited.ToString("0.00") + "s");
+            // Shift+tık tarzı: sadece yürü, alet uygulanmasın
+            Vector2Int walkOnly = new Vector2Int(20, 20);
+            int woI = Grid.Idx(walkOnly.x, walkOnly.y);
+            Grid.obj[woI] = ObjType.None; Grid.crop[woI] = 0; Grid.terrain[woI] = Terrain.Grass;
+            View.RefreshCell(walkOnly.x, walkOnly.y);
+            Player.CancelAuto();
+            float w2 = 0f;
+            bool started2 = Player.StartAuto(walkOnly, false, true);
+            while (w2 < 4f && (Player.AutoWalking || Vector3.Distance(Player.Pos, Cfg.CellCenter(walkOnly.x, walkOnly.y)) > 0.3f)) { w2 += Time.deltaTime; yield return null; }
+            yield return new WaitForSecondsRealtime(0.25f);
+            Check(ref pass, ref fail, started2 && Grid.terrain[woI] == Terrain.Grass && Vector3.Distance(Player.Pos, Cfg.CellCenter(walkOnly.x, walkOnly.y)) < 0.3f, "shift-click walks to tile without using tool");
+
+            Log("SELFTEST DONE pass=" + pass + " fail=" + fail);
+            yield return new WaitForSecondsRealtime(0.2f);
+            Application.Quit();
+        }
+
+        // ------------------------------------------------------------------ otomatik ekran görüntüsü turu
+        IEnumerator Shot(string name)
+        {
+            yield return new WaitForEndOfFrame();
+            string path = Path.Combine(shotsDir, name);
+            ScreenCapture.CaptureScreenshot(path);
+            yield return null;
+            yield return null;
+            yield return new WaitForSecondsRealtime(0.2f);
+        }
+
+        void AutoFarm(int ix, int iz, int stage, bool watered)
+        {
+            int i = Grid.Idx(ix, iz);
+            Grid.terrain[i] = Terrain.Tilled;
+            Grid.crop[i] = (byte)stage;
+            Grid.watered[i] = watered;
+            View.RefreshCell(ix, iz);
+        }
+
+        void AutoPlace(int ix, int iz, ObjType o)
+        {
+            SetObj(ix, iz, o);
+            View.RefreshCell(ix, iz);
+        }
+
+        IEnumerator Autoshot()
+        {
+            Directory.CreateDirectory(shotsDir);
+            DebugLogInput = true;
+            yield return new WaitForSecondsRealtime(2.0f);
+            yield return Shot("01_title.png");
+
+            StartGame(false);
+            Player.inputLock = 999f;
+            Log("Autoshot started game");
+            yield return new WaitForSecondsRealtime(1.8f);
+            yield return Shot("02_morning.png");
+
+            // çiftlik düzeni
+            AutoFarm(21, 22, 4, false);
+            AutoFarm(21, 23, 3, true);
+            AutoFarm(20, 22, 2, true);
+            AutoFarm(20, 23, 1, false);
+            Grid.terrain[Grid.Idx(22, 23)] = Terrain.Tilled;
+            Grid.watered[Grid.Idx(22, 23)] = true;
+            View.RefreshCell(22, 23);
+            AutoPlace(19, 22, ObjType.Fence);
+            AutoPlace(19, 23, ObjType.Fence);
+            AutoPlace(19, 24, ObjType.Fence);
+            Inv.wood = 5;
+            Inv.stone = 2;
+            Inv.fiber = 4;
+            Inv.seed = 6;
+            Inv.crop = 4;
+            Player.SelectTool(3);
+            Player.AutoHover = true;
+            Player.AutoHoverCell = new Vector2Int(21, 22);
+            yield return new WaitForSecondsRealtime(1.0f);
+            yield return Shot("03_farm.png");
+
+            Clock.SetHour(19.1f);
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("04_dusk.png");
+
+            Player.AutoHover = false;
+            Clock.SetHour(22f);
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("05_night.png");
+
+            // Rotlu mod: gece zombileri
+            RotMode = true;
+            Player.Hp = 4;
+            Player.SelectTool(4);
+            Clock.SetHour(22f);
+            Zombies.DebugSpawn(new Vector3(3.6f, 0f, 2.6f));
+            Zombies.DebugSpawn(new Vector3(-2.6f, 0f, 2.4f));
+            Zombies.DebugSpawn(new Vector3(2.8f, 0f, -2.6f));
+            yield return new WaitForSecondsRealtime(2.0f);
+            yield return Shot("06_rot.png");
+
+            // insa modu
+            Player.SetBuild(BuildKind.Fence);
+            Player.AutoHover = true;
+            Player.AutoHoverCell = new Vector2Int(20, 25);
+            yield return new WaitForSecondsRealtime(0.7f);
+            yield return Shot("07_build.png");
+
+            Player.CancelBuild();
+            Player.AutoHover = false;
+            RotMode = false;
+            Stats.harvested = 4;
+            Stats.killed = 2;
+            BeginSleep();
+            yield return new WaitForSecondsRealtime(1.6f);
+            yield return Shot("08_summary.png");
+
+            WakeUp();
+            yield return new WaitForSecondsRealtime(1.4f);
+            yield return Shot("09_wake.png");
+
+            // duraklat + ayarlar ekrani
+            State = GameState.Paused;
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Shot("10_pause.png");
+
+            yield return new WaitForSecondsRealtime(0.3f);
+            Application.Quit();
+        }
+    }
+}

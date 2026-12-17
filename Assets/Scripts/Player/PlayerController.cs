@@ -1,0 +1,1043 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Filiz
+{
+    public class PlayerController : MonoBehaviour
+    {
+        public WorldGrid Grid;
+        public WorldView View;
+        public GameBootstrap Game;
+
+        public Vector3 Pos;
+        public float Yaw;
+        public int SelectedTool = 0;
+        public BuildKind Build = BuildKind.None;
+        public Vector2Int HoverCell;
+        public Vector3 HoverPoint;
+        public bool HasHover;
+        public bool AutoHover;
+        public Vector2Int AutoHoverCell;
+        public int Hp = Cfg.MaxHp;
+        public float Invuln;
+        public float inputLock;
+        public float Flash;
+
+        Transform visual, armL, armR, legL, legR, toolRoot;
+        GameObject toolHandle, toolHead;
+        float swing, walkPhase, actionCd, failCd, interactCd, stepTimer;
+
+        // otomatik yürüme (tıkla-git) ve yol bulma (A*)
+        readonly List<Vector2Int> path = new List<Vector2Int>();
+        readonly List<Vector2Int> hoverPath = new List<Vector2Int>();
+        int pathIdx;
+        bool autoWalking, hasPending, pendingMoveOnly, pendingAttack;
+        Vector2Int pendingCell;
+        float stuckTimer;
+        int hoverCheckKey = -1;
+        bool hoverReachOk;
+        float[] pfG;
+        int[] pfCame;
+        bool[] pfClosed, pfOpen;
+        List<int> pfOpenList;
+        static readonly int[] DX8 = { 1, -1, 0, 0, 1, 1, -1, -1 };
+        static readonly int[] DZ8 = { 0, 0, 1, -1, 1, -1, 1, -1 };
+        float knockTimer;
+        Vector3 knockVel;
+        bool moving;
+
+        Transform frame;
+        Renderer frameR;
+        GameObject ghost;
+        BuildKind ghostKind = BuildKind.None;
+        Renderer[] ghostR;
+
+        static Color H(string s) { return Cfg.Hex(s); }
+
+        // ------------------------------------------------------------------ kurulum
+        public void Init(GameBootstrap game, WorldGrid grid, WorldView view, Vector3 spawn)
+        {
+            Game = game;
+            Grid = grid;
+            View = view;
+            Pos = spawn;
+            transform.position = spawn;
+            BuildVisual();
+            BuildFrame();
+            UpdateToolVisual();
+        }
+
+        Transform Pivot(string n, Transform parent, Vector3 lp)
+        {
+            var g = new GameObject(n);
+            g.transform.SetParent(parent, false);
+            g.transform.localPosition = lp;
+            return g.transform;
+        }
+
+        void BuildVisual()
+        {
+            Color skin = H("f2c49b"), shirt = H("d9644a"), sleeve = H("c9563f"), pants = H("3d5a86"), straw = H("e8c25a"), strawD = H("c79f3f"),
+                dark = H("2b2320"), cream = H("f0e2c0"), pack = H("7a5330"), packL = H("96673c"), band = H("c96a4b"), hair = H("6b4a2f");
+            visual = new GameObject("Visual").transform;
+            visual.SetParent(transform, false);
+
+            // bacaklar
+            legL = Pivot("LegL", visual, new Vector3(-0.11f, 0.4f, 0f));
+            MeshKit.BoxObject("leg", legL, new Vector3(0f, -0.2f, 0f), new Vector3(0.16f, 0.4f, 0.18f), pants);
+            MeshKit.BoxObject("boot", legL, new Vector3(0f, -0.37f, 0.03f), new Vector3(0.17f, 0.1f, 0.24f), dark);
+            legR = Pivot("LegR", visual, new Vector3(0.11f, 0.4f, 0f));
+            MeshKit.BoxObject("leg", legR, new Vector3(0f, -0.2f, 0f), new Vector3(0.16f, 0.4f, 0.18f), pants);
+            MeshKit.BoxObject("boot", legR, new Vector3(0f, -0.37f, 0.03f), new Vector3(0.17f, 0.1f, 0.24f), dark);
+
+            // govde + tulum
+            MeshKit.BoxObject("Body", visual, new Vector3(0f, 0.64f, 0f), new Vector3(0.46f, 0.46f, 0.32f), shirt);
+            MeshKit.BoxObject("Overalls", visual, new Vector3(0f, 0.57f, 0.01f), new Vector3(0.36f, 0.34f, 0.33f), pants);
+            MeshKit.BoxObject("Bib", visual, new Vector3(0f, 0.79f, 0.166f), new Vector3(0.22f, 0.16f, 0.02f), pants);
+            MeshKit.BoxObject("Pocket", visual, new Vector3(0f, 0.76f, 0.18f), new Vector3(0.1f, 0.07f, 0.02f), H("2f486e"));
+            // sirt cantasi + askilar
+            MeshKit.BoxObject("Pack", visual, new Vector3(0f, 0.68f, -0.24f), new Vector3(0.32f, 0.36f, 0.18f), pack);
+            MeshKit.BoxObject("PackFlap", visual, new Vector3(0f, 0.85f, -0.25f), new Vector3(0.34f, 0.1f, 0.2f), packL);
+            MeshKit.BoxObject("StrapL", visual, new Vector3(-0.13f, 0.78f, 0.166f), new Vector3(0.055f, 0.26f, 0.02f), pack);
+            MeshKit.BoxObject("StrapR", visual, new Vector3(0.13f, 0.78f, 0.166f), new Vector3(0.055f, 0.26f, 0.02f), pack);
+            // atki (boyun) + ucu
+            MeshKit.BoxObject("Scarf", visual, new Vector3(0f, 0.9f, 0f), new Vector3(0.5f, 0.09f, 0.36f), cream);
+            MeshKit.BoxObject("ScarfTail", visual, new Vector3(0.15f, 0.78f, -0.2f), new Vector3(0.1f, 0.26f, 0.06f), cream, 12f);
+
+            // kollar
+            armL = Pivot("ArmL", visual, new Vector3(-0.3f, 0.82f, 0f));
+            MeshKit.BoxObject("arm", armL, new Vector3(0f, -0.14f, 0f), new Vector3(0.13f, 0.28f, 0.15f), sleeve);
+            MeshKit.BoxObject("hand", armL, new Vector3(0f, -0.32f, 0f), new Vector3(0.11f, 0.1f, 0.12f), skin);
+            armR = Pivot("ArmR", visual, new Vector3(0.3f, 0.82f, 0f));
+            MeshKit.BoxObject("arm", armR, new Vector3(0f, -0.14f, 0f), new Vector3(0.13f, 0.28f, 0.15f), sleeve);
+            MeshKit.BoxObject("hand", armR, new Vector3(0f, -0.32f, 0f), new Vector3(0.11f, 0.1f, 0.12f), skin);
+            toolRoot = Pivot("Tool", armR, new Vector3(0f, -0.34f, 0.06f));
+            toolHandle = MeshKit.BoxObject("handle", toolRoot, Vector3.zero, Vector3.one * 0.06f, H("8a5a36"));
+            toolHead = MeshKit.BoxObject("head", toolRoot, Vector3.zero, Vector3.one * 0.06f, H("b6bcc4"));
+
+            // kafa + yuz
+            MeshKit.BoxObject("Head", visual, new Vector3(0f, 1.08f, 0f), new Vector3(0.42f, 0.38f, 0.4f), skin);
+            MeshKit.BoxObject("HairL", visual, new Vector3(-0.215f, 1.1f, -0.05f), new Vector3(0.04f, 0.18f, 0.24f), hair);
+            MeshKit.BoxObject("HairR", visual, new Vector3(0.215f, 1.1f, -0.05f), new Vector3(0.04f, 0.18f, 0.24f), hair);
+            MeshKit.BoxObject("EyeL", visual, new Vector3(-0.095f, 1.1f, 0.201f), new Vector3(0.06f, 0.085f, 0.02f), dark);
+            MeshKit.BoxObject("EyeR", visual, new Vector3(0.095f, 1.1f, 0.201f), new Vector3(0.06f, 0.085f, 0.02f), dark);
+            MeshKit.BoxObject("CheekL", visual, new Vector3(-0.15f, 1.0f, 0.201f), new Vector3(0.06f, 0.04f, 0.015f), H("e89a86"));
+            MeshKit.BoxObject("CheekR", visual, new Vector3(0.15f, 1.0f, 0.201f), new Vector3(0.06f, 0.04f, 0.015f), H("e89a86"));
+            // hasir sapka + bant
+            MeshKit.BoxObject("HatBrim", visual, new Vector3(0f, 1.29f, 0f), new Vector3(0.7f, 0.07f, 0.7f), straw, 12f);
+            MeshKit.BoxObject("HatBand", visual, new Vector3(0f, 1.35f, 0f), new Vector3(0.44f, 0.07f, 0.44f), band, 12f);
+            MeshKit.BoxObject("HatCrown", visual, new Vector3(0f, 1.42f, 0f), new Vector3(0.42f, 0.16f, 0.42f), strawD, 12f);
+            MeshKit.BoxObject("HatTop", visual, new Vector3(0f, 1.51f, 0f), new Vector3(0.34f, 0.05f, 0.34f), straw, 12f);
+        }
+
+        void BuildFrame()
+        {
+            var fb = new MeshKit.Builder();
+            Color wc = Color.white;
+            float w = 0.86f, th = 0.07f, h = 0.03f, y = 0.04f;
+            fb.Box(new Vector3(0f, y, -w * 0.5f), new Vector3(w + th, h, th), wc);
+            fb.Box(new Vector3(0f, y, w * 0.5f), new Vector3(w + th, h, th), wc);
+            fb.Box(new Vector3(-w * 0.5f, y, 0f), new Vector3(th, h, w + th), wc);
+            fb.Box(new Vector3(w * 0.5f, y, 0f), new Vector3(th, h, w + th), wc);
+            GameObject fg = MeshKit.MeshObject("SelFrame", null, fb.Build("SelFrame"), Vector3.zero, MatLib.Unlit, Color.white, null, false);
+            frame = fg.transform;
+            frameR = fg.GetComponent<Renderer>();
+            fg.SetActive(false);
+        }
+
+        void UpdateToolVisual()
+        {
+            Renderer rh = toolHandle.GetComponent<Renderer>(), rd = toolHead.GetComponent<Renderer>();
+            Vector3 hs, ds, hp, dp;
+            Color hc, dc;
+            switch ((Tool)SelectedTool)
+            {
+                case Tool.Hoe:
+                    hs = new Vector3(0.05f, 0.36f, 0.05f); hp = new Vector3(0f, -0.06f, 0f); hc = H("8a5a36");
+                    ds = new Vector3(0.22f, 0.06f, 0.12f); dp = new Vector3(0.07f, -0.24f, 0.03f); dc = H("b6bcc4");
+                    break;
+                case Tool.Seed:
+                    hs = new Vector3(0.16f, 0.18f, 0.15f); hp = new Vector3(0f, -0.1f, 0.02f); hc = H("c79f3f");
+                    ds = new Vector3(0.07f, 0.07f, 0.07f); dp = new Vector3(0f, -0.22f, 0.03f); dc = H("8fce5a");
+                    break;
+                case Tool.Water:
+                    hs = new Vector3(0.17f, 0.2f, 0.17f); hp = new Vector3(0f, -0.12f, 0.02f); hc = H("5a9ad8");
+                    ds = new Vector3(0.2f, 0.05f, 0.2f); dp = new Vector3(0f, -0.02f, 0.02f); dc = H("3f78b8");
+                    break;
+                case Tool.Gather:
+                    hs = new Vector3(0.15f, 0.16f, 0.14f); hp = new Vector3(0f, -0.11f, 0.02f); hc = H("6d9c47");
+                    ds = new Vector3(0.1f, 0.05f, 0.1f); dp = new Vector3(0f, -0.02f, 0.02f); dc = H("8fce5a");
+                    break;
+                default:
+                    hs = new Vector3(0.05f, 0.38f, 0.05f); hp = new Vector3(0f, -0.07f, 0f); hc = H("8a5a36");
+                    ds = new Vector3(0.22f, 0.12f, 0.09f); dp = new Vector3(0.06f, -0.25f, 0.03f); dc = H("cfd5dc");
+                    break;
+            }
+            toolHandle.transform.localScale = hs;
+            toolHandle.transform.localPosition = hp;
+            MatLib.Set(rh, hc);
+            toolHead.transform.localScale = ds;
+            toolHead.transform.localPosition = dp;
+            MatLib.Set(rd, dc);
+        }
+
+        // ------------------------------------------------------------------ döngü
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            bool playing = Game != null && Game.State == GameState.Playing;
+            if (!playing)
+            {
+                moving = false;
+                if (frame != null && frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
+                if (ghost != null && ghost.activeSelf) ghost.SetActive(false);
+                UpdateAnim(dt);
+                return;
+            }
+            if (actionCd > 0f) actionCd -= dt;
+            if (failCd > 0f) failCd -= dt;
+            if (interactCd > 0f) interactCd -= dt;
+            if (Invuln > 0f) Invuln -= dt;
+            if (Flash > 0f) Flash -= dt * 2.2f;
+            if (inputLock > 0f) inputLock -= dt;
+
+            HandleMovement(dt);
+            UpdateHover();
+            HandleInput();
+            UpdateFrameAndGhost();
+            UpdateAnim(dt);
+        }
+
+        /// <summary>Girdi vektörünü (x=sag/sol, y=ileri/geri) kameranin gerçek sağ ve yukarı eksenlerinin zemin izdüşümüne çevirir.</summary>
+        public Vector3 InputToWorld(Vector2 inp)
+        {
+            if (inp.sqrMagnitude < 0.0001f) return Vector3.zero;
+            Transform ct = Game.Cam.transform;
+            Vector3 r = ct.right;
+            r.y = 0f;
+            r.Normalize();
+            Vector3 u = ct.up;
+            u.y = 0f;
+            u.Normalize();
+            return (r * inp.x + u * inp.y).normalized;
+        }
+
+        void HandleMovement(float dt)
+        {
+            Vector2 inp = Vector2.zero;
+            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) inp.y += 1f;
+            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) inp.y -= 1f;
+            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) inp.x += 1f;
+            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) inp.x -= 1f;
+            bool hasInput = inp.sqrMagnitude > 0.01f;
+            if (hasInput) CancelAuto();
+            moving = false;
+            if (hasInput)
+            {
+                Vector3 mv = InputToWorld(inp);
+                float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? Cfg.SprintSpeed : Cfg.WalkSpeed;
+                Vector3 delta = mv * speed * dt;
+                TryMove(delta.x, 0f);
+                TryMove(0f, delta.z);
+                WalkAnim(dt, speed, mv);
+            }
+            else if (autoWalking)
+            {
+                FollowPath(dt);
+            }
+            if (knockTimer > 0f)
+            {
+                knockTimer -= dt;
+                Vector3 kd = knockVel * dt;
+                TryMove(kd.x, 0f);
+                TryMove(0f, kd.z);
+                knockVel = Vector3.Lerp(knockVel, Vector3.zero, dt * 5f);
+            }
+            transform.position = Pos;
+        }
+
+        void WalkAnim(float dt, float speed, Vector3 dir)
+        {
+            moving = true;
+            walkPhase += dt * speed * 2.55f;
+            float targetYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            Yaw = Mathf.MoveTowardsAngle(Yaw, targetYaw, 760f * dt);
+            // ayak tozu
+            stepTimer -= dt * (speed / Cfg.WalkSpeed);
+            if (stepTimer <= 0f)
+            {
+                stepTimer = 0.27f;
+                Vector3 back = Quaternion.Euler(0f, Yaw, 0f) * Vector3.back * 0.18f;
+                Particles.Emit(Pos + back + new Vector3(0f, 0.04f, 0f), H("cdbf9a"), 1, 0.35f, 0.3f, 0.07f, 1.2f, 0.8f);
+            }
+        }
+
+        // ------------------------------------------------------------------ tıkla-git (A* / ızgara)
+        public bool AutoWalking { get { return autoWalking || hasPending; } }
+
+        public void CancelAuto()
+        {
+            autoWalking = false;
+            hasPending = false;
+            pendingMoveOnly = false;
+            pendingAttack = false;
+            path.Clear();
+            stuckTimer = 0f;
+        }
+
+        static float PfHeur(int x, int z, int tx, int tz)
+        {
+            int dx = Mathf.Abs(x - tx), dz = Mathf.Abs(z - tz);
+            return Mathf.Max(dx, dz) + 0.4142f * Mathf.Min(dx, dz);
+        }
+
+        /// <summary>Hedef hücreye eylem menzilinde durabileceğim en kısa yolu bulur (8 yön, köşe kesme yok).</summary>
+        public bool PlanPathTo(Vector2Int target, List<Vector2Int> outPath, bool strictGoal = false)
+        {
+            outPath.Clear();
+            if (!Grid.InPlay(target.x, target.y)) return false;
+            int n = Cfg.N * Cfg.N;
+            if (pfG == null)
+            {
+                pfG = new float[n];
+                pfCame = new int[n];
+                pfClosed = new bool[n];
+                pfOpen = new bool[n];
+                pfOpenList = new List<int>(256);
+            }
+            for (int i = 0; i < n; i++) { pfG[i] = float.MaxValue; pfCame[i] = -1; pfClosed[i] = false; pfOpen[i] = false; }
+            pfOpenList.Clear();
+            Vector2Int sc = Cfg.CellOf(Pos);
+            if (!Grid.InPlay(sc.x, sc.y)) return false;
+            int start = Grid.Idx(sc.x, sc.y);
+            pfG[start] = 0f;
+            pfOpenList.Add(start);
+            pfOpen[start] = true;
+            bool targetWalkable = !Grid.IsSolid(target.x, target.y);
+            bool strict = strictGoal && targetWalkable;
+            int goalIdx = -1;
+            while (pfOpenList.Count > 0)
+            {
+                int bi = 0;
+                float bf = float.MaxValue;
+                for (int k = 0; k < pfOpenList.Count; k++)
+                {
+                    int ci = pfOpenList[k];
+                    float f = pfG[ci] + PfHeur(ci % Cfg.N, ci / Cfg.N, target.x, target.y);
+                    if (f < bf) { bf = f; bi = k; }
+                }
+                int cur = pfOpenList[bi];
+                pfOpenList[bi] = pfOpenList[pfOpenList.Count - 1];
+                pfOpenList.RemoveAt(pfOpenList.Count - 1);
+                pfOpen[cur] = false;
+                if (pfClosed[cur]) continue;
+                pfClosed[cur] = true;
+                int cx = cur % Cfg.N, cz = cur / Cfg.N;
+                bool same = cx == target.x && cz == target.y;
+                bool isGoal = strict ? same : (same ? targetWalkable : (Mathf.Abs(cx - target.x) <= 1 && Mathf.Abs(cz - target.y) <= 1));
+                if (isGoal) { goalIdx = cur; break; }
+                for (int d = 0; d < 8; d++)
+                {
+                    int nx = cx + DX8[d], nz = cz + DZ8[d];
+                    if (!Grid.InPlay(nx, nz) || Grid.IsSolid(nx, nz)) continue;
+                    if (d >= 4 && (Grid.IsSolid(cx + DX8[d], cz) || Grid.IsSolid(cx, cz + DZ8[d]))) continue; // köşe kesme yok
+                    int ni = Grid.Idx(nx, nz);
+                    if (pfClosed[ni]) continue;
+                    float ng = pfG[cur] + (d >= 4 ? 1.4142f : 1f);
+                    if (ng < pfG[ni])
+                    {
+                        pfG[ni] = ng;
+                        pfCame[ni] = cur;
+                        if (!pfOpen[ni]) { pfOpenList.Add(ni); pfOpen[ni] = true; }
+                    }
+                }
+            }
+            if (goalIdx < 0) return false;
+            var rev = new List<int>(16);
+            int c = goalIdx;
+            while (c != -1) { rev.Add(c); c = pfCame[c]; }
+            for (int k = rev.Count - 1; k >= 0; k--) outPath.Add(new Vector2Int(rev[k] % Cfg.N, rev[k] / Cfg.N));
+            return true;
+        }
+
+        public bool StartAuto(Vector2Int cell, bool attack, bool moveOnly = false)
+        {
+            if (!Grid.InBounds(cell.x, cell.y)) return false;
+            if (!PlanPathTo(cell, path, moveOnly))
+            {
+                Fail("f_no_path");
+                return false;
+            }
+            pathIdx = 0;
+            if (path.Count > 0 && path[0] == Cfg.CellOf(Pos)) pathIdx = 1;
+            pendingCell = cell;
+            pendingAttack = attack && !moveOnly;
+            pendingMoveOnly = moveOnly;
+            hasPending = !moveOnly;
+            stuckTimer = 0f;
+            autoWalking = pathIdx < path.Count;
+            if (!autoWalking && hasPending) ArriveAtPending();
+            return true;
+        }
+
+        void FollowPath(float dt)
+        {
+            if (pathIdx >= path.Count) { autoWalking = false; if (hasPending) ArriveAtPending(); return; }
+            Vector3 wp = Cfg.CellCenter(path[pathIdx].x, path[pathIdx].y);
+            Vector3 d = wp - Pos;
+            d.y = 0f;
+            if (d.magnitude < 0.16f)
+            {
+                pathIdx++;
+                if (pathIdx >= path.Count)
+                {
+                    autoWalking = false;
+                    if (hasPending) ArriveAtPending();
+                }
+                return;
+            }
+            Vector3 dir = d.normalized;
+            float speed = Cfg.WalkSpeed;
+            Vector3 before = Pos;
+            Vector3 delta = dir * speed * dt;
+            TryMove(delta.x, 0f);
+            TryMove(0f, delta.z);
+            if ((Pos - before).sqrMagnitude < 1e-7f)
+            {
+                stuckTimer += dt;
+                if (stuckTimer > 0.45f)
+                {
+                    stuckTimer = 0f;
+                    if (PlanPathTo(pendingCell, path, pendingMoveOnly && !hasPending))
+                    {
+                        pathIdx = 0;
+                        if (path.Count > 0 && path[0] == Cfg.CellOf(Pos)) pathIdx = 1;
+                        if (pathIdx >= path.Count) { autoWalking = false; if (hasPending) ArriveAtPending(); }
+                    }
+                    else CancelAuto();
+                }
+            }
+            else stuckTimer = 0f;
+            WalkAnim(dt, speed, dir);
+        }
+
+        void ArriveAtPending()
+        {
+            if (!hasPending) { CancelAuto(); return; }
+            hasPending = false;
+            Vector2Int cell = pendingCell;
+            bool atk = pendingAttack;
+            pendingAttack = false;
+            pendingMoveOnly = false;
+            actionCd = 0f;
+            if (atk && Game.Zombies != null && Game.Zombies.TryHitAt(Cfg.CellCenter(cell.x, cell.y), Pos))
+            {
+                swing = 1f;
+                actionCd = 0.25f;
+                return;
+            }
+            UseToolOn(cell);
+        }
+
+        void TryMove(float dx, float dz)
+        {
+            Vector3 p = Pos;
+            p.x += dx;
+            p.z += dz;
+            if (Grid.CanStand(p)) Pos = p;
+        }
+
+        static bool RayAabb(Vector3 ro, Vector3 rd, Vector3 c, Vector3 he, out float tHit)
+        {
+            tHit = 0f;
+            float tmin = 0f, tmax = 1000f;
+            for (int a = 0; a < 3; a++)
+            {
+                float o = ro[a], d = rd[a];
+                float mn = c[a] - he[a], mx = c[a] + he[a];
+                if (Mathf.Abs(d) < 1e-6f)
+                {
+                    if (o < mn || o > mx) return false;
+                    continue;
+                }
+                float t1 = (mn - o) / d, t2 = (mx - o) / d;
+                if (t1 > t2) { float tmp = t1; t1 = t2; t2 = tmp; }
+                if (t1 > tmin) tmin = t1;
+                if (t2 < tmax) tmax = t2;
+                if (tmin > tmax) return false;
+            }
+            tHit = tmin;
+            return true;
+        }
+
+        /// <summary>Nesnelerin yaklasik kaplama kutusu (yarim boyutlar, merkez zeminden half.y yukarida).</summary>
+        static bool ObjBox(ObjType o, out Vector3 half)
+        {
+            switch (o)
+            {
+                case ObjType.Tree: half = new Vector3(0.64f, 1.7f, 0.64f); return true;
+                case ObjType.Stump: half = new Vector3(0.3f, 0.26f, 0.3f); return true;
+                case ObjType.Rock: half = new Vector3(0.46f, 0.5f, 0.46f); return true;
+                case ObjType.RockSmall: half = new Vector3(0.24f, 0.16f, 0.24f); return true;
+                case ObjType.Bush: half = new Vector3(0.46f, 0.4f, 0.46f); return true;
+                case ObjType.BushPicked: half = new Vector3(0.36f, 0.24f, 0.36f); return true;
+                case ObjType.Fence: half = new Vector3(0.5f, 0.42f, 0.2f); return true;
+                case ObjType.Campfire: half = new Vector3(0.5f, 0.42f, 0.5f); return true;
+                case ObjType.Tent: half = new Vector3(1.05f, 0.6f, 0.86f); return true;
+                case ObjType.Workbench: half = new Vector3(0.64f, 0.5f, 0.42f); return true;
+                case ObjType.Lantern: half = new Vector3(0.24f, 0.62f, 0.24f); return true;
+                case ObjType.Crate: half = new Vector3(0.4f, 0.48f, 0.4f); return true;
+            }
+            half = Vector3.zero;
+            return false;
+        }
+
+        void UpdateHover()
+        {
+            if (AutoHover)
+            {
+                HasHover = true;
+                HoverCell = AutoHoverCell;
+                HoverPoint = Cfg.CellCenter(HoverCell.x, HoverCell.y);
+                return;
+            }
+            // isin: fare -> RT pikseli -> kamera isini
+            Vector3 m = Input.mousePosition;
+            float px = (m.x - Game.ViewRect.x) / Mathf.Max(1f, Game.ViewRect.width) * Cfg.RTW;
+            float py = (m.y - Game.ViewRect.y) / Mathf.Max(1f, Game.ViewRect.height) * Cfg.RTH;
+            // fare dünya görüntüsünün (letterbox) dışındaysa hedefleme yapma
+            if (px < 0f || py < 0f || px > Cfg.RTW || py > Cfg.RTH) { HasHover = false; return; }
+            Ray ray = Game.Cam.ScreenPointToRay(new Vector3(px, py, 0f));
+            if (ray.direction.y > -1e-4f) { HasHover = false; return; }
+            float tg = -ray.origin.y / ray.direction.y;
+            if (tg < 0f) { HasHover = false; return; }
+            Vector3 gp = ray.origin + ray.direction * tg;
+            gp.y = 0f;
+            Vector2Int gc = Cfg.CellOf(gp);
+            Vector2Int best = gc;
+            float bestT = tg;
+            // önce zemine değil, nesnelerin gövdelerine/kütlelerine çarpan isini tercih et (ağacın tepesine tıklayınca ağaç seçilsin)
+            for (int dz = -2; dz <= 2; dz++)
+            {
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    int ix = gc.x + dx, iz = gc.y + dz;
+                    if (!Grid.InPlay(ix, iz)) continue;
+                    Vector3 half;
+                    if (!ObjBox(Grid.obj[Grid.Idx(ix, iz)], out half)) continue;
+                    Vector3 c = Cfg.CellCenter(ix, iz);
+                    c.y = half.y;
+                    float th;
+                    if (RayAabb(ray.origin, ray.direction, c, half, out th) && th > 0f && th < bestT)
+                    {
+                        bestT = th;
+                        best = new Vector2Int(ix, iz);
+                    }
+                }
+            }
+            HoverCell = best;
+            HoverPoint = gp;
+            HasHover = Grid.InBounds(best.x, best.y);
+        }
+
+        /// <summary>Fare altındaki hücre şu anki alet için menzilde mi?</summary>
+        public bool IsHoverInReach()
+        {
+            return HasHover && WithinReach(HoverCell, Cfg.Reach);
+        }
+
+        /// <summary>Menzil dışındaki hedefe yürüyüp ulaşılabilir mi? (fare hücresi değişince yeniden hesaplanır)</summary>
+        public bool HoverReachable()
+        {
+            if (!HasHover) return false;
+            Vector2Int pc = Cfg.CellOf(Pos);
+            int key = (HoverCell.x * 100 + HoverCell.y) * 100000 + pc.x * 100 + pc.y;
+            if (key != hoverCheckKey)
+            {
+                hoverCheckKey = key;
+                hoverReachOk = Grid.InPlay(HoverCell.x, HoverCell.y) && PlanPathTo(HoverCell, hoverPath, false);
+            }
+            return hoverReachOk;
+        }
+
+        void HandleInput()
+        {
+            if (Build == BuildKind.None)
+            {
+                for (int k = 0; k < 5; k++)
+                    if (Input.GetKeyDown(KeyCode.Alpha1 + k)) SelectTool(k);
+                float wheel = Input.GetAxis("Mouse ScrollWheel");
+                if (Mathf.Abs(wheel) > 0.01f) SelectTool((SelectedTool + (wheel > 0f ? 4 : 1)) % 5);
+                if (Input.GetKeyDown(KeyCode.B))
+                {
+                    StartBuild(BuildKind.Fence);
+                    return;
+                }
+            }
+            else
+            {
+                for (int k = 0; k < 4; k++)
+                    if (Input.GetKeyDown(KeyCode.Alpha1 + k)) SetBuild(Cfg.BuildAt(k));
+                if (Input.GetKeyDown(KeyCode.B)) { CancelBuild(); return; }
+                if (Input.GetMouseButtonDown(1) && !Game.PointerOverUI && inputLock <= 0f) { CancelBuild(); return; }
+            }
+
+            if (inputLock > 0f) return;
+
+            if (Input.GetKeyDown(KeyCode.E)) { CancelAuto(); TryInteractNearest(); return; }
+
+            if (Input.GetKeyDown(KeyCode.Space) && Build == BuildKind.None)
+            {
+                CancelAuto();
+                Vector3 f = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
+                Vector2Int c = Cfg.CellOf(Pos + f * 0.95f);
+                c.x = Mathf.Clamp(c.x, 0, Cfg.N - 1);
+                c.y = Mathf.Clamp(c.y, 0, Cfg.N - 1);
+                Vector3 cc = Cfg.CellCenter(c.x, c.y);
+                if (Game.Zombies != null && Game.Zombies.TryHitAt(cc, Pos)) { swing = 1f; actionCd = 0.25f; return; }
+                UseToolOn(c);
+                return;
+            }
+
+            if (Game.PointerOverUI || !HasHover) return;
+
+            if (Build == BuildKind.None)
+            {
+                bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                if (Input.GetMouseButtonDown(0))
+                {
+                    bool onZombie = Game.Zombies != null && Game.Zombies.IsZombieNear(HoverPoint);
+                    if (onZombie && Game.Zombies.TryHitAt(HoverPoint, Pos))
+                    {
+                        CancelAuto();
+                        swing = 1f;
+                        actionCd = 0.25f;
+                        return;
+                    }
+                    bool reach = WithinReach(HoverCell, Cfg.Reach);
+                    // Shift + tık: sadece oraya yürü. Uzaktaki kareye tık: yürü ve aleti uygula (zombide: vur).
+                    if (shift || !reach)
+                    {
+                        StartAuto(HoverCell, onZombie, shift);
+                        return;
+                    }
+                    CancelAuto();
+                    if (onZombie) { swing = 1f; actionCd = 0.25f; return; }
+                    UseToolOn(HoverCell);
+                    return;
+                }
+                if (Input.GetMouseButton(0) && WithinReach(HoverCell, Cfg.Reach) && !HoverIsZombie())
+                {
+                    UseToolOn(HoverCell);
+                }
+            }
+            else
+            {
+                if (Input.GetMouseButton(0)) TryPlace(HoverCell);
+            }
+        }
+
+        bool HoverIsZombie()
+        {
+            return Game.Zombies != null && Game.Zombies.IsZombieNear(HoverPoint);
+        }
+
+        // ------------------------------------------------------------------ seçim / insa
+        /// <summary>Karakter boştayken fareyle gösterilen yöne dönüp bakar (hedefle bağ kurar).</summary>
+        void FaceHoverIfIdle()
+        {
+            if (moving) return;
+            Vector3 d = Cfg.CellCenter(HoverCell.x, HoverCell.y) - new Vector3(Pos.x, 0f, Pos.z);
+            if (d.sqrMagnitude < 0.02f) return;
+            float ty = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            Yaw = Mathf.MoveTowardsAngle(Yaw, ty, 480f * Time.deltaTime);
+        }
+
+        public void SelectTool(int k)
+        {
+            SelectedTool = Mathf.Clamp(k, 0, 4);
+            UpdateToolVisual();
+            if (Build != BuildKind.None) CancelBuild();
+        }
+
+        public void StartBuild(BuildKind k)
+        {
+            CancelAuto();
+            Build = k;
+            EnsureGhost(k);
+        }
+
+        public void SetBuild(BuildKind k)
+        {
+            CancelAuto();
+            Build = k;
+            EnsureGhost(k);
+        }
+
+        public void CancelBuild()
+        {
+            Build = BuildKind.None;
+            if (ghost != null) { Destroy(ghost); ghost = null; }
+            ghostKind = BuildKind.None;
+        }
+
+        void EnsureGhost(BuildKind k)
+        {
+            if (ghost != null) Destroy(ghost);
+            ghostKind = k;
+            ghost = Props.Create(Props.BuildToObj(k), 3, MatLib.Ghost, new Color(0.72f, 1f, 0.8f, 0.6f));
+            if (ghost != null)
+            {
+                ghost.name = "Ghost";
+                ghostR = ghost.GetComponentsInChildren<Renderer>();
+            }
+        }
+
+        bool WithinReach(Vector2Int cell, float reach)
+        {
+            Vector3 cc = Cfg.CellCenter(cell.x, cell.y);
+            float dx = cc.x - Pos.x, dz = cc.z - Pos.z;
+            return dx * dx + dz * dz <= reach * reach;
+        }
+
+        public bool CanBuild(Vector2Int c, BuildKind k)
+        {
+            if (k == BuildKind.None || !Grid.InPlay(c.x, c.y)) return false;
+            int i = Grid.Idx(c.x, c.y);
+            if (Grid.obj[i] != ObjType.None || Grid.crop[i] > 0 || Grid.terrain[i] != Terrain.Grass) return false;
+            if (Cfg.CellOf(Pos) == c) return false;
+            if (!WithinReach(c, Cfg.BuildReach)) return false;
+            return Game.Inv.wood >= Cfg.WoodCost(k) && Game.Inv.stone >= Cfg.StoneCost(k) && Game.Inv.fiber >= Cfg.FiberCost(k);
+        }
+
+        public void TryPlace(Vector2Int cell)
+        {
+            if (actionCd > 0f) return;
+            if (Game != null && Game.DebugLogInput) GameBootstrap.Log("TryPlace " + cell + " down=" + Input.GetMouseButtonDown(0) + " held=" + Input.GetMouseButton(0));
+            if (Build == BuildKind.None) return;
+            if (CanBuild(cell, Build))
+            {
+                BuildKind k = Build;
+                Game.Inv.wood -= Cfg.WoodCost(k);
+                Game.Inv.stone -= Cfg.StoneCost(k);
+                Game.Inv.fiber -= Cfg.FiberCost(k);
+                int i = Grid.Idx(cell.x, cell.y);
+                Grid.obj[i] = Props.BuildToObj(k);
+                Grid.hp[i] = (byte)(k == BuildKind.Fence ? 3 : 0);
+                View.RefreshCell(cell.x, cell.y);
+                Game.Stats.built++;
+                Game.Sfx("place");
+                Game.Toast(Loc.F("t_placed", Loc.T("b_" + Cfg.BuildIndex(k))));
+                Particles.Emit(Cfg.CellCenter(cell.x, cell.y) + Vector3.up * 0.2f, H("f2ead8"), 8, 1.6f, 0.4f, 0.08f, 5f, 2.4f);
+                actionCd = 0.14f;
+                SwingAt(Cfg.CellCenter(cell.x, cell.y));
+            }
+            else
+            {
+                bool afford = Game.Inv.wood >= Cfg.WoodCost(Build) && Game.Inv.stone >= Cfg.StoneCost(Build) && Game.Inv.fiber >= Cfg.FiberCost(Build);
+                Fail(afford ? "f_blocked" : "f_no_resource");
+            }
+        }
+
+        void UpdateFrameAndGhost()
+        {
+            // otomatik yürürken hedef kareyi nabız gibi parlat
+            if (autoWalking && Build == BuildKind.None)
+            {
+                if (ghost != null && ghost.activeSelf) ghost.SetActive(false);
+                frame.gameObject.SetActive(true);
+                frame.position = Cfg.CellCenter(pendingCell.x, pendingCell.y);
+                float pulse = 0.55f + 0.45f * Mathf.Sin(Time.time * 9f);
+                MatLib.Set(frameR, Color.Lerp(H("5aa8c8"), H("b8ecff"), pulse));
+                return;
+            }
+            if (!HasHover)
+            {
+                if (frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
+                if (ghost != null && ghost.activeSelf) ghost.SetActive(false);
+                return;
+            }
+            if (Build == BuildKind.None)
+            {
+                if (ghost != null && ghost.activeSelf) ghost.SetActive(false);
+                int i = Grid.Idx(HoverCell.x, HoverCell.y);
+                ObjType o = Grid.obj[i];
+                bool inPlay = Grid.InPlay(HoverCell.x, HoverCell.y);
+                bool reach = inPlay && WithinReach(HoverCell, Cfg.Reach);
+                // Çerçeve yalnızca anlamlı hedeflerde görünür:
+                //  - menzildeki her kare (anında uygulanır),
+                //  - menzil dışındaki nesne / ekin / sürülmüş toprak (tıklayınca yürüyüp uygular).
+                // Boş çayırın üzerinde fareyle serbestçe gezen bir kare YOKTUR; oraya tıklayınca karakter yürür
+                // ve hedef karesi sadece yürürken görünür.
+                bool marked = reach || o != ObjType.None || Grid.crop[i] > 0 || Grid.terrain[i] == Terrain.Tilled;
+                if (!marked)
+                {
+                    if (frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
+                    FaceHoverIfIdle();
+                    return;
+                }
+                frame.gameObject.SetActive(true);
+                Vector3 cc = Cfg.CellCenter(HoverCell.x, HoverCell.y);
+                frame.position = cc;
+                Color c;
+                if (!reach)
+                {
+                    // uzaktaki hedef: gök mavisi nabız = tıkla, yürüyüp uygular
+                    c = Color.Lerp(H("6fb8d8"), H("a8e4f8"), 0.5f + 0.5f * Mathf.Sin(Time.time * 4f));
+                }
+                else if (Cfg.IsInteractable(o) || o == ObjType.Bush) c = H("a8f0b0");
+                else if (Grid.crop[i] == 4) c = H("ffd76a");
+                else c = H("f2f0d8");
+                MatLib.Set(frameR, c);
+                FaceHoverIfIdle();
+            }
+            else
+            {
+                if (frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
+                if (ghost == null || ghostKind != Build) EnsureGhost(Build);
+                ghost.SetActive(true);
+                ghost.transform.position = Cfg.CellCenter(HoverCell.x, HoverCell.y);
+                bool ok = CanBuild(HoverCell, Build);
+                Color tint = ok ? new Color(0.72f, 1f, 0.8f, 0.6f) : new Color(1f, 0.42f, 0.38f, 0.5f);
+                for (int k = 0; k < ghostR.Length; k++) MatLib.Set(ghostR[k], tint);
+            }
+        }
+
+        // ------------------------------------------------------------------ araç kullanimi
+        public void UseToolOn(Vector2Int cell)
+        {
+            if (actionCd > 0f) return;
+            if (Game != null && Game.DebugLogInput) GameBootstrap.Log("UseToolOn " + cell + " tool=" + SelectedTool + " down=" + Input.GetMouseButtonDown(0) + " held=" + Input.GetMouseButton(0) + " space=" + Input.GetKeyDown(KeyCode.Space));
+            if (!Grid.InPlay(cell.x, cell.y)) return;
+            int ix = cell.x, iz = cell.y;
+            int i = Grid.Idx(ix, iz);
+            ObjType o = Grid.obj[i];
+            Vector3 cc = Cfg.CellCenter(ix, iz);
+            float dx = cc.x - Pos.x, dz = cc.z - Pos.z;
+            float dist = Mathf.Sqrt(dx * dx + dz * dz);
+
+            if (Cfg.IsInteractable(o))
+            {
+                if (dist <= Cfg.Reach + 0.7f) Interact(cell);
+                return;
+            }
+            if (dist > Cfg.Reach) { Fail("f_far"); return; }
+
+            Tool t = (Tool)SelectedTool;
+            SwingAt(cc);
+            actionCd = 0.24f;
+
+            switch (t)
+            {
+                case Tool.Hoe:
+                    if (Grid.terrain[i] == Terrain.Tilled) return;
+                    if (o != ObjType.None || Grid.crop[i] > 0) { Fail("f_tool_none"); return; }
+                    Grid.terrain[i] = Terrain.Tilled;
+                    Grid.watered[i] = false;
+                    View.RefreshCell(ix, iz);
+                    Game.Sfx("till");
+                    Particles.Emit(cc + Vector3.up * 0.12f, H("8a6a45"), 6, 1.3f, 0.45f, 0.085f, 6f, 2.2f);
+                    break;
+
+                case Tool.Seed:
+                    if (Grid.terrain[i] != Terrain.Tilled || Grid.crop[i] > 0) { Fail("f_need_soil"); return; }
+                    if (Game.Inv.seed <= 0) { Fail("f_seed_empty"); return; }
+                    Game.Inv.seed--;
+                    Grid.crop[i] = 1;
+                    Grid.watered[i] = false;
+                    View.RefreshCell(ix, iz);
+                    Game.Sfx("plant");
+                    Particles.Emit(cc + Vector3.up * 0.1f, H("8fce5a"), 4, 0.8f, 0.4f, 0.07f, 5f, 1.8f);
+                    break;
+
+                case Tool.Water:
+                    if (Grid.terrain[i] != Terrain.Tilled) { Fail("f_need_tilled"); return; }
+                    if (Grid.crop[i] == 4) { Fail("f_mature_water"); return; }
+                    if (Grid.watered[i]) { Fail("f_already_water"); return; }
+                    Grid.watered[i] = true;
+                    View.RefreshCell(ix, iz);
+                    Game.Sfx("water");
+                    Particles.Emit(cc + Vector3.up * 0.3f, H("7fc4f0"), 7, 0.7f, 0.5f, 0.075f, 9f, 1.2f);
+                    break;
+
+                case Tool.Gather:
+                    if (Grid.crop[i] == 4)
+                    {
+                        Game.Inv.crop += 2;
+                        Game.Inv.seed += 1;
+                        Game.Stats.harvested += 2;
+                        Grid.crop[i] = 0;
+                        Grid.watered[i] = false;
+                        View.RefreshCell(ix, iz);
+                        Game.Sfx("harvest");
+                        Particles.Emit(cc + Vector3.up * 0.3f, H("ffb23c"), 9, 1.8f, 0.55f, 0.085f, 6f, 2.8f);
+                        Game.Toast(Loc.F("t_harvest", 2, 1));
+                    }
+                    else if (Grid.crop[i] >= 1) Fail("f_not_ready");
+                    else if (o == ObjType.Bush)
+                    {
+                        Game.Inv.fiber += 2;
+                        Grid.obj[i] = ObjType.BushPicked;
+                        Grid.regrowDay[i] = Game.Clock.day + 2;
+                        View.RefreshCell(ix, iz);
+                        Game.Sfx("harvest", 0.8f);
+                        Particles.Emit(cc + Vector3.up * 0.3f, H("8fce5a"), 6, 1.4f, 0.45f, 0.08f, 6f, 2.2f);
+                        Game.Toast(Loc.F("t_fiber", 2));
+                    }
+                    else if (o == ObjType.BushPicked) Fail("f_bush_wait");
+                    else if (o == ObjType.Tree || o == ObjType.Rock || o == ObjType.Tree) Fail("f_tool_none");
+                    break;
+
+                case Tool.Axe:
+                    if (o == ObjType.Tree)
+                    {
+                        Grid.hp[i]--;
+                        Game.Inv.wood += 1;
+                        Game.Stats.chopped++;
+                        Game.Sfx("chop");
+                        Particles.Emit(cc + Vector3.up * 0.8f, H("b8834f"), 6, 1.6f, 0.45f, 0.085f, 7f, 2.4f);
+                        if (Grid.hp[i] == 0)
+                        {
+                            Grid.obj[i] = ObjType.Stump;
+                            Grid.regrowDay[i] = Game.Clock.day + 3;
+                            Game.Inv.wood += 1;
+                            View.RefreshCell(ix, iz);
+                            Particles.Emit(cc + Vector3.up * 1.2f, H("4a8a45"), 10, 2.2f, 0.6f, 0.09f, 6f, 2.6f);
+                            Game.Toast(Loc.T("t_tree_down"));
+                        }
+                        else Game.Toast(Loc.F("t_wood", 1));
+                    }
+                    else if (o == ObjType.Rock)
+                    {
+                        Grid.hp[i]--;
+                        Game.Inv.stone += 1;
+                        Game.Sfx("chop");
+                        Particles.Emit(cc + Vector3.up * 0.4f, H("a2a8b0"), 6, 1.7f, 0.45f, 0.085f, 7f, 2.4f);
+                        if (Grid.hp[i] == 0)
+                        {
+                            Grid.obj[i] = ObjType.RockSmall;
+                            Grid.regrowDay[i] = Game.Clock.day + 4;
+                            Game.Inv.stone += 1;
+                            View.RefreshCell(ix, iz);
+                            Game.Toast(Loc.T("t_rock_down"));
+                        }
+                        else Game.Toast(Loc.F("t_stone", 1));
+                    }
+                    else Fail("f_tool_none");
+                    break;
+            }
+        }
+
+        void SwingAt(Vector3 target)
+        {
+            Vector3 d = target - new Vector3(Pos.x, 0f, Pos.z);
+            d.y = 0f;
+            if (d.sqrMagnitude > 0.001f) Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            swing = 1f;
+        }
+
+        void Fail(string key)
+        {
+            if (failCd > 0f) return;
+            failCd = 1.1f;
+            Game.Toast(Loc.T(key));
+            Game.Sfx("click", 0.45f);
+        }
+
+        // ------------------------------------------------------------------ etkilesim
+        public void Interact(Vector2Int cell)
+        {
+            if (interactCd > 0f) return;
+            interactCd = 0.8f;
+            int i = Grid.Idx(cell.x, cell.y);
+            ObjType o = Grid.obj[i];
+            Vector3 cc = Cfg.CellCenter(cell.x, cell.y);
+            if (o == ObjType.Tent)
+            {
+                SwingAt(cc);
+                Game.BeginSleep();
+            }
+            else if (o == ObjType.Campfire)
+            {
+                Game.Toast(Loc.T("m_campfire"));
+                Game.Sfx("place", 0.6f);
+                Particles.Emit(cc + Vector3.up * 0.5f, H("ffb23c"), 5, 0.6f, 0.8f, 0.07f, -1.5f, 1.8f);
+                if (Game.RotMode && Hp < Cfg.MaxHp) Hp = Mathf.Min(Cfg.MaxHp, Hp + 1);
+            }
+            else if (o == ObjType.Workbench)
+            {
+                Game.Toast(Loc.T("m_workbench"));
+                Game.Sfx("click", 0.6f);
+            }
+        }
+
+        void TryInteractNearest()
+        {
+            Vector2Int pc = Cfg.CellOf(Pos);
+            float best = 1.95f;
+            Vector2Int bc = pc;
+            bool found = false;
+            for (int dz = -2; dz <= 2; dz++)
+            {
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    int ix = pc.x + dx, iz = pc.y + dz;
+                    if (!Grid.InPlay(ix, iz)) continue;
+                    ObjType o = Grid.obj[Grid.Idx(ix, iz)];
+                    if (!Cfg.IsInteractable(o)) continue;
+                    Vector3 cc = Cfg.CellCenter(ix, iz);
+                    float ddx = cc.x - Pos.x, ddz = cc.z - Pos.z;
+                    float d = Mathf.Sqrt(ddx * ddx + ddz * ddz);
+                    if (d < best) { best = d; bc = new Vector2Int(ix, iz); found = true; }
+                }
+            }
+            if (found) Interact(bc);
+        }
+
+        // ------------------------------------------------------------------ hasar
+        public void TakeHit(Vector3 fromDir)
+        {
+            if (Invuln > 0f) return;
+            Invuln = 0.9f;
+            Hp--;
+            Flash = 1f;
+            Game.Sfx("hurt");
+            Vector3 d = new Vector3(Pos.x - fromDir.x, 0f, Pos.z - fromDir.z);
+            if (d.sqrMagnitude > 0.001f) d.Normalize();
+            knockVel = d * 5.5f;
+            knockTimer = 0.16f;
+            Particles.Emit(Pos + Vector3.up * 0.7f, H("ff5a4a"), 6, 1.6f, 0.4f, 0.08f, 5f, 2f);
+            if (Hp <= 0)
+            {
+                Hp = Cfg.MaxHp;
+                Teleport(Game.CampSpawnPoint());
+                Game.Toast(Loc.T("m_ko"));
+                Game.UI.ScreenFlash = 1f;
+            }
+        }
+
+        public void Teleport(Vector3 p)
+        {
+            Pos = p;
+            transform.position = p;
+            knockTimer = 0f;
+            knockVel = Vector3.zero;
+        }
+
+        // ------------------------------------------------------------------ animasyon
+        void UpdateAnim(float dt)
+        {
+            swing = Mathf.Max(0f, swing - dt * 4.2f);
+            float sw = Mathf.Sin(Mathf.Clamp01(swing) * Mathf.PI);
+            float legA = moving ? Mathf.Sin(walkPhase) * 34f : 0f;
+            legL.localRotation = Quaternion.Euler(legA, 0f, 0f);
+            legR.localRotation = Quaternion.Euler(-legA, 0f, 0f);
+            float armA = moving ? Mathf.Sin(walkPhase) * 20f : 0f;
+            armL.localRotation = Quaternion.Euler(-armA, 0f, 0f);
+            armR.localRotation = Quaternion.Euler(armA - sw * 112f, 0f, 0f);
+            float bob = moving ? Mathf.Abs(Mathf.Sin(walkPhase)) * 0.045f : Mathf.Sin(Time.time * 2.2f) * 0.012f;
+            visual.localPosition = new Vector3(0f, bob, 0f);
+            transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
+        }
+    }
+}

@@ -1,0 +1,165 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Filiz
+{
+    public static class MatLib
+    {
+        public static Material Opaque, Unlit, Ghost, Blit;
+        static bool inited;
+        static readonly MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+
+        public static void Init()
+        {
+            if (inited) return;
+            inited = true;
+            Opaque = new Material(Resources.Load<Shader>("Shaders/FilizVertexColor")) { name = "FilizOpaque" };
+            Unlit = new Material(Resources.Load<Shader>("Shaders/FilizUnlit")) { name = "FilizUnlit" };
+            Ghost = new Material(Resources.Load<Shader>("Shaders/FilizGhost")) { name = "FilizGhost" };
+            Blit = new Material(Resources.Load<Shader>("Shaders/FilizPixelBlit")) { name = "FilizPixelBlit" };
+        }
+
+        public static void Set(Renderer r, Color baseCol, Color? emission = null)
+        {
+            mpb.Clear();
+            mpb.SetColor("_BaseColor", baseCol);
+            if (emission.HasValue) mpb.SetColor("_Emission", emission.Value);
+            r.SetPropertyBlock(mpb);
+        }
+    }
+
+    public static class MeshKit
+    {
+        static Mesh cube;
+        static Mesh quad;
+
+        public static Mesh Cube
+        {
+            get
+            {
+                if (cube == null)
+                {
+                    var b = new Builder();
+                    b.Box(Vector3.zero, Vector3.one, Color.white);
+                    cube = b.Build("UnitCube");
+                }
+                return cube;
+            }
+        }
+
+        public static Mesh Quad
+        {
+            get
+            {
+                if (quad == null)
+                {
+                    var b = new Builder();
+                    b.QuadY(Vector3.zero, 1f, 1f, Color.white);
+                    quad = b.Build("UnitQuad");
+                }
+                return quad;
+            }
+        }
+
+        public static GameObject BoxObject(string name, Transform parent, Vector3 localPos, Vector3 size, Color color,
+            float yaw = 0f, Color? emission = null, bool shadows = true, Material matOverride = null)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            go.transform.localScale = size;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = Cube;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = matOverride != null ? matOverride : MatLib.Opaque;
+            mr.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            mr.receiveShadows = shadows;
+            MatLib.Set(mr, color, emission);
+            return go;
+        }
+
+        public static GameObject MeshObject(string name, Transform parent, Mesh mesh, Vector3 localPos, Material mat,
+            Color? baseCol = null, Color? emission = null, bool shadows = true)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            mr.receiveShadows = shadows;
+            MatLib.Set(mr, baseCol ?? Color.white, emission);
+            return go;
+        }
+
+        public class Builder
+        {
+            readonly List<Vector3> v = new List<Vector3>();
+            readonly List<int> t = new List<int>();
+            readonly List<Color> c = new List<Color>();
+            readonly List<Vector3> n = new List<Vector3>();
+
+            public bool IsEmpty { get { return v.Count == 0; } }
+
+            public void Box(Vector3 center, Vector3 size, Color color, float yaw = 0f)
+            {
+                Box(center, size, color, Quaternion.Euler(0f, yaw, 0f));
+            }
+
+            public void Box(Vector3 center, Vector3 size, Color color, Quaternion rot)
+            {
+                Color top = Lift(color, 1.08f), side = Lift(color, 0.92f), front = Lift(color, 0.97f), bottom = Lift(color, 0.8f);
+                Face(v, t, c, n, center, rot, Vector3.right, Vector3.up, Vector3.forward, size, side);
+                Face(v, t, c, n, center, rot, Vector3.left, Vector3.up, Vector3.back, size, side);
+                Face(v, t, c, n, center, rot, Vector3.up, Vector3.forward, Vector3.right, size, top);
+                Face(v, t, c, n, center, rot, Vector3.down, Vector3.forward, Vector3.left, size, bottom);
+                Face(v, t, c, n, center, rot, Vector3.forward, Vector3.right, Vector3.up, size, front);
+                Face(v, t, c, n, center, rot, Vector3.back, Vector3.right, Vector3.down, size, front);
+            }
+
+            public void QuadY(Vector3 center, float sizeX, float sizeZ, Color color)
+            {
+                Face(v, t, c, n, center, Quaternion.identity, Vector3.up, Vector3.forward, Vector3.right, new Vector3(sizeX, 0f, sizeZ), color);
+            }
+
+            public Mesh Build(string name)
+            {
+                var m = new Mesh { name = name };
+                if (v.Count > 65000) m.indexFormat = IndexFormat.UInt32;
+                m.SetVertices(v);
+                m.SetNormals(n);
+                m.SetColors(c);
+                m.SetTriangles(t, 0);
+                m.RecalculateBounds();
+                return m;
+            }
+
+            static Color Lift(Color col, float f)
+            {
+                return new Color(Mathf.Clamp01(col.r * f), Mathf.Clamp01(col.g * f), Mathf.Clamp01(col.b * f), 1f);
+            }
+
+            internal static void Face(List<Vector3> v, List<int> t, List<Color> c, List<Vector3> n,
+                Vector3 center, Quaternion rot, Vector3 ln, Vector3 lu, Vector3 lw, Vector3 size, Color col)
+            {
+                float hn = Mathf.Abs(Vector3.Dot(ln, size)) * 0.5f;
+                float hu = Mathf.Abs(Vector3.Dot(lu, size)) * 0.5f;
+                float hw = Mathf.Abs(Vector3.Dot(lw, size)) * 0.5f;
+                Vector3 nc = center + rot * (ln * hn);
+                Vector3 u = rot * lu, w = rot * lw, nn = rot * ln;
+                int b = v.Count;
+                v.Add(nc + (-u * hu - w * hw));
+                v.Add(nc + (u * hu - w * hw));
+                v.Add(nc + (u * hu + w * hw));
+                v.Add(nc + (-u * hu + w * hw));
+                for (int i = 0; i < 4; i++) { n.Add(nn); c.Add(col); }
+                t.Add(b); t.Add(b + 1); t.Add(b + 2);
+                t.Add(b); t.Add(b + 2); t.Add(b + 3);
+            }
+        }
+    }
+}

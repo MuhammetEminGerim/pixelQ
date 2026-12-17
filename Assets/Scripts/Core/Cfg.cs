@@ -1,0 +1,245 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Filiz
+{
+    public enum GameState { Title, Playing, Sleeping, Summary, Paused }
+    public enum Lang { TR = 0, EN = 1 }
+    public enum ObjType : byte { None, Tree, Stump, Rock, RockSmall, Bush, BushPicked, Fence, Campfire, Tent, Workbench, Lantern, Crate }
+    public enum Terrain : byte { Grass, Tilled }
+    public enum Tool : byte { Hoe, Seed, Water, Gather, Axe }
+    public enum BuildKind : byte { None, Fence, Campfire, Tent, Workbench }
+
+    public static class Cfg
+    {
+        public const int N = 44;
+        public const int Border = 2;
+        public const int RTW = 640, RTH = 360;
+
+        public const float Dawn = 6f, Dusk = 20f;
+        public const float DayStart = 8f;
+        public const float DayLength = 170f;   // 06:00 - 20:00 arasi gercek saniye
+        public const float NightLength = 100f; // 20:00 - 06:00 arasi gercek saniye
+
+        public const int MaxHp = 5;
+        public const int StartSeeds = 8;
+        public const float Reach = 2.45f;
+        public const float BuildReach = 3.4f;
+        public const float WalkSpeed = 4.1f;
+        public const float SprintSpeed = 5.5f;
+
+        public static readonly Vector3 CampCenter = new Vector3(0.5f, 0f, 0.5f);
+        public static readonly Vector2Int CampCell = new Vector2Int(N / 2, N / 2);
+
+        // Temel renkler
+        public static readonly Color GrassDark = Hex("32703a");
+        public static readonly Color GrassLight = Hex("569a4a");
+        public static readonly Color DirtDark = Hex("6b5138");
+        public static readonly Color DirtLight = Hex("80633f");
+        public static readonly Color SoilDry = Hex("8a6238");
+        public static readonly Color SoilWet = Hex("523624");
+        public static readonly Color UnderPlane = Hex("16301f");
+
+        public static Color Hex(string h)
+        {
+            Color c;
+            ColorUtility.TryParseHtmlString("#" + h, out c);
+            return c;
+        }
+
+        public static Color Mul(Color c, float f)
+        {
+            return new Color(c.r * f, c.g * f, c.b * f, c.a);
+        }
+
+        public static float Hash01(int x, int y, int salt)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + salt * 2147483647);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                return (h & 0xFFFFFF) / 16777216f;
+            }
+        }
+
+        public static Vector3 CellCenter(int ix, int iz)
+        {
+            return new Vector3(ix - N * 0.5f + 0.5f, 0f, iz - N * 0.5f + 0.5f);
+        }
+
+        public static Vector2Int CellOf(Vector3 p)
+        {
+            return new Vector2Int(Mathf.FloorToInt(p.x + N * 0.5f), Mathf.FloorToInt(p.z + N * 0.5f));
+        }
+
+        public static BuildKind BuildAt(int i)
+        {
+            switch (i) { case 0: return BuildKind.Fence; case 1: return BuildKind.Campfire; case 2: return BuildKind.Tent; default: return BuildKind.Workbench; }
+        }
+
+        public static int BuildIndex(BuildKind k)
+        {
+            switch (k) { case BuildKind.Fence: return 0; case BuildKind.Campfire: return 1; case BuildKind.Tent: return 2; case BuildKind.Workbench: return 3; default: return -1; }
+        }
+
+        public static int WoodCost(BuildKind k)
+        {
+            switch (k) { case BuildKind.Fence: return 2; case BuildKind.Campfire: return 4; case BuildKind.Tent: return 6; case BuildKind.Workbench: return 6; default: return 0; }
+        }
+
+        public static int StoneCost(BuildKind k)
+        {
+            switch (k) { case BuildKind.Campfire: return 2; case BuildKind.Workbench: return 4; default: return 0; }
+        }
+
+        public static int FiberCost(BuildKind k)
+        {
+            switch (k) { case BuildKind.Tent: return 4; default: return 0; }
+        }
+
+        public static bool IsStructure(ObjType o)
+        {
+            return o == ObjType.Fence || o == ObjType.Campfire || o == ObjType.Tent || o == ObjType.Workbench;
+        }
+
+        public static bool IsInteractable(ObjType o)
+        {
+            return o == ObjType.Campfire || o == ObjType.Tent || o == ObjType.Workbench;
+        }
+    }
+
+    public static class Loc
+    {
+        public static Lang Cur = Lang.TR;
+
+        static readonly Dictionary<string, string[]> S = new Dictionary<string, string[]>
+        {
+            {"title", new[]{"FİLİZ", "FILIZ"}},
+            {"subtitle", new[]{"sakin bir hayat simülasyonu", "a cozy little life sim"}},
+            {"mode_chill", new[]{"Huzurlu", "Peaceful"}},
+            {"mode_chill_desc", new[]{"Sadece sen, toprak ve mevsimler. Gece huzurla iner; kimse kapını çalmaz.", "Just you, the soil and the seasons. Night falls gently; nobody knocks on your door."}},
+            {"mode_rot", new[]{"Rotlu", "The Rot"}},
+            {"mode_rot_desc", new[]{"Gece karanlıkta bir şeyler kıpırdar. Çit çek, ateşi yak, kampını koru — ama merak etme, ölmek yok.", "Something stirs in the dark. Build fences, light fires, protect your camp — but don't worry, you can't really die."}},
+            {"start", new[]{"Başla", "Start"}},
+            {"controls_title", new[]{"Kontroller", "Controls"}},
+            {"ctrl_line1", new[]{"WASD: Yürü (Shift: koş) · Sol tık: aleti uygula, uzaktaysa yürü · Shift+tık: sadece yürü", "WASD: Move (Shift: sprint) · LMB: use tool, walk if far · Shift+click: just walk"}},
+            {"ctrl_line2", new[]{"Boşluk: önündeki hücreye uygula · E: Etkileşim · 1-5 / tekerlek: Alet · B: İnşa · Esc: Menü", "Space: use on facing tile · E: Interact · 1-5 / wheel: Tool · B: Build · Esc: Menu"}},
+            {"title_hint", new[]{"Bir mod seç ve Enter'a bas", "Pick a mode and press Enter"}},
+
+            {"day", new[]{"Gün {0}", "Day {0}"}},
+            {"phase_day", new[]{"Gündüz", "Day"}},
+            {"phase_night", new[]{"Gece", "Night"}},
+            {"res_wood", new[]{"Odun", "Wood"}},
+            {"res_stone", new[]{"Taş", "Stone"}},
+            {"res_fiber", new[]{"Lif", "Fiber"}},
+            {"res_seed", new[]{"Tohum", "Seed"}},
+            {"res_crop", new[]{"Kabak", "Pumpkin"}},
+
+            {"tool_0", new[]{"Çapa", "Hoe"}},
+            {"tool_1", new[]{"Tohum", "Seed"}},
+            {"tool_2", new[]{"Sula", "Water"}},
+            {"tool_3", new[]{"Topla", "Gather"}},
+            {"tool_4", new[]{"Alet", "Tool"}},
+            {"tool_0_desc", new[]{"Çayırı sürer, toprağı ekime hazırlar", "Tills grass into farm soil"}},
+            {"tool_1_desc", new[]{"Sürülmüş toprağa tohum eker", "Plants seeds on tilled soil"}},
+            {"tool_2_desc", new[]{"Ekinleri sular; sulanan ekin sabaha büyür", "Waters crops; watered crops grow overnight"}},
+            {"tool_3_desc", new[]{"Olgun kabağı ve çalıları toplar", "Harvests ripe pumpkins and bushes"}},
+            {"tool_4_desc", new[]{"Ağaç keser, taş kırar, Rot'a vurur", "Chops trees, breaks rocks, hits the Rot"}},
+            {"build_title", new[]{"İNŞA", "BUILD"}},
+            {"build_sub", new[]{"Kapat: B veya sağ tık", "Close: B or right click"}},
+            {"build_place", new[]{"Sol tık: yerleştir", "Left click: place"}},
+            {"b_0", new[]{"Çit", "Fence"}},
+            {"b_1", new[]{"Şenlik Ateşi", "Campfire"}},
+            {"b_2", new[]{"Çadır", "Tent"}},
+            {"b_3", new[]{"Tezgâh", "Workbench"}},
+
+            {"t_wood", new[]{"+{0} Odun", "+{0} Wood"}},
+            {"t_stone", new[]{"+{0} Taş", "+{0} Stone"}},
+            {"t_fiber", new[]{"+{0} Lif", "+{0} Fiber"}},
+            {"t_harvest", new[]{"+{0} Kabak, +{1} Tohum", "+{0} Pumpkin, +{1} Seed"}},
+            {"t_tree_down", new[]{"Ağaç devrildi · +1 Odun", "Tree felled · +1 Wood"}},
+            {"t_rock_down", new[]{"Taş parçalandı · +1 Taş", "Rock shattered · +1 Stone"}},
+            {"t_placed", new[]{"{0} kuruldu", "{0} built"}},
+            {"t_day", new[]{"Gün {0} · Gün doğdu", "Day {0} · Sunrise"}},
+            {"t_rot_kill", new[]{"Rot püskürtüldü", "Rot repelled"}},
+
+            {"f_far", new[]{"Çok uzak — biraz yaklaş", "Too far — get closer"}},
+            {"f_no_path", new[]{"Oraya yürüyemem", "Can't walk there"}},
+            {"click_walk", new[]{"Sol tık: oraya yürür ve aleti uygular  ·  Shift+tık: sadece yürür", "Left click: walk there & use the tool  ·  Shift+click: just walk"}},
+            {"f_seed_empty", new[]{"Tohumun kalmadı", "You're out of seeds"}},
+            {"f_need_soil", new[]{"Önce çapayla toprağı sür", "Till the soil with the hoe first"}},
+            {"f_need_grass", new[]{"Burada çayır yok", "No grass here"}},
+            {"f_already_water", new[]{"Zaten sulanmış", "Already watered"}},
+            {"f_mature_water", new[]{"Olgun kabak toplanmayı bekliyor", "The ripe pumpkin is waiting to be picked"}},
+            {"f_not_ready", new[]{"Henüz olgunlaşmadı — sula ve uyu", "Not ripe yet — water it and sleep"}},
+            {"f_bush_wait", new[]{"Çalı dinleniyor, birkaç güne yeniden ürün verir", "The bush is resting; it will regrow in a few days"}},
+            {"f_tool_none", new[]{"Burada kullanacak bir şey yok", "Nothing to use the tool on here"}},
+            {"f_no_resource", new[]{"Kaynak yetmiyor", "Not enough resources"}},
+            {"f_blocked", new[]{"Buraya kuramazsın", "Can't build here"}},
+            {"ok_yes", new[]{"kurulabilir", "can build"}},
+            {"ok_no", new[]{"kurulamaz", "can't build"}},
+
+            {"continue_day", new[]{"Devam Et · Gün {0}", "Continue · Day {0}"}},
+            {"new_game", new[]{"Yeni Oyun", "New Game"}},
+            {"title_hint_save", new[]{"Enter: devam et · Yeni oyun için bir mod kartı seçip Yeni Oyun'a bas", "Enter: continue · To start over pick a mode card and press New Game"}},
+            {"save_btn", new[]{"Kaydet", "Save"}},
+            {"saved_toast", new[]{"Kaydedildi · Gün {0}", "Saved · Day {0}"}},
+            {"loaded_toast", new[]{"Kayıt yüklendi · Gün {0}", "Save loaded · Day {0}"}},
+            {"music_vol", new[]{"Müzik", "Music"}},
+            {"sfx_vol", new[]{"Efektler", "Effects"}},
+            {"fullscreen", new[]{"Tam Ekran", "Fullscreen"}},
+            {"on", new[]{"Açık", "On"}},
+            {"off", new[]{"Kapalı", "Off"}},
+
+            {"h_grass", new[]{"Çayır", "Grass"}},
+            {"h_tilled", new[]{"Sürülmüş toprak", "Tilled soil"}},
+            {"h_tilled_water", new[]{"Sürülmüş toprak (sulanmış)", "Tilled soil (watered)"}},
+            {"h_crop", new[]{"Kabak · Filiz {0}/3", "Pumpkin · Sprout {0}/3"}},
+            {"h_crop_water", new[]{"Kabak · Filiz {0}/3 (sulanmış)", "Pumpkin · Sprout {0}/3 (watered)"}},
+            {"h_crop_dry", new[]{"Kabak · Filiz {0}/3 (susuz — büyümez)", "Pumpkin · Sprout {0}/3 (dry — won't grow)"}},
+            {"h_crop_ready", new[]{"Kabak · Olgun! Topla (E veya sol tık)", "Pumpkin · Ripe! Harvest (E or left click)"}},
+            {"h_tree", new[]{"Ağaç · Aletle kes (3 vuruş)", "Tree · Chop with tool (3 hits)"}},
+            {"h_rock", new[]{"Kaya · Aletle kır (3 vuruş)", "Rock · Break with tool (3 hits)"}},
+            {"h_bush", new[]{"Çalı · Topla ile lif topla", "Bush · Gather fiber with Gather"}},
+            {"h_bush_picked", new[]{"Çalı (dinleniyor)", "Bush (resting)"}},
+            {"h_stump", new[]{"Kütük · birkaç güne yeniden yeşerir", "Stump · will regrow in a few days"}},
+            {"h_pebble", new[]{"Çakıl · birkaç güne kaya olur", "Pebble · will become a rock in a few days"}},
+            {"h_tent", new[]{"Çadır · Uyu (E)", "Tent · Sleep (E)"}},
+            {"h_campfire", new[]{"Şenlik Ateşi · Isın (E)", "Campfire · Warm up (E)"}},
+            {"h_workbench", new[]{"Tezgâh · İncele (E)", "Workbench · Inspect (E)"}},
+
+            {"m_campfire", new[]{"Ateşin başı sıcacık.", "Nice and warm by the fire."}},
+            {"m_workbench", new[]{"Tezgâh: yeni tarifler yakında eklenecek.", "Workbench: new recipes coming soon."}},
+            {"m_ko", new[]{"Bayıldın... ama kamp seni geri getirdi. Hiçbir şey kaybolmadı.", "You collapsed... but camp brought you back. Nothing was lost."}},
+
+            {"paused", new[]{"Duraklatıldı", "Paused"}},
+            {"resume", new[]{"Devam", "Resume"}},
+            {"restart", new[]{"Baştan Başla", "Restart"}},
+            {"to_title", new[]{"Ana Menü", "Main Menu"}},
+            {"quit", new[]{"Çıkış", "Quit"}},
+            {"lang_btn", new[]{"Dil: Türkçe", "Language: English"}},
+
+            {"summary_title", new[]{"Gün {0} · Gün doğdu", "Day {0} · Sunrise"}},
+            {"summary_grown", new[]{"Büyüyen ekin: {0}", "Crops that grew: {0}"}},
+            {"summary_matured", new[]{"Olgunlaşan kabak: {0}", "Pumpkins that ripened: {0}"}},
+            {"summary_dry", new[]{"{0} ekin susuz kaldı, büyümedi.", "{0} crops stayed dry and didn't grow."}},
+            {"summary_rot", new[]{"Püskürtülen Rot: {0}", "Rot repelled: {0}"}},
+            {"summary_rest", new[]{"Suya doyan ekinler sabaha büyüdü.", "Watered crops grew overnight."}},
+            {"wake", new[]{"Uyan", "Wake up"}},
+            {"sleeping", new[]{"Uykuya dalıyorsun...", "Drifting off to sleep..."}},
+        };
+
+        public static string T(string key)
+        {
+            string[] v;
+            if (S.TryGetValue(key, out v)) return v[(int)Cur];
+            return key;
+        }
+
+        public static string F(string key, params object[] args)
+        {
+            return string.Format(T(key), args);
+        }
+    }
+}
