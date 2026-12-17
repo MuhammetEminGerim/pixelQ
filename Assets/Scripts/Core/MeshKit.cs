@@ -6,7 +6,7 @@ namespace Filiz
 {
     public static class MatLib
     {
-        public static Material Opaque, Unlit, Ghost, Blit;
+        public static Material Opaque, Unlit, Ghost, Blit, FoliageFade;
         public static Material OpaqueGrass, OpaqueSoil, OpaqueWater, OpaqueWood, OpaqueFoliage, OpaqueStone, OpaqueCloth;
         static bool inited;
         static readonly MaterialPropertyBlock mpb = new MaterialPropertyBlock();
@@ -34,6 +34,9 @@ namespace Filiz
             OpaqueStone = TexMat(sh, "FilizStone", PixelTextures.Stone);
             Unlit = new Material(Resources.Load<Shader>("Shaders/FilizUnlit")) { name = "FilizUnlit" };
             Ghost = new Material(Resources.Load<Shader>("Shaders/FilizGhost")) { name = "FilizGhost" };
+            FoliageFade = new Material(Ghost) { name = "FilizFoliageFade" };
+            FoliageFade.SetTexture("_MainTex", PixelTextures.Foliage);
+            FoliageFade.SetFloat("_Alpha", 0.26f);
             Blit = new Material(Resources.Load<Shader>("Shaders/FilizPixelBlit")) { name = "FilizPixelBlit" };
         }
 
@@ -142,6 +145,18 @@ namespace Filiz
             public void QuadY(Vector3 center, float sizeX, float sizeZ, Color color)
             {
                 Face(v, t, c, uv, n, center, Quaternion.identity, Vector3.up, Vector3.forward, Vector3.right, new Vector3(sizeX, 0f, sizeZ), color);
+            }
+
+            /// <summary>Serbest dortgen (p0->p1->p2->p3 sirasi, verilen normal) + dunya oranli UV.</summary>
+            public void Quad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 normal, Color color)
+            {
+                int b = v.Count;
+                v.Add(p0); v.Add(p1); v.Add(p2); v.Add(p3);
+                float wu = Vector3.Distance(p0, p1), wv = Vector3.Distance(p0, p3);
+                uv.Add(new Vector2(0f, 0f)); uv.Add(new Vector2(wu, 0f)); uv.Add(new Vector2(wu, wv)); uv.Add(new Vector2(0f, wv));
+                for (int i = 0; i < 4; i++) { n.Add(normal); c.Add(color); }
+                t.Add(b); t.Add(b + 1); t.Add(b + 2);
+                t.Add(b); t.Add(b + 2); t.Add(b + 3);
             }
 
             public Mesh Build(string name, bool forceUInt32 = false)

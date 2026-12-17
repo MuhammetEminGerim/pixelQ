@@ -125,7 +125,7 @@ namespace Filiz
             Cam.orthographic = false;
             Cam.fieldOfView = 45f;
             Cam.nearClipPlane = 0.2f;
-            Cam.farClipPlane = 180f;
+            Cam.farClipPlane = 200f;
             Cam.clearFlags = CameraClearFlags.SolidColor;
             Cam.backgroundColor = Cfg.UnderPlane;
             Cam.allowMSAA = true;
@@ -349,22 +349,7 @@ namespace Filiz
             d.day = Clock.day;
             d.hour = Clock.hour;
             d.rotMode = RotMode;
-            int n = Cfg.N * Cfg.N;
-            d.terrain = new int[n];
-            d.obj = new int[n];
-            d.crop = new int[n];
-            d.hp = new int[n];
-            d.regrowDay = new int[n];
-            d.watered = new bool[n];
-            for (int i = 0; i < n; i++)
-            {
-                d.terrain[i] = (int)Grid.terrain[i];
-                d.obj[i] = (int)Grid.obj[i];
-                d.crop[i] = Grid.crop[i];
-                d.hp[i] = Grid.hp[i];
-                d.regrowDay[i] = Grid.regrowDay[i];
-                d.watered[i] = Grid.watered[i];
-            }
+            SaveSystem.BuildDeltas(d, Grid); // v2: yalnizca taban dunyadan farkli hucreler
             d.wood = Inv.wood;
             d.stone = Inv.stone;
             d.fiber = Inv.fiber;
@@ -443,7 +428,7 @@ namespace Filiz
             Player.Yaw = d.yaw;
             Player.Hp = Mathf.Clamp(d.hpPlayer <= 0 ? Cfg.MaxHp : d.hpPlayer, 1, Cfg.MaxHp);
             Player.Invuln = 0f;
-            Focus = p;
+            Focus = Player.Pos;
             FadeAlpha = 0f;
             State = GameState.Playing;
             Player.inputLock = 0.4f;
@@ -658,14 +643,40 @@ namespace Filiz
         public bool ScreenToGround(Vector2 rtPixel, out Vector3 point)
         {
             point = Vector3.zero;
-            if (Cam == null) return false;
+            if (Cam == null || Grid == null) return false;
             Ray r = Cam.ScreenPointToRay(new Vector3(rtPixel.x, rtPixel.y, 0f));
-            if (Mathf.Abs(r.direction.y) < 1e-4f) return false;
-            float t = -r.origin.y / r.direction.y;
-            if (t < 0f) return false;
-            point = r.origin + r.direction * t;
-            point.y = 0f;
-            return true;
+            Vector3 o = r.origin, dir = r.direction;
+            if (dir.y > -1e-4f) return false;
+            float maxT = 340f;
+            float step = 0.35f;
+            float t = 0f;
+            if (o.y > 5.5f) t = (5.5f - o.y) / dir.y;
+            if (t < 0f) t = 0f;
+            Vector3 p = o + dir * t;
+            float prevDiff = p.y - Grid.HeightAt(p.x, p.z);
+            for (int i = 0; i < 900 && t < maxT; i++)
+            {
+                float nt = t + step;
+                Vector3 q = o + dir * nt;
+                float diff = q.y - Grid.HeightAt(q.x, q.z);
+                if (diff <= 0f && prevDiff > 0f)
+                {
+                    float lo = t, hi = nt;
+                    for (int k = 0; k < 12; k++)
+                    {
+                        float mid = (lo + hi) * 0.5f;
+                        Vector3 m = o + dir * mid;
+                        if (m.y - Grid.HeightAt(m.x, m.z) > 0f) lo = mid; else hi = mid;
+                    }
+                    float ht = (lo + hi) * 0.5f;
+                    point = o + dir * ht;
+                    point.y = Grid.HeightAt(point.x, point.z);
+                    return true;
+                }
+                if (q.y < -2f) break;
+                prevDiff = diff; t = nt;
+            }
+            return false;
         }
 
         // ------------------------------------------------------------------ kamera zoom
@@ -801,7 +812,7 @@ namespace Filiz
             else target = Player.Pos;
             Focus = Vector3.Lerp(Focus, target, 1f - Mathf.Exp(-5f * dt));
             float lim = Cfg.N * 0.5f - 9f;
-            Vector3 cf = new Vector3(Mathf.Clamp(Focus.x, -lim, lim), 0f, Mathf.Clamp(Focus.z, -lim, lim));
+            Vector3 cf = new Vector3(Mathf.Clamp(Focus.x, -lim, lim), Focus.y, Mathf.Clamp(Focus.z, -lim, lim));
             Vector3 lookTarget = cf + new Vector3(0f, CamLift, 0f);
             camForward = Quaternion.Euler(pitch, camYaw, 0f) * Vector3.forward;
             Cam.transform.rotation = Quaternion.Euler(pitch, camYaw, 0f);
@@ -938,38 +949,81 @@ namespace Filiz
             float horizonFromTop = 0.5f - Mathf.Tan(pitch * Mathf.Deg2Rad) / Mathf.Tan(halfFov) * 0.5f;
             Ray topRay = Cam.ViewportPointToRay(new Vector3(0.5f, 1f, 0f));
             Check(ref pass, ref fail, !Cam.orthographic && Mathf.Abs(Cam.fieldOfView - 45f) < 0.01f && Mathf.Abs(pitch - CameraPitch()) < 0.15f
-                && Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, 45f)) < 0.1f && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 180f) < 0.01f,
+                && Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, 45f)) < 0.1f && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 200f) < 0.01f,
                 "camera perspective fov=" + Cam.fieldOfView + " pitch=" + pitch.ToString("0.0") + " yaw=" + Cam.transform.eulerAngles.y.ToString("0.0") + " far=" + Cam.farClipPlane);
             Check(ref pass, ref fail, topRay.direction.y > 0.05f && horizonFromTop > 0.15f && horizonFromTop < 0.24f,
                 "top ray points into sky & horizon sits in top ~20-25% (topRayY=" + topRay.direction.y.ToString("0.000") + " horizonFromTop=" + (horizonFromTop * 100f).ToString("0.0") + "%)");
             Color horCol = SkyPalette.HorizonAt(Clock.hour, RotMode);
             float fogDiff = Mathf.Abs(RenderSettings.fogColor.r - horCol.r) + Mathf.Abs(RenderSettings.fogColor.g - horCol.g) + Mathf.Abs(RenderSettings.fogColor.b - horCol.b);
             Check(ref pass, ref fail, RenderSettings.fog && RenderSettings.fogMode == FogMode.Linear
-                && Mathf.Abs(RenderSettings.fogStartDistance - (camDist + 13f)) < 0.01f
-                && Mathf.Abs(RenderSettings.fogEndDistance - (camDist + 58f)) < 0.01f && fogDiff < 0.03f,
+                && Mathf.Abs(RenderSettings.fogStartDistance - (camDist + 18f)) < 0.01f
+                && Mathf.Abs(RenderSettings.fogEndDistance - (camDist + 120f)) < 0.01f && fogDiff < 0.03f,
                 "linear fog scaled to camDist (diff=" + fogDiff.ToString("0.000") + ")");
             Check(ref pass, ref fail, Sky != null && Sky.Ready && Sky.StarCount >= 40 && Sky.StarCount <= 60 && Sky.CloudCount >= 10 && Sky.CloudCount <= 14,
                 "SkyBackdrop ready: stars=" + (Sky != null ? Sky.StarCount : 0) + " clouds=" + (Sky != null ? Sky.CloudCount : 0));
 
-            // ---- TASK-03B: 96x96 coklu biyom, golet, tas halkasi, minimap
+            // ---- TASK-03D: 256x256 yukseklikli vadi, chunk akis, delta kayit, minimap
             int waterCount = 0, pondWater = 0;
             Vector2Int waterCell = new Vector2Int(-1, -1);
+            int[] hCount = new int[5];
+            bool cliffPair = false, cliffBlocked = false, rampPair = false, rampPass = false;
             for (int viz = 0; viz < Cfg.N; viz++)
                 for (int vix = 0; vix < Cfg.N; vix++)
                 {
-                    if (Grid.terrain[Grid.Idx(vix, viz)] != Terrain.Water) continue;
+                    int gi = Grid.Idx(vix, viz);
+                    int hh = Grid.height[gi];
+                    if (hh >= 0 && hh < 5) hCount[hh]++;
+                    int rd = Grid.rampDir[gi];
+                    if (rd != 0)
+                    {
+                        int nx = vix + (rd == 1 ? 1 : rd == 2 ? -1 : 0);
+                        int nz = viz + (rd == 3 ? 1 : rd == 4 ? -1 : 0);
+                        if (Grid.InBounds(nx, nz) && Grid.height[Grid.Idx(nx, nz)] == hh + 1 && !Grid.IsSolid(vix, viz) && !Grid.IsSolid(nx, nz))
+                        {
+                            Vector3 a = Cfg.CellCenter(vix, viz), b = Cfg.CellCenter(nx, nz);
+                            a.y = Grid.HeightAt(a.x, a.z); b.y = Grid.HeightAt(b.x, b.z);
+                            if (Grid.CanStep(vix, viz, nx, nz)) { rampPair = true; if (Grid.CanMove(a, b, 0.3f)) rampPass = true; }
+                        }
+                    }
+                    if (vix + 1 < Cfg.N && !cliffBlocked)
+                    {
+                        int hj = Grid.height[Grid.Idx(vix + 1, viz)];
+                        if (Mathf.Abs(hj - hh) == 1 && !Grid.CanStep(vix, viz, vix + 1, viz))
+                        {
+                            Vector3 a = Cfg.CellCenter(vix, viz), b = Cfg.CellCenter(vix + 1, viz);
+                            a.y = Grid.HeightAt(a.x, a.z); b.y = Grid.HeightAt(b.x, b.z);
+                            if (!Grid.CanMove(a, b, 0.3f) && !Grid.CanMove(b, a, 0.3f)) cliffBlocked = true;
+                            cliffPair = true;
+                        }
+                    }
+                    if (Grid.terrain[gi] != Terrain.Water) continue;
                     waterCount++;
                     if (waterCell.x < 0) waterCell = new Vector2Int(vix, viz);
                     int ddx = vix - Cfg.CampCell.x - WorldBiomes.PondDX, ddz = viz - Cfg.CampCell.y - WorldBiomes.PondDZ;
-                    if (ddx * ddx + ddz * ddz < 11f * 11f) pondWater++;
+                    if (ddx * ddx + ddz * ddz < 22f * 22f) pondWater++;
                 }
             bool waterSolid = waterCell.x >= 0 && Grid.IsSolid(waterCell.x, waterCell.y);
             int monoOk = 0;
             for (int mk = 0; mk < WorldBiomes.MonolithCount; mk++) { Vector2Int mc = WorldBiomes.MonolithCells[mk]; if (Grid.InPlay(mc.x, mc.y) && Grid.IsSolid(mc.x, mc.y)) monoOk++; }
-            Check(ref pass, ref fail, Cfg.N == 96 && Cfg.Border == 4 && waterCount > 40 && pondWater == waterCount && waterSolid && monoOk == WorldBiomes.MonolithCount,
-                "96x96 valley: N=" + Cfg.N + " border=" + Cfg.Border + " waterTiles=" + waterCount + " pond=" + pondWater + " waterSolid=" + waterSolid + " monoliths=" + monoOk);
-            Check(ref pass, ref fail, Minimap != null && Minimap.Ready && Minimap.Texture != null && Minimap.Texture.width == Cfg.N && Minimap.Texture.height == Cfg.N
-                && Minimap.Texture.filterMode == FilterMode.Point && Minimap.Texture.wrapMode == TextureWrapMode.Clamp,
+            Check(ref pass, ref fail, Cfg.N == 256 && Cfg.Border == 6 && waterCount > 120 && pondWater > 60 && waterSolid && monoOk == WorldBiomes.MonolithCount,
+                "256x256 valley: N=" + Cfg.N + " border=" + Cfg.Border + " waterTiles=" + waterCount + " pond=" + pondWater + " waterSolid=" + waterSolid + " monoliths=" + monoOk);
+            Vector2Int pcell = WorldBiomes.PondCenterCell;
+            Vector3 pcw = Cfg.CellCenter(pcell.x, pcell.y);
+            float pondY = Grid.HeightAt(pcw.x, pcw.z);
+            Vector2Int ccell = WorldBiomes.CircleCenterCell;
+            Vector3 ccw = Cfg.CellCenter(ccell.x, ccell.y);
+            float summitY = Grid.HeightAt(ccw.x, ccw.z);
+            float campY = Grid.HeightAt(Cfg.CampCenter.x, Cfg.CampCenter.z);
+            Check(ref pass, ref fail, Mathf.Abs(campY) < 0.001f && pondY < -0.1f && Grid.terrain[Grid.Idx(pcell.x, pcell.y)] == Terrain.Water
+                && summitY > 1.0f && Grid.height[Grid.Idx(ccell.x, ccell.y)] >= 3 && hCount[0] > 100 && hCount[1] > 1000 && hCount[2] > 0 && hCount[3] > 0,
+                "elevation tiers: campY=" + campY + " pondY=" + pondY.ToString("0.00") + " summitY=" + summitY.ToString("0.00") + " h0=" + hCount[0] + " h1=" + hCount[1] + " h2=" + hCount[2] + " h3=" + hCount[3]);
+            Check(ref pass, ref fail, cliffPair && cliffBlocked && rampPair && rampPass,
+                "cliffs block movement & ramps allow stepping (cliff=" + cliffPair + "/" + cliffBlocked + " ramp=" + rampPair + "/" + rampPass + ")");
+            Check(ref pass, ref fail, View.Chunks != null && View.Chunks.TotalChunkCount == 256 && View.Chunks.ActiveCount == 49 && View.Chunks.LoadedCount >= 49
+                && MatLib.FoliageFade != null && Mathf.Abs(MatLib.FoliageFade.GetFloat("_Alpha") - 0.26f) < 0.01f && View.TreeFade != null && View.TreeFade.Ready,
+                "chunk streaming + tree fade ready: active=" + (View.Chunks != null ? View.Chunks.ActiveCount : -1) + " loaded=" + (View.Chunks != null ? View.Chunks.LoadedCount : -1));
+            Check(ref pass, ref fail, Minimap != null && Minimap.Ready && Minimap.Texture != null && Minimap.Texture.width == MinimapUI.MapSize && Minimap.Texture.height == MinimapUI.MapSize
+                && Minimap.Texture.width == 128 && Minimap.Texture.height == 128 && Minimap.Texture.filterMode == FilterMode.Point && Minimap.Texture.wrapMode == TextureWrapMode.Clamp,
                 "MinimapUI ready: " + (Minimap != null && Minimap.Texture != null ? Minimap.Texture.width + "x" + Minimap.Texture.height + " point" : "null"));
             Check(ref pass, ref fail, PlayerController.DashKeyPrimary == KeyCode.Space && PlayerController.ToolUseKey == KeyCode.F,
                 "keybinds: Space dash primary + F tool use");
@@ -1125,9 +1179,12 @@ namespace Filiz
             Vector3 zp = Player.Pos + new Vector3(-1.4f, 0f, 0f);
             Zombies.DebugSpawn(zp);
             yield return new WaitForSecondsRealtime(0.12f);
-            bool hit1 = Zombies.TryHitAt(zp + new Vector3(-0.05f, 0f, 0f), Player.Pos);
+            Vector3[] zpos = new Vector3[4];
+            int zn = Zombies.CopyAlivePositions(zpos);
+            bool hit1 = Zombies.TryHitAt(zn > 0 ? zpos[0] : zp, Player.Pos);
             yield return new WaitForSecondsRealtime(0.06f);
-            bool hit2 = Zombies.TryHitAt(zp + new Vector3(-0.7f, 0f, 0f), Player.Pos);
+            zn = Zombies.CopyAlivePositions(zpos);
+            bool hit2 = Zombies.TryHitAt(zn > 0 ? zpos[0] : zp, Player.Pos);
             Check(ref pass, ref fail, hit1 && hit2 && Stats.killed == k0 + 1, "axe kills a Rot in 2 hits (h1=" + hit1 + " h2=" + hit2 + " kills=" + (Stats.killed - k0) + ")");
 
             yield return new WaitForSecondsRealtime(0.8f);
@@ -1241,6 +1298,9 @@ namespace Filiz
             RotMode = true;
             Player.Hp = 3;
             bool saved = SaveGame();
+            string rawSave = File.Exists(SaveSystem.SavePath) ? File.ReadAllText(SaveSystem.SavePath) : "";
+            var rawData = string.IsNullOrEmpty(rawSave) ? null : JsonUtility.FromJson<SaveData>(rawSave);
+            bool deltaSmall = rawData != null && (rawData.terrain == null || rawData.terrain.Length == 0) && rawData.deltas != null && rawData.deltas.Length > 0 && rawData.deltas.Length < 400 && rawSave.Length < 12000;
             // boz
             Grid.terrain[ui] = Terrain.Grass; Grid.crop[ui] = 0; Grid.watered[ui] = false; View.RefreshCell(uc.x, uc.y);
             Inv.wood = 0; Inv.seed = 0; Inv.crop = 0; Clock.day = 1; Clock.SetHour(9f); RotMode = false; Player.Hp = 5;
@@ -1248,6 +1308,7 @@ namespace Filiz
             LoadFromSave(ld);
             Check(ref pass, ref fail, saved && ld != null && Grid.terrain[ui] == Terrain.Tilled && Grid.crop[ui] == 2 && Grid.watered[ui]
                 && Inv.wood == 7 && Inv.seed == 3 && Inv.stone == 4 && Inv.fiber == 5 && Inv.crop == 6, "save/load restores grid & inventory");
+            Check(ref pass, ref fail, deltaSmall, "v2 save is delta-only & compact (bytes=" + rawSave.Length + " deltas=" + (rawData != null && rawData.deltas != null ? rawData.deltas.Length : -1) + ")");
             Check(ref pass, ref fail, Clock.day == 5 && Mathf.Abs(Clock.hour - 14.25f) < 0.01f && RotMode && Player.Hp == 3 && Stats.built == 2 && Stats.harvested == 3 && State == GameState.Playing, "save/load restores clock, mode, hp, stats");
             Check(ref pass, ref fail, View.HasCropVisual(uc.x, uc.y), "save/load rebuilds crop visuals");
             Settings.music = 0.33f; Settings.sfx = 0.44f; Settings.fullscreen = true; Settings.retroPixel = true; Loc.Cur = Lang.EN;
@@ -1260,7 +1321,7 @@ namespace Filiz
             int oldN = SaveSystem.LegacyN, on = oldN * oldN;
             var oldSave = new SaveData
             {
-                version = SaveData.Version, seed = WorldSeed, day = 3, hour = 10f, rotMode = false,
+                version = 1, seed = WorldSeed, day = 3, hour = 10f, rotMode = false,
                 terrain = new int[on], obj = new int[on], crop = new int[on], hp = new int[on], regrowDay = new int[on], watered = new bool[on],
                 wood = 5, stone = 2, fiber = 1, seedCount = 4, cropCount = 2, px = 0.5f, pz = 0.5f, hpPlayer = 5
             };
@@ -1273,7 +1334,23 @@ namespace Filiz
             bool migOk = mig != null && mig.terrain != null && mig.terrain.Length == Cfg.N * Cfg.N && mig.watered.Length == Cfg.N * Cfg.N
                 && mig.terrain[mIdx] == (int)Terrain.Tilled && mig.obj[mIdx] == (int)ObjType.Campfire && mig.crop[mIdx] == 1
                 && mig.hp[mIdx] == 7 && mig.regrowDay[mIdx] == 3 && mig.watered[mIdx] && mig.wood == 5;
-            Check(ref pass, ref fail, migOk, "legacy 44x44 save migrates centered into 96x96 (+" + SaveSystem.LegacyOffset + ")");
+            Check(ref pass, ref fail, migOk, "legacy 44x44 save migrates centered into 256x256 (+" + SaveSystem.LegacyOffset + ")");
+            int n96 = SaveSystem.LegacyN96, on96 = n96 * n96;
+            var old96 = new SaveData
+            {
+                version = 1, seed = WorldSeed, day = 4, hour = 11f, rotMode = true,
+                terrain = new int[on96], obj = new int[on96], crop = new int[on96], hp = new int[on96], regrowDay = new int[on96], watered = new bool[on96],
+                wood = 8, stone = 3, fiber = 2, seedCount = 5, cropCount = 3, px = 0.5f, pz = 0.5f, hpPlayer = 4
+            };
+            int o96 = 47 * n96 + 48;
+            old96.terrain[o96] = (int)Terrain.Tilled; old96.crop[o96] = 2; old96.watered[o96] = true; old96.hp[o96] = 5; old96.regrowDay[o96] = 2;
+            SaveSystem.Save(old96);
+            SaveData mig96 = SaveSystem.Load();
+            int off96 = (Cfg.N - n96) / 2;
+            int m96 = Grid.Idx(48 + off96, 47 + off96);
+            bool mig96Ok = mig96 != null && mig96.terrain != null && mig96.terrain.Length == Cfg.N * Cfg.N
+                && mig96.terrain[m96] == (int)Terrain.Tilled && mig96.crop[m96] == 2 && mig96.watered[m96] && mig96.hp[m96] == 5 && mig96.regrowDay[m96] == 2 && mig96.wood == 8;
+            Check(ref pass, ref fail, mig96Ok, "legacy 96x96 save migrates centered into 256x256 (+" + off96 + ")");
             View.RebuildAll();
             try { if (Directory.Exists(SaveSystem.OverrideDir)) Directory.Delete(SaveSystem.OverrideDir, true); } catch (System.Exception) { }
             SaveSystem.OverrideDir = null;
@@ -1477,20 +1554,60 @@ namespace Filiz
             while (shoreZ > Cfg.Border && Grid.IsSolid(pond.x, shoreZ)) shoreZ--;
             Vector3 spot = Cfg.CellCenter(pond.x, shoreZ);
             float saveDist = targetCamDist;
+            float saveYaw = targetCamYaw;
             targetCamYaw = camYaw = 0f;
             targetCamDist = camDist = Cfg.ZoomMin;
-            Player.Teleport(spot); Focus = spot;
+            Player.Teleport(spot); Focus = Player.Pos;
             yield return new WaitForSecondsRealtime(1.2f);
             yield return Shot("11_pond.png");
-            targetCamDist = camDist = saveDist;
-            targetCamYaw = camYaw = CamYaw;
+            // 12: yuksek zirve (h=3), kayalik duvarlar ve genis rampa ayni karede
             Vector2Int circle = WorldBiomes.CircleCenterCell;
-            spot = NearestStand(circle.x - 9, circle.y - 9, 0, 0);
-            Player.Teleport(spot); Focus = spot;
-            yield return new WaitForSecondsRealtime(1.2f);
+            Vector2Int rampCell = new Vector2Int(-1, -1);
+            for (int rz = circle.y - 20; rz <= circle.y + 20 && rampCell.x < 0; rz++)
+                for (int rx = circle.x - 20; rx <= circle.x + 20 && rampCell.x < 0; rx++)
+                {
+                    if (!Grid.InPlay(rx, rz)) continue;
+                    int ri = Grid.Idx(rx, rz);
+                    int rd = Grid.rampDir[ri];
+                    if (rd == 0) continue;
+                    int nx = rx, nz = rz;
+                    if (rd == 1) nx++; else if (rd == 2) nx--; else if (rd == 3) nz++; else if (rd == 4) nz--;
+                    if (Grid.InBounds(nx, nz) && Grid.height[Grid.Idx(nx, nz)] == Grid.height[ri] + 1 && Grid.height[ri] == 1)
+                        rampCell = new Vector2Int(rx, rz);
+                }
+            if (rampCell.x < 0)
+            {
+                for (int rz = circle.y - 26; rz <= circle.y + 26 && rampCell.x < 0; rz++)
+                    for (int rx = circle.x - 26; rx <= circle.x + 26 && rampCell.x < 0; rx++)
+                    {
+                        if (!Grid.InPlay(rx, rz)) continue;
+                        int ri = Grid.Idx(rx, rz);
+                        int rd = Grid.rampDir[ri];
+                        if (rd == 0) continue;
+                        int nx = rx, nz = rz;
+                        if (rd == 1) nx++; else if (rd == 2) nx--; else if (rd == 3) nz++; else if (rd == 4) nz--;
+                        if (Grid.InBounds(nx, nz) && Grid.height[Grid.Idx(nx, nz)] == Grid.height[ri] + 1)
+                            rampCell = new Vector2Int(rx, rz);
+                    }
+            }
+            if (rampCell.x < 0)
+            {
+                for (int rz = circle.y - 20; rz <= circle.y + 20 && rampCell.x < 0; rz++)
+                    for (int rx = circle.x - 20; rx <= circle.x + 20 && rampCell.x < 0; rx++)
+                        if (Grid.InPlay(rx, rz) && Grid.rampDir[Grid.Idx(rx, rz)] != 0) rampCell = new Vector2Int(rx, rz);
+            }
+            Vector3 rp = rampCell.x >= 0 ? Cfg.CellCenter(rampCell.x, rampCell.y) : Cfg.CellCenter(circle.x - 14, circle.y - 14);
+            int rdir = rampCell.x >= 0 ? Grid.rampDir[Grid.Idx(rampCell.x, rampCell.y)] : 1;
+            float yaw12 = rdir == 1 ? 90f : rdir == 2 ? 270f : rdir == 3 ? 0f : 180f;
+            targetCamYaw = camYaw = yaw12;
+            targetCamDist = camDist = 24f;
+            Player.Teleport(rp); Focus = Player.Pos;
+            yield return new WaitForSecondsRealtime(1.3f);
             yield return Shot("12_stone_circle.png");
+            targetCamDist = camDist = saveDist;
+            targetCamYaw = camYaw = saveYaw;
             spot = NearestStand(Cfg.CampCell.x + WorldBiomes.FlowerDX - 7, Cfg.CampCell.y + WorldBiomes.FlowerDZ - 7, 0, 0);
-            Player.Teleport(spot); Focus = spot;
+            Player.Teleport(spot); Focus = Player.Pos;
             yield return new WaitForSecondsRealtime(1.2f);
             yield return Shot("13_wildflower.png");
 

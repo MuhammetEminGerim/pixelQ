@@ -3,9 +3,10 @@ using UnityEngine;
 
 namespace Filiz
 {
-    /// <summary>Cached 96x96 pixel minimap: static terrain texture + live player/campfire/Rot dots.</summary>
+    /// <summary>Cached 128x128 elevation-shaded minimap (downsampled from 256x256) + live dots.</summary>
     public class MinimapUI
     {
+        public const int MapSize = 128;
         public bool Ready { get; private set; }
         public Texture2D Texture { get; private set; }
 
@@ -26,12 +27,11 @@ namespace Filiz
         {
             game = g;
             grid = g != null ? g.Grid : null;
-            int n = Cfg.N;
-            Texture = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = "Minimap", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            Texture = new Texture2D(MapSize, MapSize, TextureFormat.RGBA32, false) { name = "Minimap", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
             dotTex = new Texture2D(1, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
             dotTex.SetPixel(0, 0, Color.white);
             dotTex.Apply();
-            px = new Color32[n * n];
+            px = new Color32[MapSize * MapSize];
             Refresh();
             Ready = true;
         }
@@ -44,41 +44,67 @@ namespace Filiz
             if (grid.changes != lastChanges) Refresh();
         }
 
+        Color CellColor(int ix, int iz)
+        {
+            int gi = grid.Idx(ix, iz);
+            Terrain t = grid.terrain[gi];
+            Color c = WorldBiomes.BiomeColor(ix, iz, t);
+            if (!grid.InPlay(ix, iz)) return Cfg.Mul(c, 0.42f);
+            if (t == Terrain.Water)
+            {
+                float sh = Mathf.PerlinNoise(ix * 0.55f + 1.3f, iz * 0.55f + 7.2f);
+                c = Color.Lerp(WaterDeep, WaterLight, Mathf.Clamp01(sh * 0.85f + 0.18f));
+            }
+            else if (t == Terrain.Path) c = Color.Lerp(c, MiniPathCol, 0.55f);
+            if (WorldBiomes.IsMonolithCell(ix, iz)) c = CircleCol;
+            else
+            {
+                ObjType o = grid.obj[gi];
+                if (o == ObjType.Tree) c = TreeCol;
+                else if (o == ObjType.Rock) c = RockCol;
+                else if (o == ObjType.Bush || o == ObjType.BushPicked) c = BushCol;
+                else if (o == ObjType.Fence) c = FenceCol;
+                else if (Cfg.IsStructure(o) || o == ObjType.Crate || o == ObjType.Lantern) c = StructureCol;
+            }
+            // elevation shading: lake bed dark, plateaus bright; ramps slightly highlighted
+            int h = grid.height[gi];
+            float f = 0.66f + h * 0.125f;
+            if (grid.rampDir[gi] != 0) f = 0.95f;
+            c = Cfg.Mul(c, f);
+            c.a = 1f;
+            return c;
+        }
+
         void Refresh()
         {
             if (grid == null || Texture == null) return;
             int n = Cfg.N;
+            int step = Mathf.Max(1, n / MapSize);
             campfires.Clear();
             for (int iz = 0; iz < n; iz++)
             {
                 for (int ix = 0; ix < n; ix++)
                 {
                     int gi = grid.Idx(ix, iz);
-                    Terrain t = grid.terrain[gi];
-                    Color c = WorldBiomes.BiomeColor(ix, iz, t);
-                    if (!grid.InPlay(ix, iz)) c = Cfg.Mul(c, 0.42f);
-                    else
-                    {
-                        if (t == Terrain.Water)
+                    ObjType o = grid.obj[gi];
+                    if (o == ObjType.Campfire && grid.InPlay(ix, iz)) campfires.Add(Cfg.CellCenter(ix, iz));
+                }
+            }
+            for (int my = 0; my < MapSize; my++)
+            {
+                for (int mx = 0; mx < MapSize; mx++)
+                {
+                    int sx = mx * n / MapSize, sz = my * n / MapSize;
+                    float r = 0f, g = 0f, b = 0f; int cnt = 0;
+                    for (int dz = 0; dz < step; dz++)
+                        for (int dx = 0; dx < step; dx++)
                         {
-                            float sh = Mathf.PerlinNoise(ix * 0.55f + 1.3f, iz * 0.55f + 7.2f);
-                            c = Color.Lerp(WaterDeep, WaterLight, Mathf.Clamp01(sh * 0.85f + 0.18f));
+                            int ix = Mathf.Min(sx + dx, n - 1), iz = Mathf.Min(sz + dz, n - 1);
+                            Color c = CellColor(ix, iz);
+                            r += c.r; g += c.g; b += c.b; cnt++;
                         }
-                        else if (t == Terrain.Path) c = Color.Lerp(c, MiniPathCol, 0.55f);
-                        if (WorldBiomes.IsMonolithCell(ix, iz)) c = CircleCol;
-                        else
-                        {
-                            ObjType o = grid.obj[gi];
-                            if (o == ObjType.Campfire) campfires.Add(Cfg.CellCenter(ix, iz));
-                            else if (o == ObjType.Tree) c = TreeCol;
-                            else if (o == ObjType.Rock) c = RockCol;
-                            else if (o == ObjType.Bush || o == ObjType.BushPicked) c = BushCol;
-                            else if (o == ObjType.Fence) c = FenceCol;
-                            else if (Cfg.IsStructure(o) || o == ObjType.Crate || o == ObjType.Lantern) c = StructureCol;
-                        }
-                    }
-                    c.a = 1f;
-                    px[iz * n + ix] = c;
+                    if (cnt > 0) { r /= cnt; g /= cnt; b /= cnt; }
+                    px[my * MapSize + mx] = new Color(r, g, b, 1f);
                 }
             }
             Texture.SetPixels32(px);

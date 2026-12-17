@@ -9,8 +9,8 @@ namespace Filiz
     /// <summary>Egik 2.5D kamera icin prosedurel piksel gokyuzu: gradyan kubbe, gunes/ay, yildizlar, bulutlar, ufuk siluetleri.</summary>
     public class SkyBackdrop : MonoBehaviour
     {
-        const float DomeR = 108f, DomeY0 = -2f, DomeY1 = 25f;
-        const float StarR = 103f, OrbR = 100f, CloudR0 = 90f, CloudR1 = 95f;
+        const float DomeR = 122f, DomeY0 = -2f, DomeY1 = 25f;
+        const float StarR = 117f, OrbR = 114f, CloudR0 = 100f, CloudR1 = 106f;
         const int StarN = 52, CloudN = 12;
         // bulut baslangic azimutlari (derece): görünür yay ~8..82; günes/ay azi 60-80 civarinda bos kalsin
         static readonly float[] CloudAz0 = { -10f, 2f, 14f, 26f, 37f, 48f, 58f, 93f, 104f, 114f, 124f, 134f };
@@ -93,9 +93,9 @@ namespace Filiz
                 cloudSize[i] = 14f + Cfg.Hash01(i, 10, 9) * 11f;
             }
 
-            silNearR = BuildPineLine("SilNear", 78f, 112, 11, 31);
-            silMidR = BuildPineLine("SilMid", 88f, 88, 47, 53);
-            silFarR = BuildMountains("SilFar", 98f, 104, 6.2f, 8.4f, 11f, 23);
+            silNearR = BuildPineLine("SilNear", 86f, 112, 11, 31);
+            silMidR = BuildPineLine("SilMid", 98f, 88, 47, 53);
+            silFarR = BuildMountains("SilFar", 112f, 104, 6.2f, 8.4f, 11f, 23);
             Ready = true;
         }
 
@@ -175,7 +175,7 @@ namespace Filiz
                 b.Box(new Vector3(c.x, h + h * 0.16f, c.z), new Vector3(w * 0.6f, h * 0.32f, depth * 0.72f), Color.white, yaw);
                 b.Box(new Vector3(c.x, h + h * 0.42f, c.z), new Vector3(w * 0.28f, h * 0.22f, depth * 0.45f), Color.white, yaw);
             }
-            return MeshKit.MeshObject(name, transform, b.Build(name), Vector3.zero, MatLib.Unlit, Color.white, null, false).GetComponent<Renderer>();
+            return MeshKit.MeshObject(name, skyRoot, b.Build(name), Vector3.zero, MatLib.Unlit, Color.white, null, false).GetComponent<Renderer>();
         }
 
         /// <summary>Yakin/orta halka: alcak tepe sirti + basamakli cam tepesi siluetleri.</summary>
@@ -204,7 +204,7 @@ namespace Filiz
                 b.Box(new Vector3(c.x, top - 0.28f, c.z), new Vector3(bw, 0.62f, 1.25f), Color.white, yaw);
                 b.Box(new Vector3(c.x, top + 0.12f, c.z), new Vector3(bw * 0.55f, 0.44f, 0.9f), Color.white, yaw);
             }
-            return MeshKit.MeshObject(name, transform, b.Build(name), Vector3.zero, MatLib.Unlit, Color.white, null, false).GetComponent<Renderer>();
+            return MeshKit.MeshObject(name, skyRoot, b.Build(name), Vector3.zero, MatLib.Unlit, Color.white, null, false).GetComponent<Renderer>();
         }
 
         void UpdateGradient(float hour, bool rot)

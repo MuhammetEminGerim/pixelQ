@@ -12,9 +12,15 @@ namespace Filiz
 
     public static class Cfg
     {
-        public const int N = 96;
-        public const int Border = 4;
+        public const int N = 256;
+        public const int Border = 6;
+        public const float ElevStep = 0.65f;
+        public const float LakeBedY = -0.55f;
+        public const float WaterY = -0.22f;
+        public const float MaxStep = 0.48f;
         public const int RTW = 640, RTH = 360;
+
+        public static float LevelY(int h) { return h <= 0 ? LakeBedY : (h - 1) * ElevStep; }
 
         public const float Dawn = 6f, Dusk = 20f;
         public const float DayStart = 8f;

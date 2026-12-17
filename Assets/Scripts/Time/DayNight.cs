@@ -99,8 +99,8 @@ namespace Filiz
             float cd = game != null ? game.camDist : Cfg.CamDistDefault;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = cd + 13f;
-            RenderSettings.fogEndDistance = cd + 58f;
+            RenderSettings.fogStartDistance = cd + 18f;
+            RenderSettings.fogEndDistance = cd + 120f;
             RenderSettings.fogColor = SkyPalette.HorizonAt(hour, game != null && game.RotMode);
         }
     }

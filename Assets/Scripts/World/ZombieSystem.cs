@@ -102,6 +102,7 @@ namespace Filiz
                 Vector2Int c = Cfg.CellOf(p);
                 if (!Grid.InPlay(c.x, c.y) || Grid.IsSolid(c.x, c.y)) continue;
                 if (Grid.obj[Grid.Idx(c.x, c.y)] != ObjType.None) continue;
+                p.y = Grid.HeightAt(p.x, p.z);
                 SpawnAt(p);
                 return;
             }
@@ -114,6 +115,7 @@ namespace Filiz
 
         void SpawnAt(Vector3 p)
         {
+            p.y = Grid.HeightAt(p.x, p.z);
             var z = new Z { pos = p, phase = Random.value * 10f, bobPhase = Random.value * 6f, atkCd = 0.6f, yaw = Random.value * 360f };
             z.root = new GameObject("Rot").transform;
             z.visual = new GameObject("Visual").transform;
@@ -203,10 +205,10 @@ namespace Filiz
             Vector3 kbv = z.knockT > 0f ? z.knockVel : Vector3.zero;
             Vector3 want = z.pos + dir * sp * dt + kbv * dt;
             Vector3 np = z.pos;
-            Vector3 tx = new Vector3(want.x, 0f, z.pos.z);
-            if (Grid.CanStand(tx, 0.28f)) np = tx;
-            Vector3 tz = new Vector3(np.x, 0f, want.z);
-            if (Grid.CanStand(tz, 0.28f)) np = tz;
+            Vector3 tx = new Vector3(want.x, Grid.HeightAt(want.x, z.pos.z), z.pos.z);
+            if (Grid.CanMove(z.pos, tx, 0.28f)) np = tx;
+            Vector3 tz = new Vector3(np.x, Grid.HeightAt(np.x, want.z), want.z);
+            if (Grid.CanMove(np, tz, 0.28f)) np = tz;
             float moved = Vector3.Distance(np, z.pos);
             z.pos = np;
             if (z.knockT > 0f)
@@ -227,7 +229,9 @@ namespace Filiz
                         int i = Grid.Idx(bc.x, bc.y);
                         if (Grid.hp[i] > 0) Grid.hp[i]--;
                         Game.Sfx("chop", 0.7f);
-                        Particles.Emit(Cfg.CellCenter(bc.x, bc.y) + Vector3.up * 0.45f, H("b8834f"), 4, 1.3f, 0.4f, 0.08f, 7f, 2f);
+                        Vector3 fcp = Cfg.CellCenter(bc.x, bc.y);
+                        fcp.y = Grid.HeightAt(fcp.x, fcp.z);
+                        Particles.Emit(fcp + Vector3.up * 0.45f, H("b8834f"), 4, 1.3f, 0.4f, 0.08f, 7f, 2f);
                         if (Grid.hp[i] == 0)
                         {
                             Grid.obj[i] = ObjType.None;

@@ -62,11 +62,14 @@ namespace Filiz
         static Color H(string s) { return Cfg.Hex(s); }
 
         // ------------------------------------------------------------------ kurulum
+        float GroundY(float x, float z) { return Grid != null ? Grid.HeightAt(x, z) : 0f; }
+
         public void Init(GameBootstrap game, WorldGrid grid, WorldView view, Vector3 spawn)
         {
             Game = game;
             Grid = grid;
             View = view;
+            spawn.y = GroundY(spawn.x, spawn.z);
             Pos = spawn;
             transform.position = spawn;
             BuildVisual();
@@ -371,7 +374,8 @@ namespace Filiz
                 {
                     int nx = cx + DX8[d], nz = cz + DZ8[d];
                     if (!Grid.InPlay(nx, nz) || Grid.IsSolid(nx, nz)) continue;
-                    if (d >= 4 && (Grid.IsSolid(cx + DX8[d], cz) || Grid.IsSolid(cx, cz + DZ8[d]))) continue; // köşe kesme yok
+                    if (!Grid.CanStep(cx, cz, nx, nz)) continue; // cliff / ramp kurali
+                    if (d >= 4 && (!Grid.CanStep(cx, cz, cx + DX8[d], cz) || !Grid.CanStep(cx, cz, cx, cz + DZ8[d]))) continue; // köşe kesme yok
                     int ni = Grid.Idx(nx, nz);
                     if (pfClosed[ni]) continue;
                     float ng = pfG[cur] + (d >= 4 ? 1.4142f : 1f);
@@ -475,7 +479,11 @@ namespace Filiz
             Vector3 p = Pos;
             p.x += dx;
             p.z += dz;
-            if (Grid.CanStand(p)) Pos = p;
+            if (Grid.CanMove(Pos, p, 0.3f))
+            {
+                p.y = GroundY(p.x, p.z);
+                Pos = p;
+            }
         }
 
         /// <summary>Güvenli çarpışmalı yer değiştirme (Dash gibi dış sistemler için).</summary>
@@ -537,6 +545,7 @@ namespace Filiz
                 HasHover = true;
                 HoverCell = AutoHoverCell;
                 HoverPoint = Cfg.CellCenter(HoverCell.x, HoverCell.y);
+                HoverPoint.y = GroundY(HoverPoint.x, HoverPoint.z);
                 return;
             }
             // isin: HD'de dogrudan ekran pikseli, Retro'da RT pikseli -> kamera isini
@@ -555,13 +564,11 @@ namespace Filiz
             }
             Ray ray = Game.Cam.ScreenPointToRay(new Vector3(px, py, 0f));
             if (ray.direction.y > -0.006f) { HasHover = false; return; } // ufuk ve üstü: gök (hedef yok)
-            float tg = -ray.origin.y / ray.direction.y;
-            if (tg < 0f) { HasHover = false; return; }
-            Vector3 gp = ray.origin + ray.direction * tg;
-            gp.y = 0f;
+            Vector3 gp;
+            if (!Game.ScreenToGround(new Vector2(px, py), out gp)) { HasHover = false; return; }
             Vector2Int gc = Cfg.CellOf(gp);
             Vector2Int best = gc;
-            float bestT = tg;
+            float bestT = new Vector3(gp.x - ray.origin.x, gp.y - ray.origin.y, gp.z - ray.origin.z).magnitude;
             // Önce zemine değil, nesnelerin gövdelerine/kütlelerine çarpan isini tercih et (ağacın tepesine tıklayınca ağaç seçilsin).
             // Egik kamerada nesnenin tepesi, zemin isinini kameraya dogru (negatif x/z) çok geride kesebilir; bu yüzden pencere genis.
             for (int dz = -16; dz <= 2; dz++)
@@ -573,7 +580,7 @@ namespace Filiz
                     Vector3 half;
                     if (!ObjBox(Grid.obj[Grid.Idx(ix, iz)], out half)) continue;
                     Vector3 c = Cfg.CellCenter(ix, iz);
-                    c.y = half.y;
+                    c.y = GroundY(c.x, c.z) + half.y;
                     float th;
                     if (RayAabb(ray.origin, ray.direction, c, half, out th) && th > 0f && th < bestT)
                     {
@@ -817,9 +824,11 @@ namespace Filiz
                 Game.Stats.built++;
                 Game.Sfx("place");
                 Game.Toast(Loc.F("t_placed", Loc.T("b_" + Cfg.BuildIndex(k))));
-                Particles.Emit(Cfg.CellCenter(cell.x, cell.y) + Vector3.up * 0.2f, H("f2ead8"), 8, 1.6f, 0.4f, 0.08f, 5f, 2.4f);
+                Vector3 pc = Cfg.CellCenter(cell.x, cell.y);
+                pc.y = GroundY(pc.x, pc.z);
+                Particles.Emit(pc + Vector3.up * 0.2f, H("f2ead8"), 8, 1.6f, 0.4f, 0.08f, 5f, 2.4f);
                 actionCd = 0.14f;
-                SwingAt(Cfg.CellCenter(cell.x, cell.y));
+                SwingAt(pc);
             }
             else
             {
@@ -836,6 +845,7 @@ namespace Filiz
                 if (ghost != null && ghost.activeSelf) ghost.SetActive(false);
                 frame.gameObject.SetActive(true);
                 frame.position = Cfg.CellCenter(pendingCell.x, pendingCell.y);
+                frame.position = new Vector3(frame.position.x, GroundY(frame.position.x, frame.position.z) + 0.03f, frame.position.z);
                 float pulse = 0.55f + 0.45f * Mathf.Sin(Time.time * 9f);
                 MatLib.Set(frameR, Color.Lerp(H("5aa8c8"), H("b8ecff"), pulse));
                 return;
@@ -867,6 +877,7 @@ namespace Filiz
                 }
                 frame.gameObject.SetActive(true);
                 Vector3 cc = Cfg.CellCenter(HoverCell.x, HoverCell.y);
+                cc.y = GroundY(cc.x, cc.z) + 0.03f;
                 frame.position = cc;
                 Color c;
                 if (!reach)
@@ -885,7 +896,9 @@ namespace Filiz
                 if (frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
                 if (ghost == null || ghostKind != Build) EnsureGhost(Build);
                 ghost.SetActive(true);
-                ghost.transform.position = Cfg.CellCenter(HoverCell.x, HoverCell.y);
+                Vector3 gpgh = Cfg.CellCenter(HoverCell.x, HoverCell.y);
+                gpgh.y = GroundY(gpgh.x, gpgh.z);
+                ghost.transform.position = gpgh;
                 bool ok = CanBuild(HoverCell, Build);
                 Color tint = ok ? new Color(0.72f, 1f, 0.8f, 0.6f) : new Color(1f, 0.42f, 0.38f, 0.5f);
                 for (int k = 0; k < ghostR.Length; k++) MatLib.Set(ghostR[k], tint);
@@ -902,6 +915,7 @@ namespace Filiz
             int i = Grid.Idx(ix, iz);
             ObjType o = Grid.obj[i];
             Vector3 cc = Cfg.CellCenter(ix, iz);
+            cc.y = GroundY(cc.x, cc.z);
             float dx = cc.x - Pos.x, dz = cc.z - Pos.z;
             float dist = Mathf.Sqrt(dx * dx + dz * dz);
 
@@ -1051,6 +1065,7 @@ namespace Filiz
             int i = Grid.Idx(cell.x, cell.y);
             ObjType o = Grid.obj[i];
             Vector3 cc = Cfg.CellCenter(cell.x, cell.y);
+            cc.y = GroundY(cc.x, cc.z);
             if (o == ObjType.Tent)
             {
                 SwingAt(cc);
@@ -1118,10 +1133,12 @@ namespace Filiz
 
         public void Teleport(Vector3 p)
         {
+            p.y = GroundY(p.x, p.z);
             Pos = p;
             transform.position = p;
             knockTimer = 0f;
             knockVel = Vector3.zero;
+            if (View != null) View.EnsureChunksAround(p);
         }
 
         // ------------------------------------------------------------------ animasyon

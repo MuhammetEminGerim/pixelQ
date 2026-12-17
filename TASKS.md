@@ -219,7 +219,7 @@
 - Pause Settings includes working `Retro Piksel` toggle (TR + EN).
 - Zero HUD overlap, 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
-### [TODO] TASK-03D: Chunk-Streamed 256×256 Elevated World (Hills, Walkable Ramps, Cliffs, Sunken Lake, Tree Occlusion Fade & Delta Save)
+### [DONE] TASK-03D: Chunk-Streamed 256×256 Elevated World (Hills, Walkable Ramps, Cliffs, Sunken Lake, Tree Occlusion Fade & Delta Save)
 **Goal:** Expand the world to a massive, explorable **`256×256` chunk-streamed valley** (~36× larger than original, locked 60 FPS) with **true multi-level terrain elevation** (recessed lake basins, rolling ridges, high Ancient Stone Circle summit plateau, walkable sloped ramps, pixel-textured cliff walls), **camera-blocking tree occlusion fade**, and a fast **delta-only SaveSystem**.
 
 **Exact Requirements:**
