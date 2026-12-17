@@ -135,7 +135,7 @@
 - All new textures use `FilterMode.Point` and `TextureWrapMode.Clamp`.
 - Zero HUD overlap, 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
-### [TODO] TASK-03B: Expanded 96×96 Multi-Biome Valley, 360° Camera Orbit, Space Dash & Pixel Minimap
+### [DONE] TASK-03B: Expanded 96×96 Multi-Biome Valley, 360° Camera Orbit, Space Dash & Pixel Minimap
 **Goal:** Replace the cramped `44×44` single-meadow yard with an expansive, living **`96×96` multi-biome valley** (Pond, Pine & Mushroom Grove, Ancient Stone Circle Highland, Wildflower Arena, connecting dirt paths), add smooth **360° Right-Click Drag camera rotation**, move **Dash to `Space`** (*Hades/Brotato* muscle memory), and add a crisp **Pixel Minimap** so exploration feels effortless.
 
 **Exact Requirements:**

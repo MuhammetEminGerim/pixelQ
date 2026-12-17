@@ -93,9 +93,9 @@ namespace Filiz
                 cloudSize[i] = 14f + Cfg.Hash01(i, 10, 9) * 11f;
             }
 
-            silNearR = BuildPineLine("SilNear", 36.5f, 92, 11, 31);
-            silMidR = BuildPineLine("SilMid", 42f, 64, 47, 53);
-            silFarR = BuildMountains("SilFar", 56f, 80, 4.4f, 5.2f, 8f, 23);
+            silNearR = BuildPineLine("SilNear", 78f, 112, 11, 31);
+            silMidR = BuildPineLine("SilMid", 88f, 88, 47, 53);
+            silFarR = BuildMountains("SilFar", 98f, 104, 6.2f, 8.4f, 11f, 23);
             Ready = true;
         }
 

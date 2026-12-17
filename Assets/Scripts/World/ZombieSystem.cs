@@ -261,6 +261,19 @@ namespace Filiz
             z.armR.localRotation = Quaternion.Euler(-78f - armS, 0f, -6f);
         }
 
+        /// <summary>Canli Rot konumlarini minimap icin kopyalar.</summary>
+        public int CopyAlivePositions(Vector3[] buffer)
+        {
+            if (buffer == null) return 0;
+            int n = 0;
+            for (int i = 0; i < zs.Count && n < buffer.Length; i++)
+            {
+                if (zs[i].burning) continue;
+                buffer[n++] = zs[i].pos;
+            }
+            return n;
+        }
+
         /// <summary>Verilen zemin noktasinin yakınında (menzilden bağımsız) canlı bir Rot var mı?</summary>
         public bool IsZombieNear(Vector3 point, float radius = 0.8f)
         {

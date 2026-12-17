@@ -29,6 +29,13 @@ namespace Filiz
         }
         readonly List<CampfireFx> fires = new List<CampfireFx>();
 
+        Renderer waterR;
+        Transform shimmerRoot;
+        Renderer[] shimmerR;
+        Vector3[] shimmerBasePos;
+        Color[] shimmerCol;
+        float[] shimmerPhase;
+
         GameObject[] fireflies;
         Vector3[] ffPos, ffTarget;
         float[] ffPhase, ffSpeed, ffWob;
@@ -47,6 +54,8 @@ namespace Filiz
             root = new GameObject("World").transform;
 
             BuildGround(seed);
+            BuildWater(seed);
+            BuildLandmarks(seed);
             BuildBorder(seed);
             BuildDecor(seed);
 
@@ -69,21 +78,20 @@ namespace Filiz
             float n = Mathf.PerlinNoise(c.x * 0.16f + 40.3f, c.z * 0.16f + 12.7f);
             float n2 = Mathf.PerlinNoise(c.x * 0.55f + 7.1f, c.z * 0.55f + 3.4f);
             float n3 = Cfg.Hash01(ix, iz, 11);
-            float t = Mathf.Clamp01(n * 0.72f + n2 * 0.38f - 0.05f + (n3 - 0.5f) * 0.07f);
-            Color col = Color.Lerp(Cfg.GrassDark, Cfg.GrassLight, t);
+            Terrain ter = Grid.terrain[Grid.Idx(ix, iz)];
+            Color col = WorldBiomes.BiomeColor(ix, iz, ter);
 
-            // acik yesil lekeler
-            float patch = Mathf.PerlinNoise(c.x * 0.31f + 91.2f, c.z * 0.31f + 57.6f);
-            if (patch > 0.6f) col = Color.Lerp(col, Cfg.Hex("5fa24c"), Mathf.Clamp01((patch - 0.6f) * 2.4f) * 0.5f);
-
-            float dx = c.x - Cfg.CampCenter.x, dz = c.z - Cfg.CampCenter.z;
-            float dd = Mathf.Sqrt(dx * dx + dz * dz);
-            float edge = dd + (n - 0.5f) * 1.9f + (n3 - 0.5f) * 0.45f + (n2 - 0.5f) * 0.7f;
-            if (edge < 2.75f)
+            if (ter == Terrain.Grass)
             {
-                float dt = Mathf.Clamp01((2.75f - edge) * 0.85f + (n3 - 0.5f) * 0.5f);
-                Color dirt = Color.Lerp(Cfg.DirtDark, Cfg.DirtLight, n2);
-                col = Color.Lerp(col, dirt, dt);
+                float dx = c.x - Cfg.CampCenter.x, dz = c.z - Cfg.CampCenter.z;
+                float dd = Mathf.Sqrt(dx * dx + dz * dz);
+                float edge = dd + (n - 0.5f) * 1.9f + (n3 - 0.5f) * 0.45f + (n2 - 0.5f) * 0.7f;
+                if (edge < 2.75f)
+                {
+                    float dt = Mathf.Clamp01((2.75f - edge) * 0.85f + (n3 - 0.5f) * 0.5f);
+                    Color dirt = Color.Lerp(Cfg.DirtDark, Cfg.DirtLight, n2);
+                    col = Color.Lerp(col, dirt, dt);
+                }
             }
             if (!Grid.InPlay(ix, iz)) col = Cfg.Mul(col, 0.5f);
             return col;
@@ -100,11 +108,82 @@ namespace Filiz
                     b.QuadY(c, 1.0f, 1.0f, GroundColor(ix, iz));
                 }
             }
-            MeshKit.MeshObject("Ground", root, b.Build("Ground"), Vector3.zero, MatLib.Opaque);
+            Mesh gm = b.Build("Ground", true);
+            MeshKit.MeshObject("Ground", root, gm, Vector3.zero, MatLib.Opaque);
 
             var ub = new MeshKit.Builder();
             ub.QuadY(Vector3.zero, 600f, 600f, Cfg.UnderPlane);
-            MeshKit.MeshObject("UnderPlane", root, ub.Build("UnderPlane"), new Vector3(0f, -0.05f, 0f), MatLib.Opaque, null, null, false);
+            Mesh um = ub.Build("UnderPlane");
+            MeshKit.MeshObject("UnderPlane", root, um, new Vector3(0f, -0.05f, 0f), MatLib.Opaque, null, null, false);
+        }
+
+        // ------------------------------------------------------------------ canli su yuzeyi + niluferler
+        void BuildWater(int seed)
+        {
+            var b = new MeshKit.Builder();
+            var cells = new List<int>();
+            for (int iz = 0; iz < Cfg.N; iz++)
+                for (int ix = 0; ix < Cfg.N; ix++)
+                {
+                    if (Grid.terrain[Grid.Idx(ix, iz)] != Terrain.Water) continue;
+                    Vector3 c = Cfg.CellCenter(ix, iz);
+                    float n = Mathf.PerlinNoise(c.x * 0.42f + 9.2f, c.z * 0.42f + 2.8f);
+                    b.QuadY(new Vector3(c.x, 0.035f, c.z), 1.01f, 1.01f, Color.Lerp(H("2f73a2"), H("58a9d4"), n));
+                    cells.Add(Grid.Idx(ix, iz));
+                }
+            if (cells.Count == 0) return;
+            Mesh wm = b.Build("Water", true);
+            waterR = MeshKit.MeshObject("Water", root, wm, Vector3.zero, MatLib.Opaque).GetComponent<Renderer>();
+
+            shimmerRoot = new GameObject("WaterShimmer").transform;
+            shimmerRoot.SetParent(root, false);
+            var sr = new List<Renderer>(); var sb = new List<Vector3>(); var scol = new List<Color>(); var sph = new List<float>();
+            var lb = new MeshKit.Builder();
+            bool hasLily = false;
+            for (int k = 0; k < cells.Count; k++)
+            {
+                int ci = cells[k], ix = ci % Cfg.N, iz = ci / Cfg.N;
+                Vector3 c = Cfg.CellCenter(ix, iz);
+                float h = Cfg.Hash01(ix, iz, seed + 700);
+                if (h < 0.10f)
+                {
+                    float ox = (Cfg.Hash01(ix, iz, seed + 701) - 0.5f) * 0.5f, oz = (Cfg.Hash01(ix, iz, seed + 702) - 0.5f) * 0.5f;
+                    float sz = 0.22f + Cfg.Hash01(ix, iz, seed + 703) * 0.12f;
+                    lb.QuadY(new Vector3(c.x + ox, 0.068f, c.z + oz), sz, sz, Color.Lerp(H("3f8245"), H("6cb35a"), h * 8f));
+                    if (h < 0.03f) lb.QuadY(new Vector3(c.x + ox + 0.04f, 0.074f, c.z + oz), 0.09f, 0.09f, H("f4b6cf"));
+                    hasLily = true;
+                }
+                float r = Cfg.Hash01(ix, iz, seed + 411);
+                if (r < 0.11f && sr.Count < 42)
+                {
+                    Color sc = Color.Lerp(H("9fe0ff"), H("f2fbff"), Cfg.Hash01(ix, iz, seed + 517));
+                    Vector3 pos = new Vector3(c.x, 0.062f, c.z);
+                    GameObject ws = MeshKit.BoxObject("ws", shimmerRoot, pos, new Vector3(0.46f, 0.015f, 0.07f), Color.black, Cfg.Hash01(ix, iz, seed + 611) * 40f, sc, false, MatLib.Unlit);
+                    sr.Add(ws.GetComponent<Renderer>()); sb.Add(pos); scol.Add(sc); sph.Add(Cfg.Hash01(ix, iz, seed + 809) * 6.28f);
+                }
+            }
+            if (hasLily) MeshKit.MeshObject("Lilies", root, lb.Build("Lilies"), Vector3.zero, MatLib.Opaque);
+            shimmerR = sr.ToArray(); shimmerBasePos = sb.ToArray(); shimmerCol = scol.ToArray(); shimmerPhase = sph.ToArray();
+        }
+
+        // ------------------------------------------------------------------ kadim tas halkasi (NE)
+        void BuildLandmarks(int seed)
+        {
+            var holder = new GameObject("AncientStoneCircle").transform;
+            holder.SetParent(root, false);
+            for (int k = 0; k < WorldBiomes.MonolithCount; k++)
+            {
+                Color stone = Color.Lerp(H("7d8280"), H("a6a08e"), Cfg.Hash01(k, seed, 5));
+                Color dark = Cfg.Mul(stone, 0.72f), light = Cfg.Mul(stone, 1.14f);
+                var b = new MeshKit.Builder();
+                b.Box(new Vector3(0f, 0.28f, 0f), new Vector3(0.98f, 0.56f, 0.82f), dark, 8f);
+                b.Box(new Vector3(0f, 1.55f, 0f), new Vector3(0.72f, 2.6f, 0.58f), stone, Cfg.Hash01(k, seed, 6) * 18f - 9f);
+                b.Box(new Vector3(0.02f, 3.03f, 0.01f), new Vector3(0.58f, 0.42f, 0.46f), light, Cfg.Hash01(k, seed, 7) * 22f - 11f);
+                b.Box(new Vector3(-0.1f, 1.72f, 0.30f), new Vector3(0.18f, 0.62f, 0.03f), H("5fd8d0"));
+                b.Box(new Vector3(0.12f, 1.42f, 0.30f), new Vector3(0.12f, 0.34f, 0.03f), H("5fd8d0"), 28f);
+                GameObject go = MeshKit.MeshObject("Monolith" + k, holder, b.Build("Monolith" + k), WorldBiomes.MonolithWorldPos(k), MatLib.Opaque);
+                go.transform.localRotation = Quaternion.Euler((Cfg.Hash01(k, seed, 8) - 0.5f) * 7f, Cfg.Hash01(k, seed, 9) * 360f, (Cfg.Hash01(k, seed, 10) - 0.5f) * 7f);
+            }
         }
 
         // ------------------------------------------------------------------ sinir ormani
@@ -118,7 +197,7 @@ namespace Filiz
                 {
                     if (Grid.InPlay(ix, iz)) continue;
                     float r = Cfg.Hash01(ix, iz, seed + 91);
-                    if (r > 0.78f) continue;
+                    if (r > 0.48f) continue;
                     Vector3 c = Cfg.CellCenter(ix, iz);
                     int ts = ix * 131 + iz * 57 + 11;
                     GameObject t = Props.Create(ObjType.Tree, ts);
@@ -129,7 +208,7 @@ namespace Filiz
                     t.transform.localRotation = Quaternion.Euler(0f, Cfg.Hash01(ix, iz, 23) * 360f, 0f);
                     float dark = 0.62f + Cfg.Hash01(ix, iz, 24) * 0.15f;
                     foreach (var rr in t.GetComponentsInChildren<Renderer>()) MatLib.Set(rr, new Color(dark, dark * 1.07f, dark * 1.03f, 1f));
-                    if (r < 0.2f)
+                    if (r < 0.13f)
                     {
                         GameObject rk = Props.Create(ObjType.Rock, ts + 7);
                         rk.transform.SetParent(holder, false);
@@ -153,32 +232,47 @@ namespace Filiz
                 {
                     int i = Grid.Idx(ix, iz);
                     if (Grid.obj[i] != ObjType.None || Grid.crop[i] > 0 || Grid.terrain[i] != Terrain.Grass) continue;
+                    if (WorldBiomes.IsMonolithCell(ix, iz)) continue;
+                    Biome bio = WorldBiomes.BiomeAt(ix, iz);
                     Vector3 c0 = Cfg.CellCenter(ix, iz);
                     float dxc = c0.x - Cfg.CampCenter.x, dzc = c0.z - Cfg.CampCenter.z;
                     float dc = Mathf.Sqrt(dxc * dxc + dzc * dzc);
                     float r = Cfg.Hash01(ix, iz, seed + 201);
-                    float density = dc < 4.6f ? 0.24f : 0.36f;
+                    float density = dc < 4.6f ? 0.20f : (bio == Biome.Wildflower ? 0.34f : bio == Biome.PineGrove ? 0.20f : bio == Biome.Highland ? 0.13f : bio == Biome.Pond ? 0.22f : 0.21f);
                     if (r > density) continue;
                     float rr = Cfg.Hash01(ix, iz, seed + 307);
                     float ox = (Cfg.Hash01(ix, iz, 7) - 0.5f) * 0.66f, oz = (Cfg.Hash01(ix, iz, 8) - 0.5f) * 0.66f;
                     var b = new MeshKit.Builder();
-                    if (dc < 2.9f)
+                    bool shore = bio == Biome.Pond && WorldBiomes.IsShore(ix, iz);
+                    if (shore && rr < 0.58f)
+                    {
+                        int nr = 2 + (int)(Cfg.Hash01(ix, iz, 16) * 2f);
+                        for (int k = 0; k < nr; k++)
+                        {
+                            float rx = (k - 0.5f) * 0.09f + (Cfg.Hash01(ix, iz, 70 + k) - 0.5f) * 0.12f;
+                            float rz = (Cfg.Hash01(ix, iz, 76 + k) - 0.5f) * 0.22f;
+                            float rh = 0.38f + Cfg.Hash01(ix, iz, 80 + k) * 0.34f;
+                            b.Box(new Vector3(rx, rh * 0.5f, rz), new Vector3(0.045f, rh, 0.045f), (k % 2 == 0) ? H("5f9a54") : H("8a9a55"), k * 17f);
+                            if (k == 0) b.Box(new Vector3(rx, rh + 0.02f, rz), new Vector3(0.09f, 0.13f, 0.09f), H("7a5a3a"), 20f);
+                        }
+                    }
+                    else if (dc < 2.9f)
                     {
                         // kamp topraginda cakil taslari
                         b.Box(new Vector3(0f, 0.03f, 0f), new Vector3(0.12f, 0.06f, 0.1f), (rr < 0.5f) ? H("9a8f80") : H("7d838c"), rr * 90f);
                         b.Box(new Vector3(0.1f, 0.02f, 0.06f), new Vector3(0.07f, 0.04f, 0.06f), H("b0a695"), rr * 40f);
                     }
-                    else if (rr < 0.09f)
+                    else if (rr < (bio == Biome.PineGrove ? 0.28f : 0.09f))
                     {
                         // mantar
-                        Color cap = (rr < 0.045f) ? H("d95a4a") : H("c98a4a");
+                        Color cap = (rr < 0.12f) ? H("d95a4a") : H("c98a4a");
                         b.Box(new Vector3(0f, 0.07f, 0f), new Vector3(0.07f, 0.14f, 0.07f), H("f0e6d0"));
                         b.Box(new Vector3(0f, 0.16f, 0f), new Vector3(0.2f, 0.09f, 0.2f), cap, 15f);
                         b.Box(new Vector3(0f, 0.21f, 0f), new Vector3(0.12f, 0.03f, 0.12f), Cfg.Mul(cap, 1.25f), 15f);
                         b.Box(new Vector3(-0.065f, 0.17f, 0.1f), new Vector3(0.04f, 0.04f, 0.02f), H("f6efdc"));
                         b.Box(new Vector3(0.06f, 0.16f, 0.095f), new Vector3(0.04f, 0.04f, 0.02f), H("f6efdc"));
                     }
-                    else if (rr < 0.38f)
+                    else if (rr < (bio == Biome.Wildflower ? 0.78f : bio == Biome.Highland ? 0.24f : 0.38f))
                     {
                         // cicek kumesi (1-3 cicek)
                         int nf = 1 + (int)(Cfg.Hash01(ix, iz, 14) * 3f);
@@ -231,6 +325,7 @@ namespace Filiz
         {
             if (!Grid.InBounds(ix, iz)) return;
             int i = Grid.Idx(ix, iz);
+            Grid.changes++;
             DestroyView(objViews, i);
             DestroyView(cropViews, i);
 
@@ -415,6 +510,25 @@ namespace Filiz
             float dt = Time.deltaTime;
             float night = Clock.NightAmount;
             float now = Time.time;
+
+            // canli su yuzeyi + piksel dalga parildamasi
+            if (waterR != null)
+            {
+                float p = 0.5f + 0.5f * Mathf.Sin(now * 1.7f);
+                MatLib.Set(waterR, new Color(0.86f + 0.14f * p, 0.92f + 0.08f * p, 1f, 1f));
+            }
+            if (shimmerR != null)
+            {
+                for (int i = 0; i < shimmerR.Length; i++)
+                {
+                    if (shimmerR[i] == null) continue;
+                    float ph = now * 1.9f + shimmerPhase[i];
+                    shimmerR[i].transform.localPosition = shimmerBasePos[i] + new Vector3(Mathf.Sin(ph) * 0.28f, 0.004f * Mathf.Sin(ph * 2.2f), Mathf.Cos(ph * 0.7f) * 0.1f);
+                    shimmerR[i].transform.localScale = new Vector3(0.36f + 0.14f * (0.5f + 0.5f * Mathf.Sin(ph * 1.3f)), 0.015f, 0.07f);
+                    float a = 0.55f + 0.45f * Mathf.Sin(ph * 1.5f);
+                    MatLib.Set(shimmerR[i], Color.black, shimmerCol[i] * a);
+                }
+            }
 
             for (int f = 0; f < fires.Count; f++)
             {

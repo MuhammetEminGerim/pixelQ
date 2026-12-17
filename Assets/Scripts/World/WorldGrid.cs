@@ -17,6 +17,7 @@ namespace Filiz
         public ObjType[] obj = new ObjType[N * N];
         public byte[] hp = new byte[N * N];        // agac/kaya/fence dayanikliligi
         public int[] regrowDay = new int[N * N];   // yeniden cikacagi gun
+        public int changes;                        // minimap yenileme sayaci
 
         public int Idx(int ix, int iz) { return iz * N + ix; }
 
@@ -30,7 +31,10 @@ namespace Filiz
         public bool IsSolid(int ix, int iz)
         {
             if (!InPlay(ix, iz)) return true;
-            ObjType o = obj[Idx(ix, iz)];
+            if (WorldBiomes.IsMonolithCell(ix, iz)) return true;
+            int i = Idx(ix, iz);
+            if (terrain[i] == Terrain.Water) return true;
+            ObjType o = obj[i];
             return o == ObjType.Tree || o == ObjType.Rock || o == ObjType.Fence || o == ObjType.Campfire || o == ObjType.Tent
                 || o == ObjType.Workbench || o == ObjType.Lantern || o == ObjType.Crate;
         }
@@ -51,37 +55,7 @@ namespace Filiz
 
         public void Generate(int seed)
         {
-            for (int iz = 0; iz < N; iz++)
-            {
-                for (int ix = 0; ix < N; ix++)
-                {
-                    int i = Idx(ix, iz);
-                    terrain[i] = Terrain.Grass;
-                    watered[i] = false;
-                    crop[i] = 0;
-                    obj[i] = ObjType.None;
-                    hp[i] = 0;
-                    regrowDay[i] = 0;
-                    if (!InPlay(ix, iz)) continue;
-
-                    Vector3 c = Cfg.CellCenter(ix, iz);
-                    float dx = c.x - Cfg.CampCenter.x, dz = c.z - Cfg.CampCenter.z;
-                    float d = Mathf.Sqrt(dx * dx + dz * dz);
-                    float r = Cfg.Hash01(ix, iz, seed);
-                    if (d < 4.6f) continue; // kamp acikligi
-
-                    if (d < 6.8f)
-                    {
-                        if (r < 0.022f) { obj[i] = ObjType.Tree; hp[i] = 3; }
-                        else if (r < 0.036f) obj[i] = ObjType.Bush;
-                        else if (r < 0.046f) { obj[i] = ObjType.Rock; hp[i] = 3; }
-                        continue;
-                    }
-                    if (r < 0.058f) { obj[i] = ObjType.Tree; hp[i] = 3; }
-                    else if (r < 0.083f) { obj[i] = ObjType.Rock; hp[i] = 3; }
-                    else if (r < 0.122f) obj[i] = ObjType.Bush;
-                }
-            }
+            WorldBiomes.Generate(this, seed);
         }
 
         public DayResult NewDay(int day, List<int> changed)

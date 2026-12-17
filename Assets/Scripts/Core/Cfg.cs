@@ -6,14 +6,14 @@ namespace Filiz
     public enum GameState { Title, Playing, Sleeping, Summary, Paused }
     public enum Lang { TR = 0, EN = 1 }
     public enum ObjType : byte { None, Tree, Stump, Rock, RockSmall, Bush, BushPicked, Fence, Campfire, Tent, Workbench, Lantern, Crate }
-    public enum Terrain : byte { Grass, Tilled }
+    public enum Terrain : byte { Grass, Tilled, Water, Path }
     public enum Tool : byte { Hoe, Seed, Water, Gather, Axe }
     public enum BuildKind : byte { None, Fence, Campfire, Tent, Workbench }
 
     public static class Cfg
     {
-        public const int N = 44;
-        public const int Border = 2;
+        public const int N = 96;
+        public const int Border = 4;
         public const int RTW = 640, RTH = 360;
 
         public const float Dawn = 6f, Dusk = 20f;
@@ -140,8 +140,8 @@ namespace Filiz
             {"mode_rot_desc", new[]{"Gece karanlıkta bir şeyler kıpırdar. Çit çek, ateşi yak, kampını koru — ama merak etme, ölmek yok.", "Something stirs in the dark. Build fences, light fires, protect your camp — but don't worry, you can't really die."}},
             {"start", new[]{"Başla", "Start"}},
             {"controls_title", new[]{"Kontroller", "Controls"}},
-            {"ctrl_line1", new[]{"WASD: Yürü (Shift: koş) · Sol tık: aleti uygula, uzaktaysa yürü · Shift+tık: sadece yürü", "WASD: Move (Shift: sprint) · LMB: use tool, walk if far · Shift+click: just walk"}},
-            {"ctrl_line2", new[]{"Boşluk: önündeki hücreye uygula · E: Etkileşim · 1-5 / tekerlek: Alet · B: İnşa · Esc: Menü", "Space: use on facing tile · E: Interact · 1-5 / wheel: Tool · B: Build · Esc: Menu"}},
+            {"ctrl_line1", new[]{"WASD: Yürü (Shift: koş) · Sol tık: aleti uygula, uzaktaysa yürü · Sağ sürükle: Kamerayı döndür", "WASD: Move (Shift: sprint) · LMB: use tool, walk if far · RMB drag: rotate camera"}},
+            {"ctrl_line2", new[]{"Boşluk: Atıl · F: Önündeki hücreye uygula · E: Etkileşim · 1-5 / tekerlek: Alet · B: İnşa · Esc: Menü", "Space: Dash · F: Use on facing tile · E: Interact · 1-5 / wheel: Tool · B: Build · Esc: Menu"}},
             {"title_hint", new[]{"Bir mod seç ve Enter'a bas", "Pick a mode and press Enter"}},
 
             {"day", new[]{"Gün {0}", "Day {0}"}},
@@ -184,8 +184,8 @@ namespace Filiz
             {"f_far", new[]{"Çok uzak — biraz yaklaş", "Too far — get closer"}},
             {"f_no_path", new[]{"Oraya yürüyemem", "Can't walk there"}},
             {"click_walk", new[]{"Sol tık: yürü ve uygula · Shift+tık: sadece yürü", "LMB: walk & use · Shift+LMB: walk only"}},
-            {"hint_br_1", new[]{"Sağ tık / Q: Atıl · Sol tık: Uygula · Tekerlek: Zoom", "R-Click / Q: Dash · LMB: Use · Wheel: Zoom"}},
-            {"hint_br_2", new[]{"Shift+Teker: Alet · E: Kullan · B: İnşa · Esc: Menü", "Shift+Wheel: Tool · E: Use · B: Build · Esc: Menu"}},
+            {"hint_br_1", new[]{"Boşluk: Atıl · Sağ sürükle: Döndür · Tekerlek: Zoom", "Space: Dash · RMB Drag: Rotate · Wheel: Zoom"}},
+            {"hint_br_2", new[]{"Sol tık: Uygula · F: Kullan · E: Etkileşim · B: İnşa · Esc: Menü", "LMB: Use · F: Tool · E: Interact · B: Build · Esc: Menu"}},
             {"hud_dash", new[]{"Atıl", "Dash"}},
             {"hud_dash_ready", new[]{"Hazır", "Ready"}},
             {"f_seed_empty", new[]{"Tohumun kalmadı", "You're out of seeds"}},
@@ -214,6 +214,8 @@ namespace Filiz
             {"off", new[]{"Kapalı", "Off"}},
 
             {"h_grass", new[]{"Çayır", "Grass"}},
+            {"h_path", new[]{"Toprak yol", "Dirt path"}},
+            {"h_water", new[]{"Su — yürünemez", "Water — not walkable"}},
             {"h_tilled", new[]{"Sürülmüş toprak", "Tilled soil"}},
             {"h_tilled_water", new[]{"Sürülmüş toprak (sulanmış)", "Tilled soil (watered)"}},
             {"h_crop", new[]{"Kabak · Filiz {0}/3", "Pumpkin · Sprout {0}/3"}},

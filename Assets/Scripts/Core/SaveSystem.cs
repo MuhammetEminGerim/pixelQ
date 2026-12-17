@@ -73,6 +73,9 @@ namespace Filiz
             }
         }
 
+        public const int LegacyN = 44;
+        public const int LegacyOffset = (Cfg.N - LegacyN) / 2;
+
         public static SaveData Load()
         {
             try
@@ -81,15 +84,53 @@ namespace Filiz
                 var d = JsonUtility.FromJson<SaveData>(File.ReadAllText(SavePath));
                 if (d == null || d.version != SaveData.Version) return null;
                 int n = Cfg.N * Cfg.N;
-                if (d.terrain == null || d.terrain.Length != n || d.obj == null || d.obj.Length != n || d.crop == null || d.crop.Length != n
-                    || d.hp == null || d.hp.Length != n || d.regrowDay == null || d.regrowDay.Length != n || d.watered == null || d.watered.Length != n) return null;
-                return d;
+                bool cur = d.terrain != null && d.terrain.Length == n && d.obj != null && d.obj.Length == n && d.crop != null && d.crop.Length == n
+                    && d.hp != null && d.hp.Length == n && d.regrowDay != null && d.regrowDay.Length == n && d.watered != null && d.watered.Length == n;
+                if (cur) return d;
+                int oldN = LegacyN * LegacyN;
+                bool legacy = d.terrain != null && d.terrain.Length == oldN && d.obj != null && d.obj.Length == oldN && d.crop != null && d.crop.Length == oldN
+                    && d.hp != null && d.hp.Length == oldN && d.regrowDay != null && d.regrowDay.Length == oldN && d.watered != null && d.watered.Length == oldN;
+                if (!legacy) return null;
+                return MigrateLegacy(d);
             }
             catch (System.Exception e)
             {
                 Debug.Log("[Filiz] Load failed: " + e.Message);
                 return null;
             }
+        }
+
+        static SaveData MigrateLegacy(SaveData old)
+        {
+            int n = Cfg.N * Cfg.N;
+            var fresh = new WorldGrid();
+            fresh.Generate(old.seed);
+            var d = new SaveData
+            {
+                version = SaveData.Version, seed = old.seed, day = old.day, hour = old.hour, rotMode = old.rotMode,
+                wood = old.wood, stone = old.stone, fiber = old.fiber, seedCount = old.seedCount, cropCount = old.cropCount,
+                harvested = old.harvested, built = old.built, killed = old.killed, chopped = old.chopped,
+                px = old.px, pz = old.pz, yaw = old.yaw, hpPlayer = old.hpPlayer,
+                terrain = new int[n], obj = new int[n], crop = new int[n], hp = new int[n], regrowDay = new int[n], watered = new bool[n]
+            };
+            for (int i = 0; i < n; i++)
+            {
+                d.terrain[i] = (int)fresh.terrain[i]; d.obj[i] = (int)fresh.obj[i];
+                d.crop[i] = fresh.crop[i]; d.hp[i] = fresh.hp[i]; d.regrowDay[i] = fresh.regrowDay[i]; d.watered[i] = fresh.watered[i];
+            }
+            int off = LegacyOffset;
+            for (int oz = 0; oz < LegacyN; oz++)
+                for (int ox = 0; ox < LegacyN; ox++)
+                {
+                    int oi = oz * LegacyN + ox;
+                    int nx = ox + off, nz = oz + off;
+                    if (nx < 0 || nz < 0 || nx >= Cfg.N || nz >= Cfg.N) continue;
+                    int ni = nz * Cfg.N + nx;
+                    d.terrain[ni] = old.terrain[oi]; d.obj[ni] = old.obj[oi];
+                    d.crop[ni] = old.crop[oi]; d.hp[ni] = old.hp[oi];
+                    d.regrowDay[ni] = old.regrowDay[oi]; d.watered[ni] = old.watered[oi];
+                }
+            return d;
         }
 
         public static void DeleteSave()

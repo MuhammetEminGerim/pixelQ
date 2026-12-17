@@ -47,11 +47,17 @@ namespace Filiz
         public SkyBackdrop Sky;
         public CombatSystem Combat;
         public PixelVfxSystem Vfx;
+        public MinimapUI Minimap;
 
         public const float CamYaw = 45f;
         public const float CamLift = 1.15f;
+        public float camYaw = CamYaw;
+        public float targetCamYaw = CamYaw;
         public float camDist = Cfg.CamDistDefault;
         public float targetCamDist = Cfg.CamDistDefault;
+
+        bool rmbTracking, rmbDragging, mmbDragging;
+        Vector3 dragStartMouse, lastDragMouse;
 
         public Vector3 Focus;
         public bool PointerOverUI;
@@ -116,7 +122,7 @@ namespace Filiz
             Cam.orthographic = false;
             Cam.fieldOfView = 45f;
             Cam.nearClipPlane = 0.2f;
-            Cam.farClipPlane = 150f;
+            Cam.farClipPlane = 180f;
             Cam.clearFlags = CameraClearFlags.SolidColor;
             Cam.backgroundColor = Cfg.UnderPlane;
             Cam.allowMSAA = false;
@@ -145,6 +151,8 @@ namespace Filiz
             Clock = new GameObject("Clock").AddComponent<DayNight>();
             View = new GameObject("View").AddComponent<WorldView>();
             View.Build(Grid, Clock, this, WorldSeed);
+            Minimap = new MinimapUI();
+            Minimap.Init(this);
             Clock.Init(sun, this);
             Player = new GameObject("Player").AddComponent<PlayerController>();
             Player.Init(this, Grid, View, new Vector3(Cfg.CampCenter.x, 0f, Cfg.CampCenter.z));
@@ -169,11 +177,12 @@ namespace Filiz
                 pendingLoad = false;
                 SaveData pd = SaveSystem.Load();
                 LoadFromSave(pd);
-                int ti = Grid.Idx(22, 23);
+                Vector2Int pc = new Vector2Int(Cfg.CampCell.x, Cfg.CampCell.y + 1);
+                int ti = Grid.Idx(pc.x, pc.y);
                 bool ok = pd != null && Grid.terrain[ti] == Terrain.Tilled && Grid.crop[ti] == 1 && Grid.watered[ti] && Inv.wood == 9
-                    && Clock.day == 1 && Mathf.Abs(Clock.hour - 13.5f) < 0.01f && State == GameState.Playing && View.HasCropVisual(22, 23);
+                    && Clock.day == 1 && Mathf.Abs(Clock.hour - 13.5f) < 0.01f && State == GameState.Playing && View.HasCropVisual(pc.x, pc.y);
                 Log("PERSIST TEST " + (ok ? "PASS" : "FAIL") + " terrain=" + Grid.terrain[ti] + " crop=" + Grid.crop[ti] + " watered=" + Grid.watered[ti]
-                    + " wood=" + Inv.wood + " day=" + Clock.day + " hour=" + Clock.hour.ToString("0.00") + " state=" + State + " cropView=" + View.HasCropVisual(22, 23));
+                    + " wood=" + Inv.wood + " day=" + Clock.day + " hour=" + Clock.hour.ToString("0.00") + " state=" + State + " cropView=" + View.HasCropVisual(pc.x, pc.y));
                 persistPhase = 0;
                 Application.Quit();
                 return;
@@ -442,6 +451,20 @@ namespace Filiz
             SaveRot = RotMode;
         }
 
+        Vector3 NearestStand(int cx, int cz, int fallbackX, int fallbackZ)
+        {
+            for (int r = 0; r < 7; r++)
+                for (int dz = -r; dz <= r; dz++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        int ix = cx + dx, iz = cz + dz;
+                        if (!Grid.InPlay(ix, iz)) continue;
+                        Vector3 p = Cfg.CellCenter(ix, iz);
+                        if (Grid.CanStand(p)) return p;
+                    }
+            return Cfg.CellCenter(Cfg.CampCell.x + fallbackX, Cfg.CampCell.y + fallbackZ);
+        }
+
         // ------------------------------------------------------------------ ayarlar
         public void SaveSettings()
         {
@@ -608,6 +631,63 @@ namespace Filiz
             targetCamDist = Mathf.Clamp(targetCamDist - wheel * 4.5f, Cfg.ZoomMin, Cfg.ZoomMax);
         }
 
+        public void AdjustCamYaw(float deltaDeg)
+        {
+            targetCamYaw = Mathf.Repeat(targetCamYaw + deltaDeg, 360f);
+        }
+
+        void HandleCameraOrbit()
+        {
+            if (State != GameState.Playing)
+            {
+                rmbTracking = false; rmbDragging = false; mmbDragging = false;
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.PageUp) || Input.GetKeyDown(KeyCode.RightBracket)) AdjustCamYaw(15f);
+            if (Input.GetKeyDown(KeyCode.PageDown) || Input.GetKeyDown(KeyCode.LeftBracket)) AdjustCamYaw(-15f);
+            Vector3 m = Input.mousePosition;
+            if (Input.GetMouseButtonDown(1) && !PointerOverUI)
+            {
+                rmbTracking = true; rmbDragging = false; dragStartMouse = m; lastDragMouse = m;
+            }
+            if (rmbTracking)
+            {
+                if (Input.GetMouseButton(1))
+                {
+                    if (!rmbDragging && (m - dragStartMouse).sqrMagnitude > 36f) rmbDragging = true;
+                    if (rmbDragging)
+                    {
+                        Vector3 d = m - lastDragMouse;
+                        AdjustCamYaw(d.x * 0.30f);
+                    }
+                    lastDragMouse = m;
+                }
+                if (Input.GetMouseButtonUp(1))
+                {
+                    if (!rmbDragging && State == GameState.Playing && Player != null)
+                    {
+                        Player.CancelBuild();
+                        Player.CancelAuto();
+                    }
+                    rmbTracking = false; rmbDragging = false;
+                }
+            }
+            if (Input.GetMouseButtonDown(2) && !PointerOverUI)
+            {
+                mmbDragging = true; lastDragMouse = m;
+            }
+            if (mmbDragging)
+            {
+                if (Input.GetMouseButton(2))
+                {
+                    Vector3 d = m - lastDragMouse;
+                    AdjustCamYaw(d.x * 0.30f);
+                    lastDragMouse = m;
+                }
+                else mmbDragging = false;
+            }
+        }
+
         // ------------------------------------------------------------------ güncelleme
         void Update()
         {
@@ -655,9 +735,13 @@ namespace Filiz
                 if (Vfx != null) Vfx.Tick(dt);
             }
 
-            // yumuşak zoom
+            // yumuşak zoom + 360 derece kamera donusu
+            HandleCameraOrbit();
             targetCamDist = Mathf.Clamp(targetCamDist, Cfg.ZoomMin, Cfg.ZoomMax);
             camDist = Mathf.Lerp(camDist, targetCamDist, 1f - Mathf.Exp(-6f * dt));
+            targetCamYaw = Mathf.Repeat(targetCamYaw, 360f);
+            camYaw = Mathf.LerpAngle(camYaw, targetCamYaw, 1f - Mathf.Exp(-14f * dt));
+            if (Mathf.Abs(Mathf.DeltaAngle(camYaw, targetCamYaw)) < 0.01f) camYaw = targetCamYaw;
             float pitch = CameraPitch();
 
             Vector3 target;
@@ -668,11 +752,11 @@ namespace Filiz
             }
             else target = Player.Pos;
             Focus = Vector3.Lerp(Focus, target, 1f - Mathf.Exp(-5f * dt));
-            float lim = Cfg.N * 0.5f - 7.5f;
+            float lim = Cfg.N * 0.5f - 9f;
             Vector3 cf = new Vector3(Mathf.Clamp(Focus.x, -lim, lim), 0f, Mathf.Clamp(Focus.z, -lim, lim));
             Vector3 lookTarget = cf + new Vector3(0f, CamLift, 0f);
-            camForward = Quaternion.Euler(pitch, CamYaw, 0f) * Vector3.forward;
-            Cam.transform.rotation = Quaternion.Euler(pitch, CamYaw, 0f);
+            camForward = Quaternion.Euler(pitch, camYaw, 0f) * Vector3.forward;
+            Cam.transform.rotation = Quaternion.Euler(pitch, camYaw, 0f);
             Vector3 shake = Combat != null ? Combat.ShakeOffset : Vector3.zero;
             Cam.transform.position = lookTarget - camForward * camDist + shake;
         }
@@ -684,7 +768,7 @@ namespace Filiz
             StartGame(false);
             Player.inputLock = 999f;
             yield return new WaitForSecondsRealtime(0.5f);
-            Vector2Int c = new Vector2Int(22, 23);
+            Vector2Int c = new Vector2Int(Cfg.CampCell.x, Cfg.CampCell.y + 1);
             int i = Grid.Idx(c.x, c.y);
             Grid.obj[i] = ObjType.None; Grid.crop[i] = 0; Grid.terrain[i] = Terrain.Grass; Grid.watered[i] = false;
             View.RefreshCell(c.x, c.y);
@@ -733,18 +817,23 @@ namespace Filiz
         Vector2Int FindObj(ObjType type, out bool found)
         {
             found = false;
+            Vector2Int best = Vector2Int.zero;
+            int bestD = int.MaxValue;
+            int cx = Cfg.CampCell.x, cz = Cfg.CampCell.y;
             for (int iz = Cfg.Border; iz < Cfg.N - Cfg.Border; iz++)
             {
                 for (int ix = Cfg.Border; ix < Cfg.N - Cfg.Border; ix++)
                 {
                     if (Grid.obj[Grid.Idx(ix, iz)] != type) continue;
+                    int dx = ix - cx, dz = iz - cz;
+                    int d = dx * dx + dz * dz;
+                    if (d >= bestD) continue;
                     Vector2Int st;
                     if (!FindStand(new Vector2Int(ix, iz), out st)) continue;
-                    found = true;
-                    return new Vector2Int(ix, iz);
+                    bestD = d; best = new Vector2Int(ix, iz); found = true;
                 }
             }
-            return Vector2Int.zero;
+            return best;
         }
 
         IEnumerator SelfTestRoutine()
@@ -767,8 +856,8 @@ namespace Filiz
             float horizonFromTop = 0.5f - Mathf.Tan(pitch * Mathf.Deg2Rad) / Mathf.Tan(halfFov) * 0.5f;
             Ray topRay = Cam.ViewportPointToRay(new Vector3(0.5f, 1f, 0f));
             Check(ref pass, ref fail, !Cam.orthographic && Mathf.Abs(Cam.fieldOfView - 45f) < 0.01f && Mathf.Abs(pitch - CameraPitch()) < 0.15f
-                && Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, 45f)) < 0.1f && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 150f) < 0.01f,
-                "camera perspective fov=" + Cam.fieldOfView + " pitch=" + pitch.ToString("0.0") + " yaw=" + Cam.transform.eulerAngles.y.ToString("0.0"));
+                && Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, 45f)) < 0.1f && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 180f) < 0.01f,
+                "camera perspective fov=" + Cam.fieldOfView + " pitch=" + pitch.ToString("0.0") + " yaw=" + Cam.transform.eulerAngles.y.ToString("0.0") + " far=" + Cam.farClipPlane);
             Check(ref pass, ref fail, topRay.direction.y > 0.05f && horizonFromTop > 0.15f && horizonFromTop < 0.24f,
                 "top ray points into sky & horizon sits in top ~20-25% (topRayY=" + topRay.direction.y.ToString("0.000") + " horizonFromTop=" + (horizonFromTop * 100f).ToString("0.0") + "%)");
             Color horCol = SkyPalette.HorizonAt(Clock.hour, RotMode);
@@ -779,6 +868,29 @@ namespace Filiz
                 "linear fog scaled to camDist (diff=" + fogDiff.ToString("0.000") + ")");
             Check(ref pass, ref fail, Sky != null && Sky.Ready && Sky.StarCount >= 40 && Sky.StarCount <= 60 && Sky.CloudCount >= 10 && Sky.CloudCount <= 14,
                 "SkyBackdrop ready: stars=" + (Sky != null ? Sky.StarCount : 0) + " clouds=" + (Sky != null ? Sky.CloudCount : 0));
+
+            // ---- TASK-03B: 96x96 coklu biyom, golet, tas halkasi, minimap
+            int waterCount = 0, pondWater = 0;
+            Vector2Int waterCell = new Vector2Int(-1, -1);
+            for (int viz = 0; viz < Cfg.N; viz++)
+                for (int vix = 0; vix < Cfg.N; vix++)
+                {
+                    if (Grid.terrain[Grid.Idx(vix, viz)] != Terrain.Water) continue;
+                    waterCount++;
+                    if (waterCell.x < 0) waterCell = new Vector2Int(vix, viz);
+                    int ddx = vix - Cfg.CampCell.x - WorldBiomes.PondDX, ddz = viz - Cfg.CampCell.y - WorldBiomes.PondDZ;
+                    if (ddx * ddx + ddz * ddz < 11f * 11f) pondWater++;
+                }
+            bool waterSolid = waterCell.x >= 0 && Grid.IsSolid(waterCell.x, waterCell.y);
+            int monoOk = 0;
+            for (int mk = 0; mk < WorldBiomes.MonolithCount; mk++) { Vector2Int mc = WorldBiomes.MonolithCells[mk]; if (Grid.InPlay(mc.x, mc.y) && Grid.IsSolid(mc.x, mc.y)) monoOk++; }
+            Check(ref pass, ref fail, Cfg.N == 96 && Cfg.Border == 4 && waterCount > 40 && pondWater == waterCount && waterSolid && monoOk == WorldBiomes.MonolithCount,
+                "96x96 valley: N=" + Cfg.N + " border=" + Cfg.Border + " waterTiles=" + waterCount + " pond=" + pondWater + " waterSolid=" + waterSolid + " monoliths=" + monoOk);
+            Check(ref pass, ref fail, Minimap != null && Minimap.Ready && Minimap.Texture != null && Minimap.Texture.width == Cfg.N && Minimap.Texture.height == Cfg.N
+                && Minimap.Texture.filterMode == FilterMode.Point && Minimap.Texture.wrapMode == TextureWrapMode.Clamp,
+                "MinimapUI ready: " + (Minimap != null && Minimap.Texture != null ? Minimap.Texture.width + "x" + Minimap.Texture.height + " point" : "null"));
+            Check(ref pass, ref fail, PlayerController.DashKeyPrimary == KeyCode.Space && PlayerController.ToolUseKey == KeyCode.F,
+                "keybinds: Space dash primary + F tool use");
 
             // yön eşlemesi: W ekranda yukarı, D ekranda sağa gitmeli (kameranin gerçek eksenlerine göre)
             Transform ct = Cam.transform;
@@ -796,8 +908,22 @@ namespace Filiz
                 && dScr.x > 0.99f && Mathf.Abs(dScr.y) < 0.01f && aScr.x < -0.99f && Mathf.Abs(aScr.y) < 0.01f;
             Check(ref pass, ref fail, dirOk, "W=screen-up S=down A=left D=right (W:" + wScr + " S:" + sScr + " D:" + dScr + " A:" + aScr + ") camRightGround=" + sr3 + " camUpGround=" + su3);
 
+            float yawStart = targetCamYaw;
+            AdjustCamYaw(90f);
+            float ow = 0f;
+            while (ow < 0.7f && Mathf.Abs(Mathf.DeltaAngle(camYaw, yawStart + 90f)) > 0.4f) { ow += Time.unscaledDeltaTime; yield return null; }
+            Vector3 cfw = Cam.transform.forward; cfw.y = 0f; cfw.Normalize();
+            Vector3 wRot = Player.InputToWorld(new Vector2(0f, 1f));
+            float camYawNow = Mathf.DeltaAngle(0f, Cam.transform.eulerAngles.y);
+            bool orbitOk = Mathf.Abs(Mathf.DeltaAngle(camYawNow, camYaw)) < 0.6f && Mathf.Abs(Mathf.DeltaAngle(camYawNow, yawStart + 90f)) < 1.2f && Vector3.Dot(wRot, cfw) > 0.99f;
+            Check(ref pass, ref fail, orbitOk, "AdjustCamYaw(90) orbits camera + InputToWorld aligned (camYaw=" + camYawNow.ToString("0.0") + " inputDot=" + Vector3.Dot(wRot, cfw).ToString("0.000") + ")");
+            AdjustCamYaw(-90f);
+            float ow2 = 0f;
+            while (ow2 < 0.7f && Mathf.Abs(Mathf.DeltaAngle(camYaw, yawStart)) > 0.4f) { ow2 += Time.unscaledDeltaTime; yield return null; }
+
             // ---- tarim
-            Vector2Int c1 = new Vector2Int(22, 23), c2 = new Vector2Int(21, 22);
+            Vector2Int camp = Cfg.CampCell;
+            Vector2Int c1 = new Vector2Int(camp.x, camp.y + 1), c2 = new Vector2Int(camp.x - 1, camp.y);
             int i1 = Grid.Idx(c1.x, c1.y), i2 = Grid.Idx(c2.x, c2.y);
             Grid.obj[i1] = ObjType.None; Grid.crop[i1] = 0; Grid.terrain[i1] = Terrain.Grass;
             Grid.obj[i2] = ObjType.None; Grid.crop[i2] = 0; Grid.terrain[i2] = Terrain.Grass;
@@ -882,10 +1008,11 @@ namespace Filiz
             Player.Teleport(CampSpawnPoint());
             yield return new WaitForSecondsRealtime(0.15f);
             Inv.wood = 20; Inv.stone = 20; Inv.fiber = 20;
-            Vector2Int pc1 = new Vector2Int(24, 24), pc2 = new Vector2Int(23, 24);
-            int pi1 = Grid.Idx(pc1.x, pc1.y);
+            Vector2Int pc1 = new Vector2Int(camp.x + 2, camp.y + 2), pc2 = new Vector2Int(camp.x + 1, camp.y + 2);
+            int pi1 = Grid.Idx(pc1.x, pc1.y), pi2 = Grid.Idx(pc2.x, pc2.y);
             Grid.obj[pi1] = ObjType.None; Grid.crop[pi1] = 0; Grid.terrain[pi1] = Terrain.Grass; Grid.watered[pi1] = false;
-            View.RefreshCell(pc1.x, pc1.y);
+            Grid.obj[pi2] = ObjType.None; Grid.crop[pi2] = 0; Grid.terrain[pi2] = Terrain.Grass; Grid.watered[pi2] = false;
+            View.RefreshCell(pc1.x, pc1.y); View.RefreshCell(pc2.x, pc2.y);
             Player.StartBuild(BuildKind.Fence);
             bool canB = Player.CanBuild(pc1, BuildKind.Fence);
             Player.TryPlace(pc1);
@@ -894,7 +1021,7 @@ namespace Filiz
             int wBefore = Inv.wood;
             Player.TryPlace(pc1);
             Check(ref pass, ref fail, Inv.wood == wBefore && Grid.obj[pi1] == ObjType.Fence, "cannot build on occupied tile");
-            Check(ref pass, ref fail, !Player.CanBuild(new Vector2Int(27, 24), BuildKind.Fence), "cannot build out of reach");
+            Check(ref pass, ref fail, !Player.CanBuild(new Vector2Int(camp.x + 5, camp.y + 2), BuildKind.Fence), "cannot build out of reach");
             Player.SetBuild(BuildKind.Tent);
             Inv.wood = 0; Inv.stone = 0; Inv.fiber = 0;
             Check(ref pass, ref fail, !Player.CanBuild(pc2, BuildKind.Tent), "cannot build tent without resources");
@@ -1022,7 +1149,7 @@ namespace Filiz
             // ---- kayit / ayarlar
             SaveSystem.OverrideDir = Path.Combine(Application.persistentDataPath, "filiz_selftest_tmp");
             forceSave = true;
-            Vector2Int uc = new Vector2Int(22, 23);
+            Vector2Int uc = new Vector2Int(Cfg.CampCell.x, Cfg.CampCell.y + 1);
             int ui = Grid.Idx(uc.x, uc.y);
             Grid.obj[ui] = ObjType.None; Grid.terrain[ui] = Terrain.Tilled; Grid.crop[ui] = 2; Grid.watered[ui] = true; Grid.regrowDay[ui] = 0;
             View.RefreshCell(uc.x, uc.y);
@@ -1047,6 +1174,23 @@ namespace Filiz
             SettingsData s2 = SaveSystem.LoadSettings();
             Check(ref pass, ref fail, Mathf.Abs(s2.music - 0.33f) < 0.001f && Mathf.Abs(s2.sfx - 0.44f) < 0.001f && s2.fullscreen && s2.lang == (int)Lang.EN, "settings roundtrip (volume, fullscreen, language)");
             Settings.music = 0.8f; Settings.sfx = 0.85f; Settings.fullscreen = false; Loc.Cur = Lang.TR;
+            int oldN = SaveSystem.LegacyN, on = oldN * oldN;
+            var oldSave = new SaveData
+            {
+                version = SaveData.Version, seed = WorldSeed, day = 3, hour = 10f, rotMode = false,
+                terrain = new int[on], obj = new int[on], crop = new int[on], hp = new int[on], regrowDay = new int[on], watered = new bool[on],
+                wood = 5, stone = 2, fiber = 1, seedCount = 4, cropCount = 2, px = 0.5f, pz = 0.5f, hpPlayer = 5
+            };
+            int oldI = 23 * oldN + 22;
+            oldSave.terrain[oldI] = (int)Terrain.Tilled; oldSave.obj[oldI] = (int)ObjType.Campfire; oldSave.crop[oldI] = 1;
+            oldSave.hp[oldI] = 7; oldSave.regrowDay[oldI] = 3; oldSave.watered[oldI] = true;
+            SaveSystem.Save(oldSave);
+            SaveData mig = SaveSystem.Load();
+            int mIdx = Grid.Idx(22 + SaveSystem.LegacyOffset, 23 + SaveSystem.LegacyOffset);
+            bool migOk = mig != null && mig.terrain != null && mig.terrain.Length == Cfg.N * Cfg.N && mig.watered.Length == Cfg.N * Cfg.N
+                && mig.terrain[mIdx] == (int)Terrain.Tilled && mig.obj[mIdx] == (int)ObjType.Campfire && mig.crop[mIdx] == 1
+                && mig.hp[mIdx] == 7 && mig.regrowDay[mIdx] == 3 && mig.watered[mIdx] && mig.wood == 5;
+            Check(ref pass, ref fail, migOk, "legacy 44x44 save migrates centered into 96x96 (+" + SaveSystem.LegacyOffset + ")");
             View.RebuildAll();
             try { if (Directory.Exists(SaveSystem.OverrideDir)) Directory.Delete(SaveSystem.OverrideDir, true); } catch (System.Exception) { }
             SaveSystem.OverrideDir = null;
@@ -1067,7 +1211,7 @@ namespace Filiz
             bool adjOk = pathOk && Grid.IsSolid(tcell.x, tcell.y) && Mathf.Abs(last.x - tcell.x) <= 1 && Mathf.Abs(last.y - tcell.y) <= 1 && !(last.x == tcell.x && last.y == tcell.y);
             Check(ref pass, ref fail, adjOk, "A* finds path to tile next to solid tree (len=" + hoverTmp.Count + " last=" + last + " tree=" + tcell + ")");
             Check(ref pass, ref fail, !Player.PlanPathTo(new Vector2Int(1, 1), hoverTmp, false), "no path to outside/border tile");
-            Vector2Int walkTarget = new Vector2Int(19, 21);
+            Vector2Int walkTarget = new Vector2Int(Cfg.CampCell.x - 3, Cfg.CampCell.y - 1);
             int wi = Grid.Idx(walkTarget.x, walkTarget.y);
             Grid.obj[wi] = ObjType.None; Grid.crop[wi] = 0; Grid.terrain[wi] = Terrain.Grass; Grid.watered[wi] = false;
             View.RefreshCell(walkTarget.x, walkTarget.y);
@@ -1078,7 +1222,7 @@ namespace Filiz
             while (waited < 5f && Grid.terrain[wi] != Terrain.Tilled) { waited += Time.deltaTime; yield return null; }
             Check(ref pass, ref fail, started && wdist > Cfg.Reach && Grid.terrain[wi] == Terrain.Tilled, "click-to-walk: walks " + wdist.ToString("0.0") + " units and hoes far tile in " + waited.ToString("0.00") + "s");
             // Shift+tık tarzı: sadece yürü, alet uygulanmasın
-            Vector2Int walkOnly = new Vector2Int(20, 20);
+            Vector2Int walkOnly = new Vector2Int(Cfg.CampCell.x - 2, Cfg.CampCell.y - 2);
             int woI = Grid.Idx(walkOnly.x, walkOnly.y);
             Grid.obj[woI] = ObjType.None; Grid.crop[woI] = 0; Grid.terrain[woI] = Terrain.Grass;
             View.RefreshCell(walkOnly.x, walkOnly.y);
@@ -1133,17 +1277,18 @@ namespace Filiz
             yield return new WaitForSecondsRealtime(1.8f);
             yield return Shot("02_morning.png");
 
-            // çiftlik düzeni
-            AutoFarm(21, 22, 4, false);
-            AutoFarm(21, 23, 3, true);
-            AutoFarm(20, 22, 2, true);
-            AutoFarm(20, 23, 1, false);
-            Grid.terrain[Grid.Idx(22, 23)] = Terrain.Tilled;
-            Grid.watered[Grid.Idx(22, 23)] = true;
-            View.RefreshCell(22, 23);
-            AutoPlace(19, 22, ObjType.Fence);
-            AutoPlace(19, 23, ObjType.Fence);
-            AutoPlace(19, 24, ObjType.Fence);
+            // çiftlik düzeni (kamp merkezine göre)
+            Vector2Int camp = Cfg.CampCell;
+            AutoFarm(camp.x - 1, camp.y, 4, false);
+            AutoFarm(camp.x - 1, camp.y + 1, 3, true);
+            AutoFarm(camp.x - 2, camp.y, 2, true);
+            AutoFarm(camp.x - 2, camp.y + 1, 1, false);
+            Grid.terrain[Grid.Idx(camp.x, camp.y + 1)] = Terrain.Tilled;
+            Grid.watered[Grid.Idx(camp.x, camp.y + 1)] = true;
+            View.RefreshCell(camp.x, camp.y + 1);
+            AutoPlace(camp.x - 3, camp.y, ObjType.Fence);
+            AutoPlace(camp.x - 3, camp.y + 1, ObjType.Fence);
+            AutoPlace(camp.x - 3, camp.y + 2, ObjType.Fence);
             Inv.wood = 5;
             Inv.stone = 2;
             Inv.fiber = 4;
@@ -1151,10 +1296,10 @@ namespace Filiz
             Inv.crop = 4;
             Player.SelectTool(3);
             Player.AutoHover = true;
-            Player.AutoHoverCell = new Vector2Int(21, 22);
+            Player.AutoHoverCell = new Vector2Int(camp.x - 1, camp.y);
             yield return new WaitForSecondsRealtime(1.0f);
-            PixelVfxSystem.Play(VfxKind.WaterSplash, Cfg.CellCenter(20, 23) + Vector3.up * 0.5f, Color.white, 1.6f, 0.62f);
-            PixelVfxSystem.Play(VfxKind.HarvestSparkle, Cfg.CellCenter(21, 22) + Vector3.up * 0.62f, Color.white, 1.8f, 0.62f);
+            PixelVfxSystem.Play(VfxKind.WaterSplash, Cfg.CellCenter(camp.x - 2, camp.y + 1) + Vector3.up * 0.5f, Color.white, 1.6f, 0.62f);
+            PixelVfxSystem.Play(VfxKind.HarvestSparkle, Cfg.CellCenter(camp.x - 1, camp.y) + Vector3.up * 0.62f, Color.white, 1.8f, 0.62f);
             yield return new WaitForSecondsRealtime(0.24f);
             yield return Shot("03_farm.png");
 
@@ -1215,7 +1360,7 @@ namespace Filiz
             // insa modu
             Player.SetBuild(BuildKind.Fence);
             Player.AutoHover = true;
-            Player.AutoHoverCell = new Vector2Int(20, 25);
+            Player.AutoHoverCell = new Vector2Int(camp.x - 2, camp.y + 2);
             yield return new WaitForSecondsRealtime(0.7f);
             yield return Shot("07_build.png");
 
@@ -1236,6 +1381,35 @@ namespace Filiz
             State = GameState.Paused;
             yield return new WaitForSecondsRealtime(0.4f);
             yield return Shot("10_pause.png");
+
+            // TASK-03B: biyom / golet / kadim tas halkasi dogrulama cekimleri
+            State = GameState.Playing;
+            Player.inputLock = 999f;
+            Player.CancelBuild();
+            Player.AutoHover = false;
+            RotMode = false;
+            Clock.SetHour(10.5f);
+            Vector2Int pond = WorldBiomes.PondCenterCell;
+            int shoreZ = pond.y;
+            while (shoreZ > Cfg.Border && Grid.IsSolid(pond.x, shoreZ)) shoreZ--;
+            Vector3 spot = Cfg.CellCenter(pond.x, shoreZ);
+            float saveDist = targetCamDist;
+            targetCamYaw = camYaw = 0f;
+            targetCamDist = camDist = Cfg.ZoomMin;
+            Player.Teleport(spot); Focus = spot;
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("11_pond.png");
+            targetCamDist = camDist = saveDist;
+            targetCamYaw = camYaw = CamYaw;
+            Vector2Int circle = WorldBiomes.CircleCenterCell;
+            spot = NearestStand(circle.x - 9, circle.y - 9, 0, 0);
+            Player.Teleport(spot); Focus = spot;
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("12_stone_circle.png");
+            spot = NearestStand(Cfg.CampCell.x + WorldBiomes.FlowerDX - 7, Cfg.CampCell.y + WorldBiomes.FlowerDZ - 7, 0, 0);
+            Player.Teleport(spot); Focus = spot;
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("13_wildflower.png");
 
             yield return new WaitForSecondsRealtime(0.3f);
             Application.Quit();

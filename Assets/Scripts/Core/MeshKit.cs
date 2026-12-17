@@ -126,10 +126,10 @@ namespace Filiz
                 Face(v, t, c, n, center, Quaternion.identity, Vector3.up, Vector3.forward, Vector3.right, new Vector3(sizeX, 0f, sizeZ), color);
             }
 
-            public Mesh Build(string name)
+            public Mesh Build(string name, bool forceUInt32 = false)
             {
                 var m = new Mesh { name = name };
-                if (v.Count > 65000) m.indexFormat = IndexFormat.UInt32;
+                if (forceUInt32 || v.Count > 65000) m.indexFormat = IndexFormat.UInt32;
                 m.SetVertices(v);
                 m.SetNormals(n);
                 m.SetColors(c);

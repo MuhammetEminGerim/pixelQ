@@ -397,7 +397,7 @@ namespace Filiz
                 Lbl(new Rect(dp.xMax + 8f, clock.yMax + 12f, 96f, 30f), Loc.T("hud_dash"), 16, ready > 0.999f ? ColText : ColDim, TextAnchor.MiddleLeft, false);
             }
 
-            // sag üst: kaynaklar (pixel ikonlar)
+            // sag ust: kaynaklar (pixel ikonlar)
             string[] resText = { g.Inv.wood.ToString(), g.Inv.stone.ToString(), g.Inv.fiber.ToString(), g.Inv.seed.ToString(), g.Inv.crop.ToString() };
             string[] resIcons = { "wood", "stone", "fiber", "seed", "crop" };
             float totalW = 26f;
@@ -412,6 +412,9 @@ namespace Filiz
                 Lbl(new Rect(cx + 46f, rp.y + 14f, cw[i] - 50f, 40f), resText[i], 28, ColText, TextAnchor.MiddleLeft, true);
                 cx += cw[i];
             }
+
+            // sag ust altinda: pixel minimap (insa paneli acikken gizlenir)
+            if (g.Minimap != null && g.Minimap.Ready && g.Player.Build == BuildKind.None) DrawMinimap();
 
             // alt orta: araç çubugu
             float slot = 108f, sgap = 12f;
@@ -452,6 +455,16 @@ namespace Filiz
 
             // insa paneli
             if (g.Player.Build != BuildKind.None) DrawBuildPanel();
+        }
+
+        void DrawMinimap()
+        {
+            const float size = 160f;
+            Rect frame = new Rect(vw - 26f - size, 108f, size, size);
+            Panel(frame, ColPanel);
+            Outline(frame, new Color(1f, 0.96f, 0.88f, 0.18f), 2f);
+            Rect map = new Rect(frame.x + 4f, frame.y + 4f, 152f, 152f);
+            g.Minimap.DrawContent(map, g);
         }
 
         string ToolIcon(int i)
@@ -507,6 +520,8 @@ namespace Filiz
             if (grid.crop[i] == 4) return Loc.T("h_crop_ready");
             if (grid.crop[i] >= 1) return Loc.F(grid.watered[i] ? "h_crop_water" : "h_crop_dry", grid.crop[i]);
             if (grid.terrain[i] == Terrain.Tilled) return Loc.T(grid.watered[i] ? "h_tilled_water" : "h_tilled");
+            if (grid.terrain[i] == Terrain.Water) return Loc.T("h_water");
+            if (grid.terrain[i] == Terrain.Path) return Loc.T("h_path");
             return Loc.T("h_grass");
         }
 

@@ -22,6 +22,8 @@ namespace Filiz
         public float Invuln;
         public float inputLock;
         public float Flash;
+        public const KeyCode DashKeyPrimary = KeyCode.Space;
+        public const KeyCode ToolUseKey = KeyCode.F;
 
         Transform visual, armL, armR, legL, legR, toolRoot;
         GameObject toolHandle, toolHead;
@@ -337,8 +339,11 @@ namespace Filiz
             bool targetWalkable = !Grid.IsSolid(target.x, target.y);
             bool strict = strictGoal && targetWalkable;
             int goalIdx = -1;
+            const int maxVisited = 1400;
+            int visited = 0;
             while (pfOpenList.Count > 0)
             {
+                if (++visited > maxVisited) break;
                 int bi = 0;
                 float bf = float.MaxValue;
                 for (int k = 0; k < pfOpenList.Count; k++)
@@ -615,15 +620,13 @@ namespace Filiz
                 for (int k = 0; k < 4; k++)
                     if (Input.GetKeyDown(KeyCode.Alpha1 + k)) SetBuild(Cfg.BuildAt(k));
                 if (Input.GetKeyDown(KeyCode.B)) { CancelBuild(); return; }
-                if (Input.GetMouseButtonDown(1) && !Game.PointerOverUI && inputLock <= 0f) { CancelBuild(); return; }
             }
 
             if (inputLock > 0f) return;
 
-            // Dash: Q / LeftControl / Sağ tık (inşa modu değilken)
-            bool dashKey = Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.LeftControl);
-            bool dashRmb = Input.GetMouseButtonDown(1) && Build == BuildKind.None && !Game.PointerOverUI;
-            if (dashKey || dashRmb)
+            // Dash: Space (birincil) / Q / LeftControl — sag tik surukleme kamera dondurur
+            bool dashKey = Input.GetKeyDown(DashKeyPrimary) || Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.LeftControl);
+            if (dashKey)
             {
                 if (Game.Combat != null && Game.Combat.TryDash(InputToWorld(ReadMoveInput())))
                 {
@@ -634,16 +637,10 @@ namespace Filiz
 
             if (Input.GetKeyDown(KeyCode.E)) { CancelAuto(); TryInteractNearest(); return; }
 
-            if (Input.GetKeyDown(KeyCode.Space) && Build == BuildKind.None)
+            if (Input.GetKeyDown(ToolUseKey) && Build == BuildKind.None)
             {
                 CancelAuto();
-                Vector3 f = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
-                Vector2Int c = Cfg.CellOf(Pos + f * 0.95f);
-                c.x = Mathf.Clamp(c.x, 0, Cfg.N - 1);
-                c.y = Mathf.Clamp(c.y, 0, Cfg.N - 1);
-                Vector3 cc = Cfg.CellCenter(c.x, c.y);
-                if (Game.Zombies != null && Game.Zombies.TryHitAt(cc, Pos)) { swing = 1f; actionCd = 0.25f; return; }
-                UseToolOn(c);
+                UseToolInFront();
                 return;
             }
 
@@ -707,6 +704,20 @@ namespace Filiz
             return Game.Zombies != null && Game.Zombies.IsZombieNear(HoverPoint);
         }
 
+        /// <summary>F tusu: karakterin baktigi hucredeki hedefe aleti uygular / Rot'a vurur.</summary>
+        public bool UseToolInFront()
+        {
+            if (Game == null || Grid == null) return false;
+            Vector3 f = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
+            Vector2Int c = Cfg.CellOf(Pos + f * 0.95f);
+            c.x = Mathf.Clamp(c.x, 0, Cfg.N - 1);
+            c.y = Mathf.Clamp(c.y, 0, Cfg.N - 1);
+            Vector3 cc = Cfg.CellCenter(c.x, c.y);
+            if (Game.Zombies != null && Game.Zombies.TryHitAt(cc, Pos)) { swing = 1f; actionCd = 0.25f; return true; }
+            UseToolOn(c);
+            return true;
+        }
+
         // ------------------------------------------------------------------ seçim / insa
         /// <summary>Karakter boştayken fareyle gösterilen yöne dönüp bakar (hedefle bağ kurar).</summary>
         void FaceHoverIfIdle()
@@ -768,6 +779,7 @@ namespace Filiz
         public bool CanBuild(Vector2Int c, BuildKind k)
         {
             if (k == BuildKind.None || !Grid.InPlay(c.x, c.y)) return false;
+            if (WorldBiomes.IsMonolithCell(c.x, c.y)) return false;
             int i = Grid.Idx(c.x, c.y);
             if (Grid.obj[i] != ObjType.None || Grid.crop[i] > 0 || Grid.terrain[i] != Terrain.Grass) return false;
             if (Cfg.CellOf(Pos) == c) return false;
@@ -872,7 +884,7 @@ namespace Filiz
         public void UseToolOn(Vector2Int cell)
         {
             if (actionCd > 0f) return;
-            if (Game != null && Game.DebugLogInput) GameBootstrap.Log("UseToolOn " + cell + " tool=" + SelectedTool + " down=" + Input.GetMouseButtonDown(0) + " held=" + Input.GetMouseButton(0) + " space=" + Input.GetKeyDown(KeyCode.Space));
+            if (Game != null && Game.DebugLogInput) GameBootstrap.Log("UseToolOn " + cell + " tool=" + SelectedTool + " down=" + Input.GetMouseButtonDown(0) + " held=" + Input.GetMouseButton(0) + " F=" + Input.GetKeyDown(ToolUseKey));
             if (!Grid.InPlay(cell.x, cell.y)) return;
             int ix = cell.x, iz = cell.y;
             int i = Grid.Idx(ix, iz);
@@ -887,6 +899,7 @@ namespace Filiz
                 return;
             }
             if (dist > Cfg.Reach) { Fail("f_far"); return; }
+            if (WorldBiomes.IsMonolithCell(ix, iz)) { Fail("f_tool_none"); return; }
 
             Tool t = (Tool)SelectedTool;
             SwingAt(cc);
@@ -896,6 +909,7 @@ namespace Filiz
             {
                 case Tool.Hoe:
                     if (Grid.terrain[i] == Terrain.Tilled) return;
+                    if (Grid.terrain[i] != Terrain.Grass) { Fail("f_need_grass"); return; }
                     if (o != ObjType.None || Grid.crop[i] > 0) { Fail("f_tool_none"); return; }
                     Grid.terrain[i] = Terrain.Tilled;
                     Grid.watered[i] = false;

@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &1860642877
+--- !u!1 &537247559
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1860642879}
-  - component: {fileID: 1860642878}
+  - component: {fileID: 537247561}
+  - component: {fileID: 537247560}
   m_Layer: 0
   m_Name: Bootstrap
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1860642878
+--- !u!114 &537247560
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1860642877}
+  m_GameObject: {fileID: 537247559}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 878bd0723befa1741b6007b802a0fb4e, type: 3}
@@ -173,6 +173,8 @@ MonoBehaviour:
   Sky: {fileID: 0}
   Combat: {fileID: 0}
   Vfx: {fileID: 0}
+  camYaw: 45
+  targetCamYaw: 45
   camDist: 17.5
   targetCamDist: 17.5
   Focus: {x: 0, y: 0, z: 0}
@@ -185,13 +187,13 @@ MonoBehaviour:
     y: 0
     width: 1280
     height: 720
---- !u!4 &1860642879
+--- !u!4 &537247561
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1860642877}
+  m_GameObject: {fileID: 537247559}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -204,4 +206,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1860642879}
+  - {fileID: 537247561}
