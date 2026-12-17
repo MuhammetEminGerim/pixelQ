@@ -7,14 +7,31 @@ namespace Filiz
     public static class MatLib
     {
         public static Material Opaque, Unlit, Ghost, Blit;
+        public static Material OpaqueGrass, OpaqueSoil, OpaqueWater, OpaqueWood, OpaqueFoliage, OpaqueStone, OpaqueCloth;
         static bool inited;
         static readonly MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+
+        static Material TexMat(Shader sh, string name, Texture2D tex)
+        {
+            var m = new Material(sh) { name = name };
+            m.SetTexture("_MainTex", tex);
+            return m;
+        }
 
         public static void Init()
         {
             if (inited) return;
             inited = true;
-            Opaque = new Material(Resources.Load<Shader>("Shaders/FilizVertexColor")) { name = "FilizOpaque" };
+            PixelTextures.Ensure();
+            Shader sh = Resources.Load<Shader>("Shaders/FilizVertexColor");
+            OpaqueCloth = TexMat(sh, "FilizCloth", PixelTextures.Cloth);
+            Opaque = OpaqueCloth;
+            OpaqueGrass = TexMat(sh, "FilizGrass", PixelTextures.Grass);
+            OpaqueSoil = TexMat(sh, "FilizSoil", PixelTextures.Soil);
+            OpaqueWater = TexMat(sh, "FilizWater", PixelTextures.Water);
+            OpaqueWood = TexMat(sh, "FilizWood", PixelTextures.Wood);
+            OpaqueFoliage = TexMat(sh, "FilizFoliage", PixelTextures.Foliage);
+            OpaqueStone = TexMat(sh, "FilizStone", PixelTextures.Stone);
             Unlit = new Material(Resources.Load<Shader>("Shaders/FilizUnlit")) { name = "FilizUnlit" };
             Ghost = new Material(Resources.Load<Shader>("Shaders/FilizGhost")) { name = "FilizGhost" };
             Blit = new Material(Resources.Load<Shader>("Shaders/FilizPixelBlit")) { name = "FilizPixelBlit" };
@@ -102,6 +119,7 @@ namespace Filiz
             readonly List<int> t = new List<int>();
             readonly List<Color> c = new List<Color>();
             readonly List<Vector3> n = new List<Vector3>();
+            readonly List<Vector2> uv = new List<Vector2>();
 
             public bool IsEmpty { get { return v.Count == 0; } }
 
@@ -113,17 +131,17 @@ namespace Filiz
             public void Box(Vector3 center, Vector3 size, Color color, Quaternion rot)
             {
                 Color top = Lift(color, 1.08f), side = Lift(color, 0.92f), front = Lift(color, 0.97f), bottom = Lift(color, 0.8f);
-                Face(v, t, c, n, center, rot, Vector3.right, Vector3.up, Vector3.forward, size, side);
-                Face(v, t, c, n, center, rot, Vector3.left, Vector3.up, Vector3.back, size, side);
-                Face(v, t, c, n, center, rot, Vector3.up, Vector3.forward, Vector3.right, size, top);
-                Face(v, t, c, n, center, rot, Vector3.down, Vector3.forward, Vector3.left, size, bottom);
-                Face(v, t, c, n, center, rot, Vector3.forward, Vector3.right, Vector3.up, size, front);
-                Face(v, t, c, n, center, rot, Vector3.back, Vector3.right, Vector3.down, size, front);
+                Face(v, t, c, uv, n, center, rot, Vector3.right, Vector3.up, Vector3.forward, size, side);
+                Face(v, t, c, uv, n, center, rot, Vector3.left, Vector3.up, Vector3.back, size, side);
+                Face(v, t, c, uv, n, center, rot, Vector3.up, Vector3.forward, Vector3.right, size, top);
+                Face(v, t, c, uv, n, center, rot, Vector3.down, Vector3.forward, Vector3.left, size, bottom);
+                Face(v, t, c, uv, n, center, rot, Vector3.forward, Vector3.right, Vector3.up, size, front);
+                Face(v, t, c, uv, n, center, rot, Vector3.back, Vector3.right, Vector3.down, size, front);
             }
 
             public void QuadY(Vector3 center, float sizeX, float sizeZ, Color color)
             {
-                Face(v, t, c, n, center, Quaternion.identity, Vector3.up, Vector3.forward, Vector3.right, new Vector3(sizeX, 0f, sizeZ), color);
+                Face(v, t, c, uv, n, center, Quaternion.identity, Vector3.up, Vector3.forward, Vector3.right, new Vector3(sizeX, 0f, sizeZ), color);
             }
 
             public Mesh Build(string name, bool forceUInt32 = false)
@@ -133,6 +151,7 @@ namespace Filiz
                 m.SetVertices(v);
                 m.SetNormals(n);
                 m.SetColors(c);
+                m.SetUVs(0, uv);
                 m.SetTriangles(t, 0);
                 m.RecalculateBounds();
                 return m;
@@ -143,7 +162,7 @@ namespace Filiz
                 return new Color(Mathf.Clamp01(col.r * f), Mathf.Clamp01(col.g * f), Mathf.Clamp01(col.b * f), 1f);
             }
 
-            internal static void Face(List<Vector3> v, List<int> t, List<Color> c, List<Vector3> n,
+            internal static void Face(List<Vector3> v, List<int> t, List<Color> c, List<Vector2> uv, List<Vector3> n,
                 Vector3 center, Quaternion rot, Vector3 ln, Vector3 lu, Vector3 lw, Vector3 size, Color col)
             {
                 float hn = Mathf.Abs(Vector3.Dot(ln, size)) * 0.5f;
@@ -156,6 +175,11 @@ namespace Filiz
                 v.Add(nc + (u * hu - w * hw));
                 v.Add(nc + (u * hu + w * hw));
                 v.Add(nc + (-u * hu + w * hw));
+                float wu = hu * 2f, wv = hw * 2f;
+                uv.Add(new Vector2(0f, 0f));
+                uv.Add(new Vector2(wu, 0f));
+                uv.Add(new Vector2(wu, wv));
+                uv.Add(new Vector2(0f, wv));
                 for (int i = 0; i < 4; i++) { n.Add(nn); c.Add(col); }
                 t.Add(b); t.Add(b + 1); t.Add(b + 2);
                 t.Add(b); t.Add(b + 2); t.Add(b + 3);

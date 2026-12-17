@@ -100,16 +100,21 @@ namespace Filiz
         void BuildGround(int seed)
         {
             var b = new MeshKit.Builder();
+            var pb = new MeshKit.Builder();
             for (int iz = 0; iz < Cfg.N; iz++)
             {
                 for (int ix = 0; ix < Cfg.N; ix++)
                 {
                     Vector3 c = Cfg.CellCenter(ix, iz);
-                    b.QuadY(c, 1.0f, 1.0f, GroundColor(ix, iz));
+                    Color gc = GroundColor(ix, iz);
+                    if (Grid.terrain[Grid.Idx(ix, iz)] == Terrain.Path) pb.QuadY(c, 1.0f, 1.0f, gc);
+                    else b.QuadY(c, 1.0f, 1.0f, gc);
                 }
             }
             Mesh gm = b.Build("Ground", true);
-            MeshKit.MeshObject("Ground", root, gm, Vector3.zero, MatLib.Opaque);
+            MeshKit.MeshObject("Ground", root, gm, Vector3.zero, MatLib.OpaqueGrass);
+            if (!pb.IsEmpty)
+                MeshKit.MeshObject("GroundPaths", root, pb.Build("GroundPaths", true), Vector3.zero, MatLib.OpaqueSoil);
 
             var ub = new MeshKit.Builder();
             ub.QuadY(Vector3.zero, 600f, 600f, Cfg.UnderPlane);
@@ -133,7 +138,7 @@ namespace Filiz
                 }
             if (cells.Count == 0) return;
             Mesh wm = b.Build("Water", true);
-            waterR = MeshKit.MeshObject("Water", root, wm, Vector3.zero, MatLib.Opaque).GetComponent<Renderer>();
+            waterR = MeshKit.MeshObject("Water", root, wm, Vector3.zero, MatLib.OpaqueWater).GetComponent<Renderer>();
 
             shimmerRoot = new GameObject("WaterShimmer").transform;
             shimmerRoot.SetParent(root, false);
@@ -162,7 +167,7 @@ namespace Filiz
                     sr.Add(ws.GetComponent<Renderer>()); sb.Add(pos); scol.Add(sc); sph.Add(Cfg.Hash01(ix, iz, seed + 809) * 6.28f);
                 }
             }
-            if (hasLily) MeshKit.MeshObject("Lilies", root, lb.Build("Lilies"), Vector3.zero, MatLib.Opaque);
+            if (hasLily) MeshKit.MeshObject("Lilies", root, lb.Build("Lilies"), Vector3.zero, MatLib.OpaqueFoliage);
             shimmerR = sr.ToArray(); shimmerBasePos = sb.ToArray(); shimmerCol = scol.ToArray(); shimmerPhase = sph.ToArray();
         }
 
@@ -181,7 +186,7 @@ namespace Filiz
                 b.Box(new Vector3(0.02f, 3.03f, 0.01f), new Vector3(0.58f, 0.42f, 0.46f), light, Cfg.Hash01(k, seed, 7) * 22f - 11f);
                 b.Box(new Vector3(-0.1f, 1.72f, 0.30f), new Vector3(0.18f, 0.62f, 0.03f), H("5fd8d0"));
                 b.Box(new Vector3(0.12f, 1.42f, 0.30f), new Vector3(0.12f, 0.34f, 0.03f), H("5fd8d0"), 28f);
-                GameObject go = MeshKit.MeshObject("Monolith" + k, holder, b.Build("Monolith" + k), WorldBiomes.MonolithWorldPos(k), MatLib.Opaque);
+                GameObject go = MeshKit.MeshObject("Monolith" + k, holder, b.Build("Monolith" + k), WorldBiomes.MonolithWorldPos(k), MatLib.OpaqueStone);
                 go.transform.localRotation = Quaternion.Euler((Cfg.Hash01(k, seed, 8) - 0.5f) * 7f, Cfg.Hash01(k, seed, 9) * 360f, (Cfg.Hash01(k, seed, 10) - 0.5f) * 7f);
             }
         }
@@ -299,7 +304,7 @@ namespace Filiz
                             b.Box(new Vector3(bx, hgt * 0.5f, bz), new Vector3(0.05f, hgt, 0.05f), (k % 2 == 0) ? H("5c9a48") : H("4a8840"), k * 33f);
                         }
                     }
-                    var go = MeshKit.MeshObject("D", holder, b.Build("Decor"), c0 + new Vector3(ox, 0f, oz), MatLib.Opaque, null, null, false);
+                    var go = MeshKit.MeshObject("D", holder, b.Build("Decor"), c0 + new Vector3(ox, 0f, oz), MatLib.OpaqueFoliage, null, null, false);
                     go.transform.localRotation = Quaternion.Euler(0f, Cfg.Hash01(ix, iz, 17) * 360f, 0f);
                     decorViews[i] = go;
                 }
@@ -335,7 +340,7 @@ namespace Filiz
             Vector3 c = Cfg.CellCenter(ix, iz);
             if (needSoil && soil == null)
             {
-                soil = MeshKit.MeshObject("Soil", root, MeshKit.Quad, new Vector3(c.x, 0.015f, c.z), MatLib.Opaque, Grid.watered[i] ? Cfg.SoilWet : Cfg.SoilDry, null, false);
+                soil = MeshKit.MeshObject("Soil", root, MeshKit.Quad, new Vector3(c.x, 0.015f, c.z), MatLib.OpaqueSoil, Grid.watered[i] ? Cfg.SoilWet : Cfg.SoilDry, null, false);
                 soil.transform.localScale = new Vector3(0.92f, 1f, 0.92f);
                 soilViews[i] = soil;
             }

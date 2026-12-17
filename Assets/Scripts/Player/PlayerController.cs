@@ -25,6 +25,11 @@ namespace Filiz
         public const KeyCode DashKeyPrimary = KeyCode.Space;
         public const KeyCode ToolUseKey = KeyCode.F;
 
+        public static bool IsDashKey(KeyCode k)
+        {
+            return k == DashKeyPrimary;
+        }
+
         Transform visual, armL, armR, legL, legR, toolRoot;
         GameObject toolHandle, toolHead;
         float swing, walkPhase, actionCd, failCd, interactCd, stepTimer;
@@ -534,12 +539,20 @@ namespace Filiz
                 HoverPoint = Cfg.CellCenter(HoverCell.x, HoverCell.y);
                 return;
             }
-            // isin: fare -> RT pikseli -> kamera isini
+            // isin: HD'de dogrudan ekran pikseli, Retro'da RT pikseli -> kamera isini
             Vector3 m = Input.mousePosition;
-            float px = (m.x - Game.ViewRect.x) / Mathf.Max(1f, Game.ViewRect.width) * Cfg.RTW;
-            float py = (m.y - Game.ViewRect.y) / Mathf.Max(1f, Game.ViewRect.height) * Cfg.RTH;
-            // fare dünya görüntüsünün (letterbox) dışındaysa hedefleme yapma
-            if (px < 0f || py < 0f || px > Cfg.RTW || py > Cfg.RTH) { HasHover = false; return; }
+            float px, py;
+            if (Game.Cam.targetTexture == null)
+            {
+                px = m.x; py = m.y;
+            }
+            else
+            {
+                px = (m.x - Game.ViewRect.x) / Mathf.Max(1f, Game.ViewRect.width) * Cfg.RTW;
+                py = (m.y - Game.ViewRect.y) / Mathf.Max(1f, Game.ViewRect.height) * Cfg.RTH;
+                // fare dünya görüntüsünün (letterbox) dışındaysa hedefleme yapma
+                if (px < 0f || py < 0f || px > Cfg.RTW || py > Cfg.RTH) { HasHover = false; return; }
+            }
             Ray ray = Game.Cam.ScreenPointToRay(new Vector3(px, py, 0f));
             if (ray.direction.y > -0.006f) { HasHover = false; return; } // ufuk ve üstü: gök (hedef yok)
             float tg = -ray.origin.y / ray.direction.y;
@@ -624,9 +637,8 @@ namespace Filiz
 
             if (inputLock > 0f) return;
 
-            // Dash: Space (birincil) / Q / LeftControl — sag tik surukleme kamera dondurur
-            bool dashKey = Input.GetKeyDown(DashKeyPrimary) || Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.LeftControl);
-            if (dashKey)
+            // Dash: yalnizca Space — Q / LeftControl serbest
+            if (Input.GetKeyDown(DashKeyPrimary))
             {
                 if (Game.Combat != null && Game.Combat.TryDash(InputToWorld(ReadMoveInput())))
                 {

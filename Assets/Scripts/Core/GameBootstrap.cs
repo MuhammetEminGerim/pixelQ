@@ -65,6 +65,7 @@ namespace Filiz
         public bool DebugLogInput;
 
         public Rect ViewRect = new Rect(0f, 0f, 1280f, 720f);
+        PixelCamFx camFx;
         Vector3 camForward;
         string shotsDir;
         bool autoStart;
@@ -91,9 +92,11 @@ namespace Filiz
                 if (args[i] == "-en") enFlag = true;
             }
             SettingsData st = SaveSystem.LoadSettings();
+            bool testMode = selfTest || persistTest || shotsDir != null;
             Settings.music = Mathf.Clamp01(st.music);
             Settings.sfx = Mathf.Clamp01(st.sfx);
             Settings.fullscreen = st.fullscreen;
+            Settings.retroPixel = testMode ? false : st.retroPixel;
             Loc.Cur = (Lang)Mathf.Clamp(st.lang, 0, 1);
             if (enFlag) Loc.Cur = Lang.EN;
         }
@@ -115,7 +118,7 @@ namespace Filiz
             Inv.stone = 3;
             Inv.fiber = 2;
 
-            // ---- kamera + düsük çözünürlüklü hedef
+            // ---- kamera: varsayilan HD-Pixel (tam çözünürlük), opsiyonel Retro RT
             var camGo = new GameObject("MainCamera");
             camGo.tag = "MainCamera";
             Cam = camGo.AddComponent<Camera>();
@@ -125,14 +128,11 @@ namespace Filiz
             Cam.farClipPlane = 180f;
             Cam.clearFlags = CameraClearFlags.SolidColor;
             Cam.backgroundColor = Cfg.UnderPlane;
-            Cam.allowMSAA = false;
+            Cam.allowMSAA = true;
             Cam.allowHDR = false;
-            RT = new RenderTexture(Cfg.RTW, Cfg.RTH, 24, RenderTextureFormat.ARGB32) { name = "PixelRT", filterMode = FilterMode.Point, antiAliasing = 1 };
-            RT.Create();
-            Cam.targetTexture = RT;
-            Cam.aspect = (float)Cfg.RTW / Cfg.RTH;
-            camGo.AddComponent<PixelCamFx>();
+            camFx = camGo.AddComponent<PixelCamFx>();
             camGo.AddComponent<AudioListener>();
+            ApplyRenderMode(Settings.retroPixel);
             float pitch0 = CameraPitch();
             camForward = Quaternion.Euler(pitch0, CamYaw, 0f) * Vector3.forward;
             camGo.transform.rotation = Quaternion.Euler(pitch0, CamYaw, 0f);
@@ -143,8 +143,9 @@ namespace Filiz
             sun.type = LightType.Directional;
             sun.shadows = LightShadows.Hard;
             sun.shadowStrength = 0.72f;
-            sun.shadowBias = 0.05f;
-            sun.shadowNormalBias = 0.3f;
+            sun.shadowBias = 0.04f;
+            sun.shadowNormalBias = 0.18f;
+            sun.shadowResolution = LightShadowResolution.High;
 
             // ---- sistemler
             new GameObject("Particles").AddComponent<Particles>().Init(120);
@@ -484,6 +485,50 @@ namespace Filiz
             else Screen.SetResolution(1280, 720, FullScreenMode.Windowed);
         }
 
+        public void ApplyRenderMode(bool retro)
+        {
+            Settings.retroPixel = retro;
+            if (Cam == null) return;
+            if (retro)
+            {
+                if (RT == null)
+                {
+                    RT = new RenderTexture(Cfg.RTW, Cfg.RTH, 24, RenderTextureFormat.ARGB32) { name = "PixelRT", filterMode = FilterMode.Point, antiAliasing = 1 };
+                    RT.Create();
+                }
+                Cam.targetTexture = RT;
+                Cam.allowMSAA = false;
+                Cam.aspect = (float)Cfg.RTW / Cfg.RTH;
+                QualitySettings.antiAliasing = 0;
+                if (camFx != null) camFx.enabled = true;
+                ViewRect = RetroViewRect();
+            }
+            else
+            {
+                Cam.targetTexture = null;
+                Cam.allowMSAA = true;
+                QualitySettings.antiAliasing = 2;
+                if (camFx != null) camFx.enabled = false;
+                Cam.ResetAspect();
+                ViewRect = new Rect(0f, 0f, Screen.width, Screen.height);
+            }
+        }
+
+        Rect RetroViewRect()
+        {
+            float vsc = Mathf.Min(Screen.width / (float)Cfg.RTW, Screen.height / (float)Cfg.RTH);
+            float ivs = Mathf.Floor(vsc + 0.001f);
+            if (ivs >= 1f && Mathf.Abs(Screen.width - Cfg.RTW * ivs) <= 2f && Mathf.Abs(Screen.height - Cfg.RTH * ivs) <= 2f) vsc = ivs;
+            float dw = Cfg.RTW * vsc, dh = Cfg.RTH * vsc;
+            return new Rect((Screen.width - dw) * 0.5f, (Screen.height - dh) * 0.5f, dw, dh);
+        }
+
+        public void ToggleRetroPixel()
+        {
+            ApplyRenderMode(!Settings.retroPixel);
+            SaveSettings();
+        }
+
         public void Toast(string text)
         {
             if (UI != null) UI.ShowToast(text);
@@ -601,12 +646,15 @@ namespace Filiz
         public bool MouseToGround(out Vector3 point)
         {
             point = Vector3.zero;
+            if (Cam == null) return false;
+            if (Cam.targetTexture == null) return ScreenToGround(Input.mousePosition, out point);
             Vector3 m = Input.mousePosition;
             float cx = (m.x - ViewRect.x) / Mathf.Max(1f, ViewRect.width) * Cfg.RTW;
             float cy = (m.y - ViewRect.y) / Mathf.Max(1f, ViewRect.height) * Cfg.RTH;
             return ScreenToGround(new Vector2(cx, cy), out point);
         }
 
+        /// <summary>rtPixel: retro RT pikseli (0..640/360) veya HD ekran pikseli (0..Screen.width/height).</summary>
         public bool ScreenToGround(Vector2 rtPixel, out Vector3 point)
         {
             point = Vector3.zero;
@@ -844,11 +892,45 @@ namespace Filiz
             Player.inputLock = 999f;
             yield return new WaitForSecondsRealtime(0.6f);
 
-            // ekran -> zemin -> ekran turu (perspektif kamerada oyuncunun ayak noktasi; fare isinlama matematigi)
+            // ---- TASK-03C: varsayilan HD-Pixel + 7 piksel doku + render modu + Space-only dash
+            Texture2D[] pts = { PixelTextures.Grass, PixelTextures.Soil, PixelTextures.Water, PixelTextures.Wood, PixelTextures.Foliage, PixelTextures.Stone, PixelTextures.Cloth };
+            bool pixOk = PixelTextures.Built && MatLib.Opaque != null && MatLib.OpaqueGrass != null && MatLib.OpaqueSoil != null && MatLib.OpaqueWater != null
+                && MatLib.OpaqueWood != null && MatLib.OpaqueFoliage != null && MatLib.OpaqueStone != null && MatLib.OpaqueCloth != null;
+            for (int pi = 0; pi < pts.Length && pixOk; pi++)
+            {
+                Texture2D pt = pts[pi];
+                if (pt == null || pt.width != 16 || pt.height != 16 || pt.filterMode != FilterMode.Point || pt.wrapMode != TextureWrapMode.Repeat) pixOk = false;
+            }
+            Material[] pms = { MatLib.OpaqueGrass, MatLib.OpaqueSoil, MatLib.OpaqueWater, MatLib.OpaqueWood, MatLib.OpaqueFoliage, MatLib.OpaqueStone, MatLib.OpaqueCloth };
+            for (int pi = 0; pi < pms.Length && pixOk; pi++)
+            {
+                Texture tx = pms[pi] != null ? pms[pi].GetTexture("_MainTex") : null;
+                if (tx == null || tx.width != 16 || tx.height != 16 || tx.filterMode != FilterMode.Point || tx.wrapMode != TextureWrapMode.Repeat) pixOk = false;
+            }
+            Check(ref pass, ref fail, pixOk, "PixelTextures built 7x 16x16 Point+Repeat + MatLib textured materials");
+            Check(ref pass, ref fail, !Settings.retroPixel && Cam.targetTexture == null && Cam.allowMSAA && QualitySettings.antiAliasing == 2
+                && (camFx == null || !camFx.enabled) && Mathf.Abs(ViewRect.width - Screen.width) < 0.5f && Mathf.Abs(ViewRect.height - Screen.height) < 0.5f,
+                "default render = crisp HD-Pixel (retro=false, RT=null, MSAA=2, PixelCamFx off, ViewRect=Screen)");
+
+            // ekran -> zemin -> ekran turu (HD ekran pikseli)
             Vector3 vp = Cam.WorldToViewportPoint(new Vector3(Player.Pos.x, 0f, Player.Pos.z));
             Vector3 gp;
-            bool ok = ScreenToGround(new Vector2(vp.x * Cfg.RTW, vp.y * Cfg.RTH), out gp);
-            Check(ref pass, ref fail, ok && Vector3.Distance(gp, Player.Pos) < 0.12f, "screen-to-ground roundtrip gp=" + gp + " player=" + Player.Pos + " vp=" + vp);
+            bool ok = ScreenToGround(new Vector2(vp.x * Screen.width, vp.y * Screen.height), out gp);
+            Check(ref pass, ref fail, ok && Vector3.Distance(gp, Player.Pos) < 0.12f, "screen-to-ground roundtrip (HD) gp=" + gp + " player=" + Player.Pos + " vp=" + vp);
+
+            ApplyRenderMode(true);
+            Vector3 vpR = Cam.WorldToViewportPoint(new Vector3(Player.Pos.x, 0f, Player.Pos.z));
+            Vector3 gpR;
+            bool retroOk = Cam.targetTexture == RT && RT != null && RT.width == Cfg.RTW && RT.height == Cfg.RTH && camFx != null && camFx.enabled
+                && ScreenToGround(new Vector2(vpR.x * Cfg.RTW, vpR.y * Cfg.RTH), out gpR) && Vector3.Distance(gpR, Player.Pos) < 0.12f;
+            ApplyRenderMode(false);
+            Vector3 vpH = Cam.WorldToViewportPoint(new Vector3(Player.Pos.x, 0f, Player.Pos.z));
+            Vector3 gpH;
+            bool hdOk = Cam.targetTexture == null && Cam.allowMSAA && QualitySettings.antiAliasing == 2 && (camFx == null || !camFx.enabled)
+                && ScreenToGround(new Vector2(vpH.x * Screen.width, vpH.y * Screen.height), out gpH) && Vector3.Distance(gpH, Player.Pos) < 0.12f;
+            Check(ref pass, ref fail, retroOk && hdOk, "ApplyRenderMode toggles Retro RT <-> HD & ScreenToGround roundtrips both (retro=" + retroOk + " hd=" + hdOk + ")");
+            Check(ref pass, ref fail, PlayerController.IsDashKey(KeyCode.Space) && !PlayerController.IsDashKey(KeyCode.Q) && !PlayerController.IsDashKey(KeyCode.LeftControl),
+                "dash bound to Space only (Q & LeftControl unbound)");
 
             // ---- kamera: egik 2.5D perspektif + gökyüzü + sis
             float pitch = Mathf.DeltaAngle(0f, Cam.transform.eulerAngles.x);
@@ -1168,12 +1250,13 @@ namespace Filiz
                 && Inv.wood == 7 && Inv.seed == 3 && Inv.stone == 4 && Inv.fiber == 5 && Inv.crop == 6, "save/load restores grid & inventory");
             Check(ref pass, ref fail, Clock.day == 5 && Mathf.Abs(Clock.hour - 14.25f) < 0.01f && RotMode && Player.Hp == 3 && Stats.built == 2 && Stats.harvested == 3 && State == GameState.Playing, "save/load restores clock, mode, hp, stats");
             Check(ref pass, ref fail, View.HasCropVisual(uc.x, uc.y), "save/load rebuilds crop visuals");
-            Settings.music = 0.33f; Settings.sfx = 0.44f; Settings.fullscreen = true; Loc.Cur = Lang.EN;
+            Settings.music = 0.33f; Settings.sfx = 0.44f; Settings.fullscreen = true; Settings.retroPixel = true; Loc.Cur = Lang.EN;
             SaveSettings();
-            Settings.music = 1f; Settings.sfx = 1f; Settings.fullscreen = false; Loc.Cur = Lang.TR;
+            Settings.music = 1f; Settings.sfx = 1f; Settings.fullscreen = false; Settings.retroPixel = false; Loc.Cur = Lang.TR;
             SettingsData s2 = SaveSystem.LoadSettings();
-            Check(ref pass, ref fail, Mathf.Abs(s2.music - 0.33f) < 0.001f && Mathf.Abs(s2.sfx - 0.44f) < 0.001f && s2.fullscreen && s2.lang == (int)Lang.EN, "settings roundtrip (volume, fullscreen, language)");
-            Settings.music = 0.8f; Settings.sfx = 0.85f; Settings.fullscreen = false; Loc.Cur = Lang.TR;
+            Check(ref pass, ref fail, Mathf.Abs(s2.music - 0.33f) < 0.001f && Mathf.Abs(s2.sfx - 0.44f) < 0.001f && s2.fullscreen && s2.lang == (int)Lang.EN && s2.retroPixel, "settings roundtrip (volume, fullscreen, language, retroPixel)");
+            Settings.music = 0.8f; Settings.sfx = 0.85f; Settings.fullscreen = false; Settings.retroPixel = false; Loc.Cur = Lang.TR;
+            ApplyRenderMode(false);
             int oldN = SaveSystem.LegacyN, on = oldN * oldN;
             var oldSave = new SaveData
             {

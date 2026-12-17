@@ -181,7 +181,7 @@
 - Pixel Minimap sits cleanly top-right below resources with zero overlap (and hides cleanly when Build panel is open).
 - Zero HUD overlap, 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
-### [TODO] TASK-03C: Crisp HD-Pixel Visual Overhaul (Native Render + 16×16 Point Pixel Textures) & Space-Only Dash
+### [DONE] TASK-03C: Crisp HD-Pixel Visual Overhaul (Native Render + 16×16 Point Pixel Textures) & Space-Only Dash
 **Goal:** Eliminate the blurry/shimmering 360p Bayer-dither distortion and deliver **razor-sharp HD-Pixel art** (*A Short Hike / Minecraft / Octopath* clarity) by rendering at full native resolution with real `16×16` `FilterMode.Point` pixel textures across terrain, water, foliage, bark, stone, and camp structures — plus clean up Dash to **Space-only**.
 
 **Exact Requirements:**

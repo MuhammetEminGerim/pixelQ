@@ -222,22 +222,31 @@ namespace Filiz
         void OnGUI()
         {
             if (g == null) g = GameBootstrap.I;
-            if (g == null || g.RT == null) return;
+            if (g == null) return;
             Ensure();
 
-            // dünya görüntüsünü piksel-hassas ölçekle: mümkünse tam sayi kat (720p->2x, 1080p->3x)
-            float vsc = Mathf.Min(Screen.width / (float)Cfg.RTW, Screen.height / (float)Cfg.RTH);
-            float ivs = Mathf.Floor(vsc + 0.001f);
-            if (ivs >= 1f && Mathf.Abs(Screen.width - Cfg.RTW * ivs) <= 2f && Mathf.Abs(Screen.height - Cfg.RTH * ivs) <= 2f) vsc = ivs;
-            float dw = Cfg.RTW * vsc, dh = Cfg.RTH * vsc;
-            float dox = (Screen.width - dw) * 0.5f, doy = (Screen.height - dh) * 0.5f;
-            g.ViewRect = new Rect(dox, doy, dw, dh);
-            if (Event.current.type == EventType.Repaint)
+            bool hd = g.Cam == null || g.Cam.targetTexture == null;
+            if (hd)
             {
-                GUI.color = new Color(0.03f, 0.035f, 0.05f, 1f);
-                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), px);
-                GUI.color = Color.white;
-                GUI.DrawTexture(g.ViewRect, g.RT, ScaleMode.StretchToFill, false);
+                // HD-Pixel: dünya tam çözünürlükte doğrudan ekrana çizilir, RT blit yok
+                g.ViewRect = new Rect(0f, 0f, Screen.width, Screen.height);
+            }
+            else
+            {
+                // Retro: dünya RT'den piksel-hassas ölçekle (720p->2x, 1080p->3x)
+                float vsc = Mathf.Min(Screen.width / (float)Cfg.RTW, Screen.height / (float)Cfg.RTH);
+                float ivs = Mathf.Floor(vsc + 0.001f);
+                if (ivs >= 1f && Mathf.Abs(Screen.width - Cfg.RTW * ivs) <= 2f && Mathf.Abs(Screen.height - Cfg.RTH * ivs) <= 2f) vsc = ivs;
+                float dw = Cfg.RTW * vsc, dh = Cfg.RTH * vsc;
+                float dox = (Screen.width - dw) * 0.5f, doy = (Screen.height - dh) * 0.5f;
+                g.ViewRect = new Rect(dox, doy, dw, dh);
+                if (Event.current.type == EventType.Repaint && g.RT != null)
+                {
+                    GUI.color = new Color(0.03f, 0.035f, 0.05f, 1f);
+                    GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), px);
+                    GUI.color = Color.white;
+                    GUI.DrawTexture(g.ViewRect, g.RT, ScaleMode.StretchToFill, false);
+                }
             }
             if (Event.current.type == EventType.Layout) blockers.Clear();
 
@@ -593,7 +602,7 @@ namespace Filiz
         void DrawPause()
         {
             DrawTex(new Rect(0, 0, vw, vh), new Color(0.03f, 0.03f, 0.05f, 0.62f));
-            float w = 640f, h = 690f, x = (vw - w) * 0.5f, y = (vh - h) * 0.5f;
+            float w = 640f, h = 750f, x = (vw - w) * 0.5f, y = (vh - h) * 0.5f;
             Panel(new Rect(x, y, w, h), new Color(0.085f, 0.078f, 0.105f, 0.97f));
             Lbl(new Rect(x, y + 20f, w, 54f), Loc.T("paused"), 42, ColAccent, TextAnchor.MiddleCenter, true);
 
@@ -624,6 +633,9 @@ namespace Filiz
             ry += 58f;
             if (Btn(new Rect(x + 40f, ry, 272f, 58f), Loc.T("lang_btn"), 24, ColPanelLight, ColText)) ToggleLang();
             if (Btn(new Rect(x + 328f, ry, 272f, 58f), Loc.T("fullscreen") + ": " + Loc.T(Settings.fullscreen ? "on" : "off"), 24, ColPanelLight, ColText)) g.ToggleFullscreen();
+
+            ry += 68f;
+            if (Btn(new Rect(x + 40f, ry, 560f, 58f), Loc.T("retro_pixel") + ": " + Loc.T(Settings.retroPixel ? "on" : "off"), 24, ColPanelLight, ColText)) g.ToggleRetroPixel();
         }
 
         // ------------------------------------------------------------------ gün özeti

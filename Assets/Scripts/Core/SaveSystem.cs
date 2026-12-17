@@ -31,6 +31,7 @@ namespace Filiz
         public float sfx = 0.85f;
         public bool fullscreen = true;
         public int lang = 0;
+        public bool retroPixel = false;
     }
 
     public static class Settings
@@ -38,10 +39,11 @@ namespace Filiz
         public static float music = 0.8f;
         public static float sfx = 0.85f;
         public static bool fullscreen = true;
+        public static bool retroPixel = false;
 
         public static SettingsData ToData()
         {
-            return new SettingsData { music = music, sfx = sfx, fullscreen = fullscreen, lang = (int)Loc.Cur };
+            return new SettingsData { music = music, sfx = sfx, fullscreen = fullscreen, lang = (int)Loc.Cur, retroPixel = retroPixel };
         }
     }
 

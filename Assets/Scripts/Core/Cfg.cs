@@ -210,6 +210,7 @@ namespace Filiz
             {"music_vol", new[]{"Müzik", "Music"}},
             {"sfx_vol", new[]{"Efektler", "Effects"}},
             {"fullscreen", new[]{"Tam Ekran", "Fullscreen"}},
+            {"retro_pixel", new[]{"Retro Piksel", "Retro Pixel"}},
             {"on", new[]{"Açık", "On"}},
             {"off", new[]{"Kapalı", "Off"}},
 
