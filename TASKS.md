@@ -93,7 +93,7 @@
 - `06_rot.png` clearly shows live action (slash arc and/or damage numbers).
 - Zero HUD overlap, 0 compile errors, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
-### [TODO] TASK-03: Pixel VFX System (`pixelfx`-Style Multi-Frame Animated Pixel Effects)
+### [DONE] TASK-03: Pixel VFX System (`pixelfx`-Style Multi-Frame Animated Pixel Effects)
 **Goal:** Give EVERY daytime and nighttime action unmistakable, joyful, high-craft **pixel-art animated VFX** (inspired by `https://patch-gg.github.io/pixelfx/`) so the game immediately feels alive and juicy from the very first click — fixing the weak/barely-visible slash & dash feedback from TASK-02.
 
 **Exact Requirements:**

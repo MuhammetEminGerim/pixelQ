@@ -46,6 +46,7 @@ namespace Filiz
         public ZombieSystem Zombies;
         public SkyBackdrop Sky;
         public CombatSystem Combat;
+        public PixelVfxSystem Vfx;
 
         public const float CamYaw = 45f;
         public const float CamLift = 1.15f;
@@ -154,6 +155,8 @@ namespace Filiz
             Zombies.Init(this, Grid, View, Clock, Player);
             Combat = new GameObject("Combat").AddComponent<CombatSystem>();
             Combat.Init(this, Player, Zombies, Grid);
+            Vfx = new GameObject("PixelVfx").AddComponent<PixelVfxSystem>();
+            Vfx.Init(this);
             Sky = new GameObject("Sky").AddComponent<SkyBackdrop>();
             Sky.Init(this, Cam);
 
@@ -649,6 +652,7 @@ namespace Filiz
                 Clock.Tick(dt);
                 Zombies.Tick(dt);
                 if (Combat != null) Combat.Tick(dt);
+                if (Vfx != null) Vfx.Tick(dt);
             }
 
             // yumuşak zoom
@@ -976,6 +980,32 @@ namespace Filiz
             bool shakeOk = Combat.ShakeOffset.sqrMagnitude < 0.001f;
             Check(ref pass, ref fail, hsOk && shakeOk, "hitStop + shake decay to 0");
 
+            // TASK-03: PixelVfx kutuphanesi + havuz yasam dongusu
+            bool libOk = PixelVfxLibrary.Built;
+            for (int vk = 0; vk < PixelVfxLibrary.KindCount; vk++)
+            {
+                VfxKind vkd = (VfxKind)vk;
+                Texture2D[] fs = PixelVfxLibrary.Frames(vkd);
+                int wantFr = PixelVfxLibrary.FrameCount(vkd), wantSz = PixelVfxLibrary.FrameSize(vkd);
+                if (fs == null || fs.Length != wantFr) { libOk = false; continue; }
+                for (int fi = 0; fi < fs.Length; fi++)
+                {
+                    Texture2D tx = fs[fi];
+                    if (tx == null || tx.width != wantSz || tx.height != wantSz || tx.filterMode != FilterMode.Point || tx.wrapMode != TextureWrapMode.Clamp) { libOk = false; break; }
+                }
+            }
+            Check(ref pass, ref fail, libOk, "PixelVfxLibrary built 7 VfxKind frame sets (Point+Clamp, 6/7 frames, 24/32px)");
+            int vBefore = Vfx != null ? Vfx.ActiveCount : -1;
+            PixelVfxSystem.Play(VfxKind.HitSpark, Player.Pos + Vector3.up, Color.white, 1.2f, 0.14f);
+            PixelVfxSystem.Play(VfxKind.WaterSplash, Player.Pos + Vector3.up, Color.white, 1.2f, 0.14f);
+            PixelVfxSystem.PlaySlash(Player.Pos + Vector3.up * 0.65f, 45f, false, false);
+            int vActive = Vfx != null ? Vfx.ActiveCount : 0;
+            float vWait = 0f;
+            while (vWait < 1.2f && Vfx != null && Vfx.ActiveCount > 0) { vWait += Time.deltaTime; yield return null; }
+            int vAfter = Vfx != null ? Vfx.ActiveCount : -1;
+            Check(ref pass, ref fail, Vfx != null && Vfx.Capacity == PixelVfxSystem.PoolSize && vActive - vBefore >= 3 && vAfter == 0,
+                "PixelVfxSystem pooled Play/PlaySlash activates + recycles to 0 (pool=" + (Vfx != null ? Vfx.Capacity : 0) + " spawned=" + (vActive - vBefore) + " after=" + vAfter + ")");
+
             // zoom kıskaçlari + varsayılan zoomda gökyüzü görünürlüğü
             AdjustZoom(100f);
             bool zMin = Mathf.Abs(targetCamDist - Cfg.ZoomMin) < 0.001f;
@@ -1123,6 +1153,9 @@ namespace Filiz
             Player.AutoHover = true;
             Player.AutoHoverCell = new Vector2Int(21, 22);
             yield return new WaitForSecondsRealtime(1.0f);
+            PixelVfxSystem.Play(VfxKind.WaterSplash, Cfg.CellCenter(20, 23) + Vector3.up * 0.5f, Color.white, 1.6f, 0.62f);
+            PixelVfxSystem.Play(VfxKind.HarvestSparkle, Cfg.CellCenter(21, 22) + Vector3.up * 0.62f, Color.white, 1.8f, 0.62f);
+            yield return new WaitForSecondsRealtime(0.24f);
             yield return Shot("03_farm.png");
 
             Clock.SetHour(18.8f);
@@ -1139,7 +1172,36 @@ namespace Filiz
             Player.Hp = Cfg.MaxHp;
             Player.SelectTool(4);
             Clock.SetHour(22f);
-            Player.Teleport(CampSpawnPoint());
+            Vector3 battlePos = CampSpawnPoint();
+            bool foundBattle = false;
+            for (int rr = 4; rr <= 9 && !foundBattle; rr++)
+            {
+                for (int k = 0; k < 8 && !foundBattle; k++)
+                {
+                    int dx = rr, dz = -rr;
+                    if (k == 1) { dx = rr; dz = 0; }
+                    else if (k == 2) { dx = 0; dz = -rr; }
+                    else if (k == 3) { dx = rr; dz = rr; }
+                    else if (k == 4) { dx = -rr; dz = -rr; }
+                    else if (k == 5) { dx = -rr; dz = 0; }
+                    else if (k == 6) { dx = 0; dz = rr; }
+                    else if (k == 7) { dx = -rr; dz = rr; }
+                    int bx = Cfg.CampCell.x + dx, bz = Cfg.CampCell.y + dz;
+                    if (!Grid.InPlay(bx, bz)) continue;
+                    Vector3 cand = Cfg.CellCenter(bx, bz);
+                    if (!Grid.CanStand(cand) || Grid.obj[Grid.Idx(bx, bz)] != ObjType.None) continue;
+                    bool clear = true;
+                    for (int q = 0; q < 4 && clear; q++)
+                    {
+                        int cx = bx + (q == 0 ? 1 : q == 1 ? -1 : 0), cz = bz + (q == 2 ? 1 : q == 3 ? -1 : 0);
+                        if (!Grid.InPlay(cx, cz) || Grid.obj[Grid.Idx(cx, cz)] != ObjType.None || !Grid.CanStand(Cfg.CellCenter(cx, cz))) clear = false;
+                    }
+                    if (!clear) continue;
+                    battlePos = cand;
+                    foundBattle = true;
+                }
+            }
+            Player.Teleport(battlePos);
             Player.Yaw = 45f;
             Vector3 fwd = Quaternion.Euler(0f, Player.Yaw, 0f) * Vector3.forward;
             Zombies.DebugSpawn(Player.Pos + fwd * 1.5f + new Vector3(0.7f, 0f, -0.4f));
@@ -1147,7 +1209,7 @@ namespace Filiz
             Zombies.DebugSpawn(Player.Pos + fwd * 2.0f);
             yield return new WaitForSecondsRealtime(0.7f);
             if (Combat != null) Combat.CleaveAttack(Player.Pos + fwd * 1.7f);
-            yield return new WaitForSecondsRealtime(0.06f);
+            yield return new WaitForSecondsRealtime(0.20f);
             yield return Shot("06_rot.png");
 
             // insa modu

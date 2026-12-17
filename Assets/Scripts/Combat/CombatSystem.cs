@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Filiz
 {
@@ -20,6 +19,7 @@ namespace Filiz
         bool dashing;
         float dashTimer;
         float dashDustT;
+        float dashPuffT;
         Vector3 dashDir;
 
         // Cleave / combo
@@ -33,14 +33,6 @@ namespace Filiz
         public Vector3 ShakeOffset;
         float trauma;
 
-        // Slash görseli (FilizSkySprite billboard)
-        GameObject slashGo;
-        Material slashMat;
-        float slashTimer;
-        float slashYaw;
-        float slashFlip;
-        bool slashCrit;
-
         readonly List<Vector3> hitScratch = new List<Vector3>(8);
 
         static Color H(string s) { return Cfg.Hex(s); }
@@ -52,58 +44,6 @@ namespace Filiz
             Zombies = z;
             Grid = grid;
             Numbers = new GameObject("DamageNumbers").AddComponent<DamageNumbers>();
-            BuildSlash();
-        }
-
-        // ------------------------------------------------------------------ slash görseli
-        void BuildSlash()
-        {
-            var tex = new Texture2D(16, 16, TextureFormat.RGBA32, false)
-            {
-                name = "SlashTex",
-                filterMode = FilterMode.Point,
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            var px = new Color[16 * 16];
-            float half = Mathf.Deg2Rad * (Cfg.CleaveArc * 0.5f);
-            for (int y = 0; y < 16; y++)
-            {
-                for (int x = 0; x < 16; x++)
-                {
-                    float lx = x - 7.5f;
-                    float ly = y + 0.5f;
-                    float r = Mathf.Sqrt(lx * lx + ly * ly);
-                    float ang = Mathf.Atan2(lx, ly);
-                    float a = 0f;
-                    if (r >= 4.5f && r <= 8.5f && Mathf.Abs(ang) <= half) a = 1f;
-                    else if (r >= 3.2f && r <= 4.5f && Mathf.Abs(ang) <= half * 0.85f) a = 0.5f;
-                    px[y * 16 + x] = new Color(1f, 1f, 1f, a);
-                }
-            }
-            tex.SetPixels(px);
-            tex.Apply();
-
-            slashMat = new Material(Resources.Load<Shader>("Shaders/FilizSkySprite")) { name = "SlashArc" };
-            slashMat.SetTexture("_MainTex", tex);
-
-            var m = new Mesh { name = "SlashQuad" };
-            m.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) };
-            m.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
-            m.colors = new[] { Color.white, Color.white, Color.white, Color.white };
-            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
-            m.RecalculateBounds();
-            m.RecalculateNormals();
-
-            slashGo = new GameObject("SlashArc");
-            slashGo.transform.SetParent(transform, false);
-            var mf = slashGo.AddComponent<MeshFilter>();
-            mf.sharedMesh = m;
-            var mr = slashGo.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = slashMat;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-            slashGo.SetActive(false);
         }
 
         // ------------------------------------------------------------------ dash
@@ -119,10 +59,12 @@ namespace Filiz
             dashTimer = Cfg.DashDuration;
             DashCooldown = Cfg.DashCooldown;
             dashDustT = 0f;
+            dashPuffT = 0.05f;
             Player.Invuln = Mathf.Max(Player.Invuln, Cfg.DashInvuln);
             Player.Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
             AddTrauma(0.12f);
             Game.Sfx("place", 0.4f);
+            PixelVfxSystem.Play(VfxKind.DashBurst, Player.Pos + Vector3.up * 0.55f, new Color(0.86f, 0.98f, 1f, 1f), 1.55f, 0.34f);
             return true;
         }
 
@@ -151,7 +93,7 @@ namespace Filiz
             int n = Zombies.CleaveHits(Player.Pos, facing, Cfg.CleaveRange, Cfg.CleaveArc, dmg, hitScratch);
 
             for (int i = 0; i < hitScratch.Count; i++)
-                Numbers.Spawn(hitScratch[i], crit ? dmg.ToString() + "!" : dmg.ToString(), crit ? H("ffd23c") : Color.white);
+                Numbers.Spawn(hitScratch[i], crit ? dmg.ToString() + "!" : dmg.ToString(), crit ? H("ffd23c") : Color.white, crit);
 
             SpawnSlash(facing, crit, comboCount);
             TriggerHitStop();
@@ -162,12 +104,12 @@ namespace Filiz
 
         void SpawnSlash(Vector3 facing, bool crit, int combo)
         {
-            slashTimer = Cfg.SlashDuration;
-            slashCrit = crit;
-            slashFlip = (combo % 2 == 0) ? -1f : 1f;
-            slashYaw = Game.Cam != null ? Game.Cam.transform.eulerAngles.y : 45f;
-            slashGo.SetActive(true);
-            slashGo.transform.position = Player.Pos + facing * 0.5f + Vector3.up * 0.55f;
+            bool flip = combo % 2 == 0;
+            float yaw = Game.Cam != null ? Game.Cam.transform.eulerAngles.y : 45f;
+            Vector3 camF = Game.Cam != null ? Game.Cam.transform.forward : Vector3.forward;
+            camF.y = 0f;
+            if (camF.sqrMagnitude > 0.001f) camF.Normalize();
+            PixelVfxSystem.PlaySlash(Player.Pos + facing * 0.38f - camF * 0.22f + Vector3.up * 0.72f, yaw, flip, crit);
         }
 
         // ------------------------------------------------------------------ juice
@@ -197,28 +139,18 @@ namespace Filiz
                     dashDustT = 0.028f;
                     Particles.Emit(Player.Pos + Vector3.up * 0.05f, H("cdbf9a"), 1, 0.5f, 0.28f, 0.06f, 0.4f, 1.6f);
                 }
+                dashPuffT -= dt;
+                if (dashPuffT <= 0f)
+                {
+                    dashPuffT = 0.05f;
+                    PixelVfxSystem.Play(VfxKind.DashBurst, Player.Pos + Vector3.up * 0.42f, new Color(1f, 0.94f, 0.78f, 0.95f), 0.86f, 0.27f);
+                }
                 if (Player.Visual != null) Player.Visual.localScale = new Vector3(0.88f, 1.05f, 1.18f);
                 if (dashTimer <= 0f)
                 {
                     dashing = false;
                     if (Player.Visual != null) Player.Visual.localScale = Vector3.one;
                 }
-            }
-
-            if (slashTimer > 0f)
-            {
-                slashTimer -= dt;
-                float k = Mathf.Clamp01(slashTimer / Cfg.SlashDuration); // 1 -> 0
-                float grow = 1f - k;
-                float sc = 0.45f + 0.55f * Mathf.SmoothStep(0f, 1f, grow);
-                float alpha = k * k;
-                Color baseCol = slashCrit ? new Color(1f, 0.78f, 0.3f, alpha) : new Color(1f, 0.92f, 0.62f, alpha);
-                Color emis = slashCrit ? new Color(0.9f, 0.55f, 0.12f) : new Color(0.75f, 0.62f, 0.35f);
-                slashMat.SetColor("_BaseColor", baseCol);
-                slashMat.SetColor("_Emission", emis * alpha);
-                slashGo.transform.rotation = Quaternion.Euler(0f, slashYaw, Mathf.Lerp(22f, -22f, 1f - k) * slashFlip);
-                slashGo.transform.localScale = new Vector3(2.3f * slashFlip * sc, 2.1f * sc, 1f);
-                if (slashTimer <= 0f) slashGo.SetActive(false);
             }
 
             trauma = Mathf.Max(0f, trauma - dt * 3.2f);

@@ -311,11 +311,13 @@ namespace Filiz
             z.knockVel = kb;
             z.knockT = 0.22f;
             Game.Sfx("hit");
+            PixelVfxSystem.Play(VfxKind.HitSpark, z.pos + Vector3.up * 0.85f, new Color(1f, 0.86f, 0.46f, 1f), 1.3f, 0.28f);
             Particles.Emit(z.pos + Vector3.up * 0.8f, H("b6e26a"), 5, 1.6f, 0.4f, 0.08f, 6f, 2f);
             if (z.hp <= 0)
             {
                 Game.Stats.killed++;
                 Game.Toast(Loc.T("t_rot_kill"));
+                PixelVfxSystem.Play(VfxKind.RotPop, z.pos + Vector3.up * 0.65f, Color.white, 1.45f, 0.46f);
                 Particles.Emit(z.pos + Vector3.up * 0.6f, H("6a9850"), 12, 2.2f, 0.6f, 0.1f, 6f, 2.6f);
                 Particles.Emit(z.pos + Vector3.up * 0.8f, H("ff8a3c"), 5, 1.4f, 0.5f, 0.08f, 5f, 2.2f);
                 Destroy(z.root.gameObject);

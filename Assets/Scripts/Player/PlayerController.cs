@@ -671,7 +671,9 @@ namespace Filiz
                         return;
                     }
                     CancelAuto();
-                    if (Game.RotMode && SelectedTool == (int)Tool.Axe)
+                    int hi = Grid.Idx(HoverCell.x, HoverCell.y);
+                    bool openGrass = Grid.obj[hi] == ObjType.None && Grid.crop[hi] == 0;
+                    if (Game.RotMode && SelectedTool == (int)Tool.Axe && openGrass)
                     {
                         swing = 1f; actionCd = 0.3f;
                         if (Game.Combat != null) Game.Combat.CleaveAttack(HoverPoint);
@@ -682,7 +684,9 @@ namespace Filiz
                 }
                 if (Input.GetMouseButton(0) && !HoverIsZombie())
                 {
-                    if (Game.RotMode && SelectedTool == (int)Tool.Axe)
+                    int hi = Grid.Idx(HoverCell.x, HoverCell.y);
+                    bool openGrass = Grid.obj[hi] == ObjType.None && Grid.crop[hi] == 0;
+                    if (Game.RotMode && SelectedTool == (int)Tool.Axe && openGrass)
                     {
                         if (Game.Combat != null) { swing = 1f; Game.Combat.CleaveAttack(HoverPoint); }
                     }
@@ -898,6 +902,7 @@ namespace Filiz
                     View.RefreshCell(ix, iz);
                     Game.Sfx("till");
                     Particles.Emit(cc + Vector3.up * 0.12f, H("8a6a45"), 6, 1.3f, 0.45f, 0.085f, 6f, 2.2f);
+                    PixelVfxSystem.Play(VfxKind.ChopBurst, cc + Vector3.up * 0.22f, new Color(1f, 0.92f, 0.78f, 1f), 0.95f, 0.32f);
                     break;
 
                 case Tool.Seed:
@@ -909,6 +914,7 @@ namespace Filiz
                     View.RefreshCell(ix, iz);
                     Game.Sfx("plant");
                     Particles.Emit(cc + Vector3.up * 0.1f, H("8fce5a"), 4, 0.8f, 0.4f, 0.07f, 5f, 1.8f);
+                    PixelVfxSystem.Play(VfxKind.HarvestSparkle, cc + Vector3.up * 0.32f, new Color(0.85f, 1f, 0.8f, 1f), 0.85f, 0.36f);
                     break;
 
                 case Tool.Water:
@@ -919,6 +925,7 @@ namespace Filiz
                     View.RefreshCell(ix, iz);
                     Game.Sfx("water");
                     Particles.Emit(cc + Vector3.up * 0.3f, H("7fc4f0"), 7, 0.7f, 0.5f, 0.075f, 9f, 1.2f);
+                    PixelVfxSystem.Play(VfxKind.WaterSplash, cc + Vector3.up * 0.35f, Color.white, 1.2f, 0.42f);
                     break;
 
                 case Tool.Gather:
@@ -932,6 +939,7 @@ namespace Filiz
                         View.RefreshCell(ix, iz);
                         Game.Sfx("harvest");
                         Particles.Emit(cc + Vector3.up * 0.3f, H("ffb23c"), 9, 1.8f, 0.55f, 0.085f, 6f, 2.8f);
+                        PixelVfxSystem.Play(VfxKind.HarvestSparkle, cc + Vector3.up * 0.42f, Color.white, 1.25f, 0.44f);
                         Game.Toast(Loc.F("t_harvest", 2, 1));
                     }
                     else if (Grid.crop[i] >= 1) Fail("f_not_ready");
@@ -943,6 +951,7 @@ namespace Filiz
                         View.RefreshCell(ix, iz);
                         Game.Sfx("harvest", 0.8f);
                         Particles.Emit(cc + Vector3.up * 0.3f, H("8fce5a"), 6, 1.4f, 0.45f, 0.08f, 6f, 2.2f);
+                        PixelVfxSystem.Play(VfxKind.HarvestSparkle, cc + Vector3.up * 0.35f, new Color(0.8f, 1f, 0.82f, 1f), 1.05f, 0.4f);
                         Game.Toast(Loc.F("t_fiber", 2));
                     }
                     else if (o == ObjType.BushPicked) Fail("f_bush_wait");
@@ -957,6 +966,7 @@ namespace Filiz
                         Game.Stats.chopped++;
                         Game.Sfx("chop");
                         Particles.Emit(cc + Vector3.up * 0.8f, H("b8834f"), 6, 1.6f, 0.45f, 0.085f, 7f, 2.4f);
+                        PixelVfxSystem.Play(VfxKind.ChopBurst, cc + Vector3.up * 0.85f, new Color(1f, 0.93f, 0.8f, 1f), 1.2f, 0.34f);
                         if (Grid.hp[i] == 0)
                         {
                             Grid.obj[i] = ObjType.Stump;
@@ -964,6 +974,7 @@ namespace Filiz
                             Game.Inv.wood += 1;
                             View.RefreshCell(ix, iz);
                             Particles.Emit(cc + Vector3.up * 1.2f, H("4a8a45"), 10, 2.2f, 0.6f, 0.09f, 6f, 2.6f);
+                            PixelVfxSystem.Play(VfxKind.ChopBurst, cc + Vector3.up * 0.95f, new Color(1f, 0.96f, 0.86f, 1f), 1.45f, 0.42f);
                             Game.Toast(Loc.T("t_tree_down"));
                         }
                         else Game.Toast(Loc.F("t_wood", 1));
@@ -974,6 +985,7 @@ namespace Filiz
                         Game.Inv.stone += 1;
                         Game.Sfx("chop");
                         Particles.Emit(cc + Vector3.up * 0.4f, H("a2a8b0"), 6, 1.7f, 0.45f, 0.085f, 7f, 2.4f);
+                        PixelVfxSystem.Play(VfxKind.ChopBurst, cc + Vector3.up * 0.5f, new Color(0.92f, 0.96f, 1f, 1f), 1.1f, 0.34f);
                         if (Grid.hp[i] == 0)
                         {
                             Grid.obj[i] = ObjType.RockSmall;
