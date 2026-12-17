@@ -181,6 +181,52 @@
 - Pixel Minimap sits cleanly top-right below resources with zero overlap (and hides cleanly when Build panel is open).
 - Zero HUD overlap, 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
+### [TODO] TASK-03C: Crisp HD-Pixel Visual Overhaul (Native Render + 16×16 Point Pixel Textures) & Space-Only Dash
+**Goal:** Eliminate the blurry/shimmering 360p Bayer-dither distortion and deliver **razor-sharp HD-Pixel art** (*A Short Hike / Minecraft / Octopath* clarity) by rendering at full native resolution with real `16×16` `FilterMode.Point` pixel textures across terrain, water, foliage, bark, stone, and camp structures — plus clean up Dash to **Space-only**.
+
+**Exact Requirements:**
+1. **Native Full-Resolution Crisp Render (Default) + Optional Retro Toggle (`GameBootstrap.cs`, `GameUI.cs`, `SaveSystem.cs`, `Cfg.cs`):**
+   - Add `public bool retroPixel = false;` to `SettingsData` and `public static bool retroPixel = false;` to `Settings` (defaults to `false` for old `settings.json` files too!).
+   - Add `ApplyRenderMode(bool retro)` in `GameBootstrap.cs`:
+     - When `retro == false` (**NEW DEFAULT**): `Cam.targetTexture = null;`, `Cam.allowMSAA = true;`, `QualitySettings.antiAliasing = 2;`, disable `PixelCamFx`, `Cam.ResetAspect();`, `ViewRect = new Rect(0f, 0f, Screen.width, Screen.height);`, and do NOT blit `RT` in `GameUI.OnGUI()`.
+     - When `retro == true`: keep legacy `640×360` `RT` + `PixelCamFx` path cleanly working.
+     - Ensure `MouseToGround` / `ScreenToGround` and `DamageNumbers` work accurately in BOTH modes (when `Cam.targetTexture == null`, use `Input.mousePosition` directly with `Cam.ScreenPointToRay` and `Screen.width / Screen.height`).
+   - Add a clean **Retro Piksel / Retro Pixel** toggle row in the Pause Settings panel (`GameUI.cs` + TR/EN keys in `Cfg.cs`).
+   - Upgrade directional Sun shadow clarity (`sun.shadowBias = 0.04f; sun.shadowNormalBias = 0.18f; sun.shadowResolution = LightShadowResolution.High;` or `Medium`).
+2. **New Module `Assets/Scripts/Core/PixelTextures.cs` (≤ 260 lines):**
+   - Procedurally generates crisp, tileable **`16×16` `FilterMode.Point`, `TextureWrapMode.Repeat`, `mipChain = false`** pixel-art detail textures (grayscale/warm-neutral values around `0.84..1.08` so vertex colors tint them naturally without turning muddy or noisy!):
+     - `Grass` (soft pixel grass blades & tiny subtle tufts)
+     - `Soil` (pixel dirt grain & pebbles for paths/tilled soil)
+     - `Water` (crisp pixel water ripple highlights)
+     - `Wood` (vertical pixel bark/plank grain for tree trunks, fences, workbench, crate)
+     - `Foliage` (clustered pixel leaf stipple for tree canopies & bushes)
+     - `Stone` (crisp pixel stone blocks/cracks for boulders & monoliths)
+     - `Cloth` (subtle pixel weave for tent & characters)
+   - Create shared cached materials in `MatLib` (`OpaqueGrass`, `OpaqueSoil`, `OpaqueWater`, `OpaqueWood`, `OpaqueFoliage`, `OpaqueStone`, `OpaqueCloth` — all using `Filiz/VertexColor` with `_MainTex` set to the matching `PixelTextures` texture, keeping `MatLib.Opaque` as clean default `Cloth`/neutral).
+3. **UV-Mapped Pixel Shader & MeshKit (`FilizVertexColor.shader`, `MeshKit.cs`, `WorldView.cs`, `Props.cs`):**
+   - Update `Assets/Resources/Shaders/FilizVertexColor.shader` to include `_MainTex ("Pixel Tex", 2D) = "white" {}` and multiply `tex2D(_MainTex, IN.uv_MainTex).rgb * IN.color.rgb * _BaseColor.rgb` (preserving `addshadow`, `fullforwardshadows`, `_Emission`).
+   - Update `MeshKit.Builder` to generate **world-proportional UVs** (`uv` list in `Face(...)`, scaled by `hu * 2f` and `hw * 2f` so every `1m × 1m` surface displays exactly one crisp `16×16` pixel tile — ZERO stretched pixels on tall monoliths, wide roofs, or ground quads!).
+   - Assign the appropriate textured material (`MatLib.OpaqueGrass`, `OpaqueWater`, `OpaqueFoliage`, `OpaqueWood`, `OpaqueStone`, `OpaqueSoil`, `OpaqueCloth`) in `WorldView.cs` (ground, water, monoliths, border forest, soil) and `Props.cs` (trees, rocks, bushes, fences, tent, workbench, crops).
+4. **Clean Controls — Space-Only Dash (`PlayerController.cs`):**
+   - Remove `KeyCode.Q` and `KeyCode.LeftControl` from Dash input! **ONLY `KeyCode.Space`** triggers Dash (`Combat.TryDash`).
+5. **Self-Tests & Visual Verification (`GameBootstrap.cs`):**
+   - Add `SelfTest` checks verifying: `Settings.retroPixel == false` by default (`Cam.targetTexture == null`), `PixelTextures` built all 7 `16×16` `Point+Repeat` textures, `ApplyRenderMode(true)` and `ApplyRenderMode(false)` toggle cleanly without breaking `ScreenToGround`, and `Q`/`LeftControl` are no longer bound to Dash (only `Space`).
+   - Inspect `shots/02_morning.png`, `06_rot.png`, `11_pond.png`, `12_stone_circle.png`, `13_wildflower.png` to verify razor-sharp HD-Pixel clarity with crisp 16×16 pixel textures and ZERO 360p mud/shimmer!
+
+**Acceptance Criteria:**
+- Native full-resolution crisp rendering by default (no 360p shimmering/Bayer dither noise), while retaining unmistakable **pixel-art identity** via crisp 16×16 `FilterMode.Point` textures on ground, trees, rocks, water, and structures.
+- Dash triggers ONLY on `Space` (`Q` and `LeftControl` freed).
+- Pause Settings includes working `Retro Piksel` toggle (TR + EN).
+- Zero HUD overlap, 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
+
+### [PENDING] TASK-03D: Chunk-Streamed 256×256 Elevated World (Stepped Hills, Ramps, Cliffs, Deep Pond & Delta Save)
+- Refactor world into **`16×16` chunks across a `256×256` world** (~7× larger than 96×96, ~35× larger than original!) streaming active chunks around the player at locked 60 FPS, with **delta-only `SaveSystem`** so `save.json` stays tiny.
+- Add **true multi-level terrain elevation** (`height[]` stepped terraces: sunken pond basin, lowland meadow, mid pine ridges, high rocky Ancient Stone Circle plateau) with walkable **natural ramps/stairs** and vertical pixel-textured cliff faces!
+
+### [PENDING] TASK-03E: Real `patch-gg/pixelfx` MIT Asset Importer + Living Weather System (Rain, Wind, Leaves, Lightning)
+- Import real MIT-licensed pixel-art animations from `https://github.com/patch-gg/pixelfx` as crisp PNG sprite sheets into `Assets/Resources/PixelFX/` (weather: rain streaks/splashes, wind lines, drifting leaves, lightning; combat: slashes, impacts, magic orbs, embers).
+- Build `WeatherSystem.cs` (Sunny, Breezy, Rainy — auto-waters crops!, Misty/Stormy twilight) using real `pixelfx` sheets.
+
 ### [PENDING] TASK-04: Night Progression — XP Essence Orbs, 3-Card Roguelite Level-Up, Summon Night & Action Audio (*Brotato / Hades*)
 - New files: `Assets/Scripts/Combat/UpgradeSystem.cs`, `Assets/Scripts/UI/UpgradeCardUI.cs`.
 - Defeated Rots drop magnetic glowing **Essence Orbs** (auto-pull toward player when close, musical chime!).

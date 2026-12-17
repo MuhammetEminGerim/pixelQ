@@ -15,8 +15,8 @@ Follow every rule in this document strictly. A technical director reviews your `
   - **Day:** Gather, farm multiple crops, discover rare forage/weather spawns, fill the **Collection Book (Doğa & Rot Defteri)** for permanent passive bonuses, craft weapons/charms/buffs at the Workbench.
   - **Night (Rot mode):** Escalating Rot waves drop XP/Essence gems → instant **3-card roguelite level-up choices** (*Brotato / Hades* feel) + rare seeds/relics that unlock new daytime content.
 - **Visual Style:**
-  - **Tilted 2.5D pixel-art perspective** rendered at `640×360` (`FilterMode.Point`, no MSAA/HDR) upscaled cleanly to full resolution, with **visible pixel sky, clouds, sun/moon, stars, and distant mountain/forest silhouettes** at the top of the frame.
-  - High-craft **pixel-art VFX** (inspired by / exported from `https://patch-gg.github.io/pixelfx/`): slash arcs, hit sparks, dash dust, harvest sparkles, weather particles — NOT just raw cubes.
+  - **Crisp HD-Pixel 2.5D perspective** rendered natively at full resolution (zero 360p mud/shimmer or Bayer dither noise by default; optional Retro 360p toggle in Settings) with **real `16×16` `FilterMode.Point` pixel-art surface textures** on terrain, water, foliage, bark, stone, and structures, plus **visible pixel sky, clouds, sun/moon, stars, and distant silhouettes** at the top of the frame.
+  - High-craft **pixel-art VFX** (using/importing from MIT-licensed `https://github.com/patch-gg/pixelfx`): slash arcs, hit sparks, dash bursts, harvest sparkles, weather (rain, wind, leaves, lightning).
 
 ---
 
