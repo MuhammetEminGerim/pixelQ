@@ -1,0 +1,91 @@
+# TASKS.md — Filiz Guided Development Roadmap
+
+> **Rule for OpenCode / DeepSeek:** Only execute the specific `TASK-XX` requested by the user. Always read `AGENTS.md` first and run the mandatory verification pipeline before finishing.
+
+---
+
+## Phase 1 — Visual Leap & Clean Foundation
+
+### [TODO] TASK-01: Fix HUD Overlap + Tilted 2.5D Sky Camera & Procedural Pixel Sky
+**Goal:** Immediately fix the broken bottom-right HUD overlap and upgrade the flat top-down camera into a vibrant **tilted 2.5D perspective camera** where the **pixel sky, sun/moon, stars, drifting clouds, and distant silhouettes** are clearly visible at the top ~20–25% of the screen.
+
+**Exact Requirements:**
+1. **Fix HUD Overlap (`Assets/Scripts/UI/GameUI.cs`):**
+   - In `DrawHud()`, the bottom-right control hints (`hx = vw - m - 840f` -> `x = 1054`) overlap hotbar slot 5 (`x = 666..1254`).
+   - Redesign the bottom-right hint box so it lives cleanly within `x = 1290..1894` (width ≤ 604) with concise, readable 2-line hints (or compact pill panel matching `ColPanel`) so there is at least `36px` horizontal gap from the hotbar. Also ensure bottom-left panel `hi` ends before `x = 630` (width ≤ 590).
+2. **Tilted 2.5D Perspective Camera (`Assets/Scripts/Core/GameBootstrap.cs` & `Assets/Scripts/Player/PlayerController.cs`):**
+   - Switch `Cam` from `orthographic = true` to **perspective**:
+     - `Cam.orthographic = false;`
+     - `Cam.fieldOfView = 45f;` (half-FOV `22.5°`)
+     - `Cam.nearClipPlane = 0.2f; Cam.farClipPlane = 150f;`
+     - Camera pitch **`14.5°`**, yaw **`35f`** (or `45f` — keep diagonal isometric charm; verify top ray `14.5° - 22.5° = -8°` points UP into open sky so top ~20–25% of the frame shows sky + horizon!).
+     - Camera target offset: `Vector3 lookTarget = cf + new Vector3(0f, 1.15f, 0f);`
+     - Camera position: `Cam.transform.position = lookTarget - camForward * 14.5f;`
+   - In `PlayerController.InputToWorld(Vector2 inp)`, compute ground-plane forward from `ct.forward` projected onto XZ (fallback to `ct.up` only if near-vertical) so WASD movement remains rock-solid at shallow camera pitch.
+   - Verify `ScreenToGround` raycasting and clicking on trees/tiles/crops still works accurately (including all 27 `-SelfTest` checks!).
+3. **New Module: `Assets/Scripts/World/SkyBackdrop.cs` (≤ 320 lines):**
+   - Create a dedicated `SkyBackdrop` MonoBehaviour initialized in `GameBootstrap.Start()` and updated in `Update()` using `DayNight` (`Clock`).
+   - **Sky Dome / Backdrop:** Follows camera position (XZ/Y) at distance `~95–120m` (always behind world geometry, rendered with `FilizUnlit` shader — unlit & unaffected by directional shadows).
+   - **Dynamic Sky Gradient:** Smooth vertical pixel-banded gradient texture (e.g. `1×64` or `16×64`, `FilterMode.Point`) updated by time of day:
+     - **Dawn (05:30–07:30):** warm apricot horizon → dusty rose → pale lavender zenith
+     - **Day (07:30–17:30):** bright soft cyan horizon → rich sky blue zenith
+     - **Dusk (17:30–20:15):** glowing amber/coral horizon → magenta-violet → deep twilight blue zenith
+     - **Night (20:15–05:30):** deep midnight indigo horizon → starry dark navy zenith (slightly eerie plum tint in `RotMode`)
+   - **Sun & Moon:** Crisp pixel-art square/stepped sun disc moving across the sky arc during day, crescent/glowing pixel moon at night.
+   - **Twinkling Stars:** 40–60 tiny pixel star quads visible at night/twilight, gently pulsing alpha/scale.
+   - **Drifting Pixel Clouds:** 10–14 layered blocky pixel clouds drifting slowly across the upper sky, tinted warm pink/gold at dawn/dusk and dark slate at night.
+   - **Distant Horizon Silhouette Ring:** Low-cost stepped distant pine-hill / mountain ring around the outside of the 44×44 world (`radius ~36–55m`) tinted to blend naturally with the horizon color so the world edge never looks like a floating slab.
+   - **Atmospheric Distance Fog:** Enable subtle linear fog in `DayNight.Apply()` (`RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 26f; RenderSettings.fogEndDistance = 72f;`) synced to the current horizon sky color (keeping sky backdrop unlit/unaffected by fog, or using a simple `FilizSky` shader with `Fog { Mode Off }` so the sky/sun/stars never wash out!).
+4. **Update Autoshot (`GameBootstrap.cs`):**
+   - Make sure `shots/02_morning.png`, `shots/04_dusk.png`, and `shots/05_night.png` clearly capture the new tilted 2.5D view with sky, clouds/stars, horizon, and fixed HUD.
+
+**Acceptance Criteria:**
+- Zero HUD overlap in all `shots/*.png`.
+- Sky gradient + clouds/sun (day/dusk) + moon/stars (night) + distant horizon silhouette clearly visible at the top ~20–25% of `02_morning.png`, `04_dusk.png`, `05_night.png`.
+- All `-SelfTest` checks PASS (0 FAIL, 0 exceptions) and `-PersistTest` PASS.
+
+---
+
+## Phase 2 — Hades / Brotato Combat Core & Pixel VFX
+
+### [PENDING] TASK-02: Snappy Combat Feel (Dash, Slash Arc, Hit-Stop, Knockback, Floating Damage Numbers)
+- New files: `Assets/Scripts/Combat/CombatSystem.cs`, `Assets/Scripts/Combat/DamageNumbers.cs`.
+- Space/Right-Click or Shift-tap **Dash** with brief i-frames, ghost trail, cooldown indicator.
+- Smooth directional/mouse-aimed melee cleave (wider arc, hits multiple Rots), crisp **hit-stop** (30–50ms micro-freeze), camera micro-shake, knockback, flash, and floating pixel damage numbers.
+- Rots become faster/more varied and spawn in rhythmic night waves (still zero-punishment on faint).
+
+### [PENDING] TASK-03: Pixel VFX System (`pixelfx`-Style Animated Sprite Effects)
+- New files: `Assets/Scripts/VFX/PixelVfxSystem.cs`, `Assets/Scripts/VFX/PixelVfxLibrary.cs` (plus optional `tools/import_pixelfx.py` or procedural frame-by-frame pixel sprite-sheet generator matching `patch-gg/pixelfx` quality).
+- Replace plain cube bursts with crisp animated billboard pixel-art VFX (`FilterMode.Point`): melee slash arc, hit sparks, dash dust puff, water splash, crop growth sparkle, harvest burst, campfire embers, Rot dissolve puff.
+
+### [PENDING] TASK-04: Night Progression — XP Essence Orbs & 3-Card Roguelite Level-Up System (*Brotato / Hades*)
+- New files: `Assets/Scripts/Combat/UpgradeSystem.cs`, `Assets/Scripts/UI/UpgradeCardUI.cs`.
+- Defeated Rots drop magnetic glowing **Essence Orbs** (auto-pull toward player when close, musical chime!).
+- Filling the Essence bar pauses combat cleanly and opens a sleek **3-Card Upgrade Picker** (1/2/3 keys or click) with synergies (e.g. Wider Cleave, Swift Dash, Chain Spark, Orbiting Wisp, Lifesteal Berry, Rapid Swing, Thorns Fence, Magnet Aura).
+- Level-up buffs last through the night run; rare **Rot Spores / Relics** carry over permanently to daytime camp progression.
+
+---
+
+## Phase 3 — Living World & Collection Loop
+
+### [PENDING] TASK-05: Living World — Weather System (Rain, Wind Leaves, Mist, Cloud Shadows) & Wildlife
+- New file: `Assets/Scripts/World/WeatherSystem.cs`.
+- Daily weather rolls (Sunny, Breezy, Rainy — rain auto-waters crops!, Misty twilight) with `pixelfx`-style rain streaks/splashes, drifting leaves, and moving ground cloud shadows.
+- Ambient critters (butterflies by day, fireflies/owls at night) that react to the player.
+
+### [PENDING] TASK-06: Multi-Crop Farming, Rare Foraging & Collection Book (*Doğa & Rot Defteri*)
+- New files: `Assets/Scripts/Core/CollectionSystem.cs`, `Assets/Scripts/UI/CollectionUI.cs`.
+- Expand from 1 crop (pumpkin) to 4–5 distinct crops & rare night-infused plants + wild mushrooms + Rot relics.
+- Press `C` (or HUD button) to open the **Collection Book**: every newly discovered item/creature unlocks a card and grants a small permanent passive bonus (+move speed, +luck, +crop yield, +essence magnet).
+
+### [PENDING] TASK-07: Real Workbench Crafting (Weapons, Charms, Cooked Buffs & Auto-Sprinkler)
+- New files: `Assets/Scripts/Core/CraftingSystem.cs`, `Assets/Scripts/UI/WorkbenchUI.cs`.
+- Interacting (`E`) with the Workbench opens a clean recipe menu: craft daytime food buffs for the night run, unlockable weapons (Scythe, Lantern Staff, Boomerang Sickle), and **Camp Sprinkler** (waters surrounding 3×3 crops automatically each morning).
+
+---
+
+## Phase 4 — Polish & Juice
+
+### [PENDING] TASK-08: Enemy Variety, Mini-Boss Moon Event & UI Visual Overhaul
+- Add 3 distinct Rot archetypes (Shambler, Leaper, Spore-Spitter) + periodic Blood/Amber Moon night challenge with big rare loot.
+- Polish HUD typography, icons, animations, and music transitions.
