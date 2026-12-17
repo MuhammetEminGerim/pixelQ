@@ -71,14 +71,22 @@
    - Pops upward with slight horizontal spread + scale bounce, white for normal hits (`2`), bright gold for 3rd-hit crits (`3!`), red for player damage (`-1`).
 3. **HUD Dash Cooldown Indicator (`Assets/Scripts/UI/GameUI.cs`):**
    - In `RotMode` (or always when dash is on cooldown), show a sleek compact **Dash ready/cooldown pip** neatly tucked beside the hearts under the top-left clock panel (zero overlap!).
-4. **Camp Visual Polish (`Assets/Scripts/Core/GameBootstrap.cs`):**
+4. **Wider Default Camera + Smooth Scroll-Wheel Zoom (`Assets/Scripts/Core/GameBootstrap.cs`, `Assets/Scripts/Player/PlayerController.cs`, `Assets/Scripts/Time/DayNight.cs`):**
+   - Pull the default camera distance back from `14.5f` to **`17.5f`** so the camp clearing and combat space feel comfortably spacious (not cramped).
+   - Add smooth **Mouse Scroll-Wheel Zoom** during `GameState.Playing` (when pointer is not over modal UI):
+     - `targetCamDist` clamped between **`11.5f` (cozy close-up)** and **`24.5f` (wide tactical view)**, default `17.5f`, smoothly damped (`Mathf.Lerp` / exponential damping) into `camDist`.
+     - Gently scale camera pitch from `13.5°` (close) to `17.0°` (far) — keeping default `17.5f` around `~15.0°` so the sky & horizon STILL remain clearly visible in the top ~18–25% of the frame!
+     - Scale linear fog distances smoothly with `camDist` (e.g. `fogStart = camDist + 13f`, `fogEnd = camDist + 58f`) so zooming out never fogs over the player or camp.
+     - In `PlayerController.HandleInput()`, reassign plain `Mouse ScrollWheel` to camera zoom (call `Game.AdjustZoom(wheel)`), and move scroll tool-switching to **`Shift + Scroll`** (keeping `1-5` keys and hotbar clicks unchanged).
+5. **Camp Visual Polish (`Assets/Scripts/Core/GameBootstrap.cs`):**
    - In `PlaceInitialCamp()`, move the initial `Tent` behind the camp center relative to the camera (e.g. `CampCell.x - 1, CampCell.y + 1` or `CampCell.x + 1, CampCell.y + 2` where it doesn't sit in front of the player at `CampCenter` — verify in `02_morning.png` that the player's full body & campfire are clearly visible without the tent roof blocking them, while keeping `PersistTest` cell `(22, 23)` and `SelfTest` intact!).
-5. **Localization & Self-Tests (`Cfg.cs`, `GameBootstrap.cs`):**
-   - Add TR+EN keys for dash hint (`hint_br_1` / `hint_br_2` updated within `604px`), crit/dash feedback.
-   - Add `SelfTest` checks for: `CombatSystem` initialized, `TryDash()` moves player safely & triggers cooldown + invuln, `CleaveAttack()` hits multiple Rots and spawns damage numbers, `hitStop` and `ShakeOffset` decay cleanly to 0.
+6. **Localization & Self-Tests (`Cfg.cs`, `GameBootstrap.cs`):**
+   - Add TR+EN keys for dash & zoom hints (`hint_br_1` / `hint_br_2` updated cleanly within `604px`), crit/dash feedback.
+   - Add `SelfTest` checks for: `CombatSystem` initialized, `TryDash()` moves player safely & triggers cooldown + invuln, `CleaveAttack()` hits multiple Rots and spawns damage numbers, `hitStop` and `ShakeOffset` decay cleanly to 0, and `AdjustZoom()` clamps cleanly within `11.5..24.5` while keeping sky visible at default zoom.
    - Capture a combat action moment in `shots/06_rot.png` (showing slash arc + floating damage numbers + Rots!).
 
 **Acceptance Criteria:**
+- Default camera feels comfortably spacious (`~17.5m`), scroll wheel smoothly zooms in/out (`11.5..24.5m`) without breaking sky visibility or raycast targeting.
 - Dash feels crisp, cannot clip walls, has clear visual trail + HUD pip.
 - Cleave hits multiple Rots with visible pixel slash arc, floating damage numbers, micro hit-stop, and camera micro-shake.
 - Player is clearly visible at camp (not hidden behind tent roof) in `02_morning.png`.
