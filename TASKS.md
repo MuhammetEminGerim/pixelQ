@@ -219,9 +219,55 @@
 - Pause Settings includes working `Retro Piksel` toggle (TR + EN).
 - Zero HUD overlap, 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
-### [PENDING] TASK-03D: Chunk-Streamed 256×256 Elevated World (Stepped Hills, Ramps, Cliffs, Deep Pond & Delta Save)
-- Refactor world into **`16×16` chunks across a `256×256` world** (~7× larger than 96×96, ~35× larger than original!) streaming active chunks around the player at locked 60 FPS, with **delta-only `SaveSystem`** so `save.json` stays tiny.
-- Add **true multi-level terrain elevation** (`height[]` stepped terraces: sunken pond basin, lowland meadow, mid pine ridges, high rocky Ancient Stone Circle plateau) with walkable **natural ramps/stairs** and vertical pixel-textured cliff faces!
+### [TODO] TASK-03D: Chunk-Streamed 256×256 Elevated World (Hills, Walkable Ramps, Cliffs, Sunken Lake, Tree Occlusion Fade & Delta Save)
+**Goal:** Expand the world to a massive, explorable **`256×256` chunk-streamed valley** (~36× larger than original, locked 60 FPS) with **true multi-level terrain elevation** (recessed lake basins, rolling ridges, high Ancient Stone Circle summit plateau, walkable sloped ramps, pixel-textured cliff walls), **camera-blocking tree occlusion fade**, and a fast **delta-only SaveSystem**.
+
+**Exact Requirements:**
+1. **Elevation & Slopes in `WorldGrid.cs` & `WorldBiomes.cs` (`Cfg.N = 256`, `Cfg.Border = 6`, `Cfg.ElevStep = 0.65f`):**
+   - Add `public byte[] height = new byte[N * N];` (`0..4`; **`h = 1` maps to `y = 0.0f`** so center camp stays at `y = 0f`! `h = 0` = `-0.55f` sunken lake bed with water surface at `-0.22f`; `h = 2` = `+0.65f`; `h = 3` = `+1.30f`; `h = 4` = `+1.95f`).
+   - Add `public byte[] rampDir = new byte[N * N];` (`0 = flat`, `1 = +X`, `2 = -X`, `3 = +Z`, `4 = -Z` ascending direction connecting `h` to `h + 1`).
+   - Add `public float HeightAt(float wx, float wz)` and `public float CellTopY(int ix, int iz)`:
+     - On flat cells returns `(height[i] - 1) * Cfg.ElevStep`.
+     - On ramp cells smoothly interpolates `0..1` along `rampDir` between `h` and `h + 1` so players, Rots, and shadows climb smoothly up/down slopes!
+   - Add cliff collision rule in `WorldGrid.CanStep(int x0, int z0, int x1, int z1)` / `CanMove(Vector3 from, Vector3 to, float r)`:
+     - Allow movement only if both endpoints are walkable (non-solid, non-Water) AND the height difference across the step is walkable (`<= 0.48f` — i.e., same elevation OR connected by a ramp!). Sheer cliff edges (`|dh| >= 1` without a ramp) cleanly block walking, dashing, and A* pathfinding!
+   - Upgrade `WorldBiomes.cs` (≤ 330 lines) for **`256×256`** multi-tier geography:
+     - **Center Camp Meadow** (`h=1`, `y=0`, clear around `CampCell = (128,128)`): cozy flat camp clearing with 4 winding dirt paths leading out.
+     - **SE Sunken Crystal Lake & Secondary Ponds** (`h=0`, recessed basin with `y = -0.22f` animated shimmering water, visible pixel shoreline banks, sandy cove, lilies & reeds).
+     - **NE High Rocky Plateau & Ancient Stone Circle Summit** (`h=2 → h=3`, `y = +1.30f`) connected by wide walkable **sloped dirt/stone ramps** (`rampDir != 0`, width 3–4 tiles) so you literally walk UP the hillside to the 6 glowing-rune monoliths overlooking the valley!
+     - **NW Rolling Pine & Mushroom Highlands** (`h=1..2`, stepped ridges with ramps, dense pine clusters, mushrooms).
+     - **SW Sunlit Wildflower Valley & Scenic Overlook Hill** (`h=1..2`, wide open kiting basin + gentle climbable overlook hill).
+     - Additional outer groves, small ponds, and rocky outcrops across the `256×256` expanse so exploring far from camp feels rewarding.
+2. **New Module `Assets/Scripts/World/ChunkWorldView.cs` (≤ 340 lines) + `WorldView.cs` integration:**
+   - Split the `256×256` world into **`16×16` chunks** (`16×16 = 256` chunks total).
+   - Stream active chunks within Chebyshev radius `3` (`7×7 = 49` active chunks = `112×112` visible tiles around player; deactivate beyond radius `4`). Build up to 2–3 new chunks per frame while walking; provide `EnsureImmediateAround(Vector3 pos)` for Start/Teleport/Autoshot/SelfTest so views are instantly ready!
+   - Each chunk generates:
+     - **Elevated Ground + Sloped Ramp Quads + Vertical Cliff-Wall Skirts** (`MatLib.OpaqueGrass` / `MatLib.OpaqueSoil` / `MatLib.OpaqueStone`) with world-proportional UVs so cliff walls show crisp 16×16 pixel stone/earth blocks and ZERO gaps!
+     - **Recessed Water Surface** (`y = -0.22f`) + lilies + animated shimmer quads (when chunk contains water).
+     - **Height-Placed Decor & Props/Objects** — every tree, rock, bush, crop, fence, structure, campfire, monolith, flower, and Rot sits cleanly at `Grid.HeightAt(x, z)`!
+   - Update `WorldView.RefreshCell(ix, iz)` to refresh only that cell's object/crop/soil at `Grid.HeightAt(...)` (and rebuild only that single chunk's mesh if terrain changed!).
+3. **3D Elevation-Aware Raycasting, Movement & Combat (`GameBootstrap.cs`, `PlayerController.cs`, `ZombieSystem.cs`, `CombatSystem.cs`, `PixelVfxSystem.cs`):**
+   - Update `GameBootstrap.ScreenToGround(Vector2, out Vector3)` to raymarch along `Ray r` against `Grid.HeightAt(p.x, p.z)` (with binary refinement) so clicking on hills, ramps, valleys, and trees at ANY elevation is 100% accurate!
+   - Update `PlayerController` (`Pos.y = Grid.HeightAt(Pos.x, Pos.z)` smoothly damped/snapped, `TryMove` enforces `CanMove` cliff-blocking, `PlanPathTo` checks `CanStep` so A* routes up ramps instead of trying to climb cliffs!), `ZombieSystem` (Rots follow `HeightAt` and obey cliff rules), and `GameBootstrap` camera `lookTarget` uses `Player.Pos.y` smoothly!
+   - Update `SkyBackdrop` silhouette ring (`86..112m`, `farClipPlane = 200f`) and `DayNight` fog so distant mountains frame the horizon cleanly even from `h=3` summits.
+4. **New Module `Assets/Scripts/World/TreeOcclusionFade.cs` (≤ 150 lines):**
+   - Every frame, check nearby active `Tree` renderers between `Cam.transform.position` and `Player.Pos + Vector3.up * 0.9f`.
+   - When a tree canopy blocks the camera-to-player sightline (`distToSegment < 1.45f` and tree is in front of player), smoothly switch its canopy renderer(s) to a cached translucent `MatLib.FoliageFade` material (`alpha ~0.26f`, using a lightweight transparent shader or `FilizGhost`-style vertex-color alpha shader with `PixelTextures.Foliage`) so the player is **NEVER hidden behind foreground trees**! Restore `MatLib.OpaqueFoliage` immediately when clear. Zero per-frame allocations!
+5. **Fast Delta-Only SaveSystem (`SaveSystem.cs`, `GameBootstrap.cs`):**
+   - Upgrade `SaveData` to `Version = 2` storing `gridSize = Cfg.N` and a compact `CellDelta[] deltas` list containing ONLY cells modified from the deterministic `WorldGrid.Generate(seed)` baseline!
+   - On load: regenerate base `WorldGrid.Generate(d.seed)`, then apply `d.deltas`. Keep backwards-compatible migration for v1 (`44×44` or `96×96`) saves cleanly centered into `256×256`!
+   - Keeps `save.json` tiny (a few KB) and instant (< 2ms) even on a `256×256` world.
+6. **Elevation-Shaded Minimap (`MinimapUI.cs`):**
+   - Downsample `256×256` cleanly into a `128×128` cached `FilterMode.Point` texture with subtle elevation brightness shading (darker basins, bright plateaus, crisp ramp/path/water visibility) + live player, campfire, and Rot dots.
+7. **Self-Tests & Visual Showcase (`GameBootstrap.cs`):**
+   - Add `SelfTest` checks verifying: `Cfg.N == 256`, multiple elevation tiers exist (`h=0,1,2,3`), ramps exist & `CanStep` climbs ramps while blocking sheer cliffs, `HeightAt` returns recessed pond `< 0` and summit `> 1.0`, `ChunkWorldView` streams active chunks (`active <= 64`, not all 256!), `TreeOcclusionFade` initializes cleanly, `SaveSystem` v2 delta save/load roundtrips cleanly + `-PersistTest` PASS!
+   - Update showcase screenshots (`shots/02_morning.png`, `11_pond.png`, `12_stone_circle.png`, `13_wildflower.png`) — and make sure `12_stone_circle.png` clearly shows the elevated stone-circle summit, cliff walls, and walkable ramp leading up!
+
+**Acceptance Criteria:**
+- Playable world is `256×256` streamed in `16×16` chunks at smooth 60 FPS (only nearby chunks active).
+- Visible multi-level elevation: sunken shimmering lake basin (`y < 0`), flat camp meadow (`y = 0`), mid ridges (`+0.65m`), high Ancient Stone Circle summit (`+1.30m`), crisp pixel cliff walls, and smoothly walkable sloped ramps.
+- Foreground trees blocking the player fade semi-transparent cleanly.
+- Delta `save.json` is fast and small; 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
 ### [PENDING] TASK-03E: Real `patch-gg/pixelfx` MIT Asset Importer + Living Weather System (Rain, Wind, Leaves, Lightning)
 - Import real MIT-licensed pixel-art animations from `https://github.com/patch-gg/pixelfx` as crisp PNG sprite sheets into `Assets/Resources/PixelFX/` (weather: rain streaks/splashes, wind lines, drifting leaves, lightning; combat: slashes, impacts, magic orbs, embers).
