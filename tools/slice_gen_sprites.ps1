@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 
 $code = @'
@@ -277,42 +277,74 @@ public static class SpriteSlicer
         }
     }
 
-    public static void PatchWalkFrames(string playerPngPath, Bitmap walkStrip, int pad)
+    public static void BuildZeroJitterWalkCol2(string playerPngPath)
     {
         Bitmap sheet;
         using (var tmp = new Bitmap(playerPngPath))
             sheet = new Bitmap(tmp);
 
-        int cellW = sheet.Width / 4, cellH = sheet.Height / 2;
-        var refBox = FindBox(sheet, 0, 0, cellW, cellH);
-        int refH = refBox.IsEmpty ? (cellH - pad * 2) : refBox.Height;
+        int cw = sheet.Width / 4, ch = sheet.Height / 2;
+        int col0X = 0;      // col 0 (Idle base: hat center 69, split between legs x=68)
+        int col1X = cw * 1; // col 1 (Walk A: aligned -1px left to match col 0 hat center!)
+        int col2X = cw * 2; // col 2 (Walk B: shear legs cleanly from col 0 base -> zero cuts, zero jitter!)
 
-        int[] xs = FindSplits(walkStrip, 2, true);
-        int[] ys = FindSplits(walkStrip, 1, false);
-
+        // Align col 1 horizontally by -1px so col 0 and col 1 heads match to 0.5px!
+        var c1Tmp = sheet.Clone(new Rectangle(col1X, 0, cw, ch), PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(sheet))
         {
-            g.InterpolationMode = InterpolationMode.NearestNeighbor;
-            g.PixelOffsetMode = PixelOffsetMode.Half;
-            g.SmoothingMode = SmoothingMode.None;
-            for (int c = 0; c < 2; c++)
-            {
-                var b = FindBox(walkStrip, xs[c], ys[0], xs[c + 1], ys[1]);
-                if (b.IsEmpty) continue;
-                int dstCol = c + 1;
-                g.CompositingMode = CompositingMode.SourceCopy;
-                using (var clearBrush = new SolidBrush(Color.Transparent))
-                    g.FillRectangle(clearBrush, dstCol * cellW, 0, cellW, cellH);
-                g.CompositingMode = CompositingMode.SourceOver;
-
-                double s = Math.Min((double)refH / b.Height, (cellW - pad * 2.0) / b.Width);
-                int dw = Math.Max(1, (int)Math.Round(b.Width * s));
-                int dh = Math.Max(1, (int)Math.Round(b.Height * s));
-                int dx = dstCol * cellW + (cellW - dw) / 2;
-                int dy = cellH - pad - dh;
-                g.DrawImage(walkStrip, new Rectangle(dx, dy, dw, dh), b, GraphicsUnit.Pixel);
-            }
+            g.CompositingMode = CompositingMode.SourceCopy;
+            using (var clearBrush = new SolidBrush(Color.Transparent))
+                g.FillRectangle(clearBrush, col1X, 0, cw, ch);
+            g.CompositingMode = CompositingMode.SourceOver;
+            g.DrawImage(c1Tmp, new Rectangle(col1X, 0, cw - 1, ch), new Rectangle(1, 0, cw - 1, ch), GraphicsUnit.Pixel);
         }
+        c1Tmp.Dispose();
+
+        // Build col 2 from col 0 with sheared opposite legs + fluttering scarf tail + subtle 1px lift:
+        // Upper body (y <= 104, and sword blade at y=105..110, x>=79) copied intact!
+        for (int y = 0; y < ch; y++)
+            for (int x = 0; x < cw; x++)
+                sheet.SetPixel(col2X + x, y, Color.Transparent);
+
+        for (int y = 0; y < ch; y++)
+            for (int x = 0; x < cw; x++)
+            {
+                bool isLegZone = (y >= 105 && x < 81) || (y >= 111);
+                if (!isLegZone)
+                {
+                    int sy = (x < 40 && y >= 50 && y <= 76) ? Math.Max(0, y - 2) : y;
+                    Color c = sheet.GetPixel(col0X + x, sy);
+                    if (c.A > 0) sheet.SetPixel(col2X + x, y, c);
+                }
+            }
+
+        // Shear RIGHT leg (x >= 68 in legZone) backward-left & lifted up first (rear leg)
+        for (int y = 105; y < ch; y++)
+            for (int x = 68; x < cw; x++)
+            {
+                if (y <= 110 && x >= 81) continue; // protect sword tip
+                Color c = sheet.GetPixel(col0X + x, y);
+                if (c.A == 0) continue;
+                double t = (y - 105) / 18.0;
+                int tx = x - (int)Math.Round(t * 12.0);
+                int ty = y - (int)Math.Round(t * 3.0);
+                if (tx >= 0 && tx < cw && ty >= 105 && ty < ch)
+                    sheet.SetPixel(col2X + tx, ty, c);
+            }
+
+        // Shear LEFT leg (x < 68 in legZone) forward-right & planted (front leg drawn over rear)
+        for (int y = 105; y < ch; y++)
+            for (int x = 0; x < 68; x++)
+            {
+                Color c = sheet.GetPixel(col0X + x, y);
+                if (c.A == 0) continue;
+                double t = (y - 105) / 18.0;
+                int tx = x + (int)Math.Round(t * 12.0);
+                int ty = y;
+                if (tx >= 0 && tx < cw && ty >= 105 && ty < ch && !(ty <= 110 && tx >= 81))
+                    sheet.SetPixel(col2X + tx, ty, c);
+            }
+
         sheet.Save(playerPngPath, ImageFormat.Png);
         sheet.Dispose();
     }
@@ -324,13 +356,11 @@ Add-Type -TypeDefinition $code -ReferencedAssemblies System.Drawing
 $brain = "C:\Users\Emin\.gemini\antigravity\brain\85b9e13c-ed6a-4f1f-bc15-1e3c1588f5aa"
 $out = "Assets\Resources\Sprites"
 
-# 1. Player (4x2 -> 512x256, uniform scale + distinct opposite walk strides in col 1 & 2)
+# 1. Player (4x2 -> 512x256, uniform scale + zero-jitter opposite stride in col 2)
 $pBmp = [SpriteSlicer]::KeyMagenta("$brain\gen_player_sheet_1797588091963.jpg", $true)
 [SpriteSlicer]::RepackSheet($pBmp, 4, 2, 128, 128, $true, 4, "$out\player.png", $null)
 $pBmp.Dispose()
-$wBmp = [SpriteSlicer]::KeyMagenta("$brain\gen_player_walk_opposite_v3_1797589386093.jpg", $true)
-[SpriteSlicer]::PatchWalkFrames("$out\player.png", $wBmp, 4)
-$wBmp.Dispose()
+[SpriteSlicer]::BuildZeroJitterWalkCol2("$out\player.png")
 
 # 2. Rot (4x1 -> 512x128, uniform scale, strict pure-magenta key so lilac highlights stay solid!)
 $rBmp = [SpriteSlicer]::KeyMagenta("$brain\gen_rot_sheet_1797588104308.jpg", $false, $true)

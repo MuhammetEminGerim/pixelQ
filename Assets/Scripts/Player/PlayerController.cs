@@ -216,7 +216,7 @@ namespace Filiz
         void WalkAnim(float dt, float speed, Vector3 dir)
         {
             moving = true;
-            walkPhase += dt * speed * 2.55f;
+            walkPhase += dt * speed * 1.95f;
             float targetYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
             Yaw = Mathf.MoveTowardsAngle(Yaw, targetYaw, 760f * dt);
             // ayak tozu
@@ -1088,7 +1088,7 @@ namespace Filiz
                 row = 0;
             }
 
-            float bob = moving ? Mathf.Abs(Mathf.Sin(walkPhase)) * 0.08f : Mathf.Sin(Time.time * 2.2f) * 0.012f;
+            float bob = moving ? Mathf.Abs(Mathf.Sin(walkPhase)) * 0.05f : Mathf.Sin(Time.time * 2.2f) * 0.012f;
             visual.localPosition = new Vector3(0f, bob, 0f);
             Color em = hurt ? new Color(Flash * 0.55f, Flash * 0.2f, Flash * 0.15f, 0f) : Color.black;
             PixelSprites.SetCell(playerSpriteR, col, row, 4, 2, playerFlipX, Color.white, em);
