@@ -23,6 +23,7 @@ Shader "Filiz/SkySprite"
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
+            float4 _MainTex_ST;
             fixed4 _BaseColor;
             fixed4 _Emission;
 
@@ -44,7 +45,7 @@ Shader "Filiz/SkySprite"
             {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.uv = v.uv;
+                o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.color = v.color;
                 return o;
             }

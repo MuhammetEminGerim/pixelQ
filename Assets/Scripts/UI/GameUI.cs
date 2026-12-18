@@ -261,6 +261,8 @@ namespace Filiz
             float hurt = g.Player != null ? Mathf.Clamp01(g.Player.Flash) : 0f;
             float red = Mathf.Max(hurt * 0.28f, ScreenFlash * 0.45f);
             if (red > 0.001f) DrawTex(new Rect(0, 0, vw, vh), new Color(0.9f, 0.15f, 0.12f, red));
+            float wflash = WeatherSystem.I != null ? WeatherSystem.I.LightningFlash : 0f;
+            if (wflash > 0.001f) DrawTex(new Rect(0, 0, vw, vh), new Color(0.82f, 0.9f, 1f, wflash * 0.12f));
 
             switch (g.State)
             {
@@ -370,15 +372,18 @@ namespace Filiz
             if (g.Player == null || g.Clock == null) return;
             float m = 26f;
 
-            // sol üst: zaman
-            Rect clock = new Rect(m, m, 350f, 100f);
+            // sol üst: zaman + hava durumu
+            Rect clock = new Rect(m, m, 350f, 122f);
             Panel(clock, ColPanel);
             Lbl(new Rect(clock.x + 22f, clock.y + 10f, 200f, 44f), Loc.F("day", g.Clock.day), 34, ColText, TextAnchor.MiddleLeft, true);
             int hh = Mathf.FloorToInt(g.Clock.hour);
             int mm = Mathf.FloorToInt((g.Clock.hour - hh) * 60f);
             string phase = g.Clock.IsNight ? Loc.T("phase_night") : Loc.T("phase_day");
             string mode = Loc.T(g.RotMode ? "mode_rot" : "mode_chill");
-            Lbl(new Rect(clock.x + 22f, clock.y + 54f, 320f, 34f), string.Format("{0:00}:{1:00}  ·  {2}  ·  {3}", hh, mm, phase, mode), 22, ColDim);
+            Lbl(new Rect(clock.x + 22f, clock.y + 54f, 320f, 28f), string.Format("{0:00}:{1:00}  ·  {2}  ·  {3}", hh, mm, phase, mode), 22, ColDim);
+            WeatherKind wk = g.Weather != null ? g.Weather.Current : WeatherKind.Sunny;
+            string wkey = wk == WeatherKind.Breezy ? "w_breezy" : wk == WeatherKind.Rainy ? "w_rainy" : wk == WeatherKind.Stormy ? "w_stormy" : "w_sunny";
+            Lbl(new Rect(clock.x + 22f, clock.y + 84f, 300f, 30f), Loc.T(wkey), 20, wk == WeatherKind.Stormy ? ColRed : wk == WeatherKind.Rainy ? ColBlue : ColDim);
             // gün/gece noktasi
             Color sunCol = g.Clock.IsNight ? new Color(0.6f, 0.72f, 1f, 1f) : new Color(1f, 0.84f, 0.42f, 1f);
             DrawTex(new Rect(clock.xMax - 44f, clock.y + 24f, 20f, 20f), sunCol);

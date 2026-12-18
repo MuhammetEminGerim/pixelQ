@@ -12,7 +12,7 @@ namespace Filiz
         public const int HighlandDX = 48, HighlandDZ = 48;
         public const int FlowerDX = -52, FlowerDZ = -50;
         public const int MonolithCount = 6;
-        const float PondBaseR = 17f, PondNoiseR = 4.5f, CircleRadius = 5.2f;
+        const float PondBaseR = 17.5f, PondNoiseR = 4.5f, CircleRadius = 5.2f;
         // ek goller: dx, dz, yaricap (kamptan goreli)
         static readonly int[] Ponds = { -34, -66, 6, 76, 4, 7, -6, 82, 7, -86, 20, 8, 16, -86, 7 };
 
@@ -51,7 +51,7 @@ namespace Filiz
         {
             int dx = ix - (Cfg.CampCell.x + PondDX), dz = iz - (Cfg.CampCell.y + PondDZ);
             float d = Mathf.Sqrt(dx * dx + dz * dz);
-            float n = Mathf.PerlinNoise(ix * 0.21f + 17.3f, iz * 0.21f + 4.2f);
+            float n = Mathf.PerlinNoise(ix * 0.13f + 17.3f, iz * 0.13f + 4.2f);
             return PondBaseR + n * PondNoiseR + (d < 0.01f ? 0.4f : 0f);
         }
 
@@ -119,11 +119,17 @@ namespace Filiz
                 float t = s / 170f, u = 1f - t;
                 Vector2 p = u * u * p0 + 2f * u * t * ctrl + t * t * p2;
                 int ix = Mathf.RoundToInt(p.x), iz = Mathf.RoundToInt(p.y);
-                if (!g.InPlay(ix, iz)) continue;
-                int i = g.Idx(ix, iz);
-                if (g.terrain[i] == Terrain.Water) continue;
-                g.terrain[i] = Terrain.Path;
-                g.obj[i] = ObjType.None; g.hp[i] = 0;
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int jx = ix + dx, jz = iz + dz;
+                        if (!g.InPlay(jx, jz)) continue;
+                        if (dx * dx + dz * dz > 1.55f + Cfg.Hash01(jx, jz, 404) * 0.45f) continue;
+                        int i = g.Idx(jx, jz);
+                        if (g.terrain[i] == Terrain.Water || g.obj[i] != ObjType.None || IsMonolithCell(jx, jz)) continue;
+                        g.terrain[i] = Terrain.Path;
+                        g.obj[i] = ObjType.None; g.hp[i] = 0;
+                    }
             }
         }
 

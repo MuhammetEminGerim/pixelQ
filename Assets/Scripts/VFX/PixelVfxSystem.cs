@@ -21,6 +21,7 @@ namespace Filiz
             public Quaternion rot;
             public int frame;
             public Texture2D[] frames;
+            public PixelFxAsset.Clip clip;
         }
 
         Item[] pool;
@@ -107,6 +108,7 @@ namespace Filiz
             }
             chosen.active = true;
             chosen.kind = kind;
+            chosen.clip = null;
             chosen.frames = PixelVfxLibrary.Frames(kind);
             chosen.t = 0f;
             chosen.frame = -1;
@@ -126,7 +128,11 @@ namespace Filiz
             Item it = Acquire(kind);
             it.billboard = true;
             it.mirror = 1f;
-            it.scale = Mathf.Max(0.05f, scale);
+            float s = Mathf.Max(0.05f, scale);
+            if (kind == VfxKind.WaterSplash) { it.clip = PixelFxAsset.Get("water/rain-splash"); if (it.clip != null) s *= 0.72f; }
+            else if (kind == VfxKind.HarvestSparkle) { it.clip = PixelFxAsset.Get("nature/healing-bloom"); if (it.clip != null) s *= 1.15f; }
+            else if (kind == VfxKind.RotPop) { it.clip = PixelFxAsset.Get("nature/spore-burst"); if (it.clip != null) s *= 1.20f; }
+            it.scale = s;
             it.life = Mathf.Max(0.02f, duration);
             it.tint = tint;
             it.tr.position = pos;
@@ -138,9 +144,10 @@ namespace Filiz
             Item it = Acquire(VfxKind.SlashArc);
             it.billboard = false;
             it.mirror = flip ? -1f : 1f;
-            it.scale = crit ? 3.15f : 2.9f;
-            it.life = 0.22f;
-            it.tint = crit ? new Color(1f, 0.82f, 0.32f, 1f) : new Color(0.78f, 0.96f, 1f, 1f);
+            it.clip = PixelFxAsset.Get(crit ? "melee/heavy-cleave" : "melee/sword-slash");
+            it.scale = it.clip != null ? (crit ? 2.55f : 2.35f) : (crit ? 3.15f : 2.9f);
+            it.life = crit ? 0.30f : 0.24f;
+            it.tint = crit ? new Color(1f, 0.82f, 0.32f, 1f) : new Color(0.84f, 0.97f, 1f, 1f);
             // TASK-04A: align slash plane 1:1 with the fixed 55-deg top-down orthographic camera
             it.rot = GameBootstrap.I != null && GameBootstrap.I.Cam != null
                 ? GameBootstrap.I.Cam.transform.rotation
@@ -172,19 +179,33 @@ namespace Filiz
         void Apply(Item it)
         {
             float k = Mathf.Clamp01(it.t / it.life);
-            int f = Mathf.Min(it.frames.Length - 1, (int)(k * it.frames.Length));
+            bool useClip = it.clip != null;
             bool isSlash = it.kind == VfxKind.SlashArc;
+            int minF = useClip && isSlash && it.clip.frames > 8 ? 1 : 0;
+            int f = useClip
+                ? Mathf.Clamp(minF + (int)(k * (it.clip.frames - minF)), minF, it.clip.frames - 1)
+                : Mathf.Min(it.frames.Length - 1, (int)(k * it.frames.Length));
             float pop = isSlash ? 0.92f + 0.16f * Mathf.SmoothStep(0f, 1f, k) : 0.72f + 0.46f * Mathf.SmoothStep(0f, 1f, k);
             float s = it.scale * pop;
+            float aspect = useClip && it.clip.frameH > 0 ? (float)it.clip.frameW / it.clip.frameH : 1f;
             if (isSlash) it.tr.rotation = it.rot;
             else if (GameBootstrap.I != null && GameBootstrap.I.Cam != null) it.tr.rotation = GameBootstrap.I.Cam.transform.rotation;
-            it.tr.localScale = new Vector3(s * it.mirror, s, 1f);
-            float alpha = it.tint.a * Mathf.Clamp01((1f - k) * (isSlash ? 4.5f : 6f));
+            it.tr.localScale = new Vector3((useClip ? s : s * it.mirror) * aspect, s, 1f);
+            float alpha = it.tint.a * Mathf.Clamp01((1f - k) * (isSlash ? 2.6f : 6f));
             it.frame = f;
             Color c = it.tint;
             c.a = alpha;
             Color e = new Color(it.tint.r * 0.16f, it.tint.g * 0.16f, it.tint.b * 0.16f, 0f);
-            it.mpb.SetTexture("_MainTex", it.frames[f]);
+            if (useClip)
+            {
+                it.mpb.SetTexture("_MainTex", it.clip.tex);
+                it.mpb.SetVector("_MainTex_ST", PixelFxAsset.FrameST(it.clip, f, it.mirror));
+            }
+            else
+            {
+                it.mpb.SetTexture("_MainTex", it.frames[f]);
+                it.mpb.SetVector("_MainTex_ST", new Vector4(1f, 1f, 0f, 0f));
+            }
             it.mpb.SetColor("_BaseColor", c);
             it.mpb.SetColor("_Emission", e);
             it.mr.SetPropertyBlock(it.mpb);

@@ -194,7 +194,7 @@ namespace Filiz
                         {
                             float lx2 = (Cfg.Hash01(ix, iz, seed + 701) - 0.5f) * 0.45f;
                             float lz2 = (Cfg.Hash01(ix, iz, seed + 702) - 0.5f) * 0.45f;
-                            float sz = 0.55f + Cfg.Hash01(ix, iz, seed + 704) * 0.25f;
+                            float sz = 0.78f;
                             GameObject lily = PixelSprites.CreateFlatCard("Lily", decorRoot, PixelSprites.Nature, 3, 1, 4, 2, sz, sz * 0.9f,
                                 true, Cfg.Hash01(ix, iz, seed + 705) * 360f);
                             lily.transform.localPosition = new Vector3(c0.x + lx2, 0.022f, c0.z + lz2);
@@ -207,6 +207,7 @@ namespace Filiz
                     float r = Cfg.Hash01(ix, iz, seed + 201);
                     float density = dc < 4.6f ? 0.20f : bio == Biome.Wildflower ? 0.34f : bio == Biome.PineGrove ? 0.20f
                         : bio == Biome.Highland ? 0.13f : bio == Biome.Pond ? 0.22f : 0.21f;
+                    density *= 1.22f;
                     if (r > density) continue;
                     float rr = Cfg.Hash01(ix, iz, seed + 307);
                     float ox = (Cfg.Hash01(ix, iz, 7) - 0.5f) * 0.66f, oz = (Cfg.Hash01(ix, iz, 8) - 0.5f) * 0.66f;
@@ -219,7 +220,7 @@ namespace Filiz
                         {
                             float rx = (Cfg.Hash01(ix, iz, 70 + k) - 0.5f) * 0.32f;
                             float rz = (Cfg.Hash01(ix, iz, 76 + k) - 0.5f) * 0.22f;
-                            GameObject reeds = PixelSprites.CreateCard("Reeds", decorRoot, PixelSprites.Nature, 2, 1, 4, 2, 0.66f, 0.66f, true, false);
+                            GameObject reeds = PixelSprites.CreateCard("Reeds", decorRoot, PixelSprites.Nature, 2, 1, 4, 2, 0.82f, 0.82f, true, false);
                             reeds.transform.localPosition = c + new Vector3(rx, 0f, rz);
                         }
                     }
@@ -242,7 +243,7 @@ namespace Filiz
                             int fcol = (int)(Cfg.Hash01(ix, iz, 30 + k) * 3f) % 3;
                             float fx = k == 0 ? 0f : 0.16f;
                             float fz = k == 0 ? 0f : -0.12f;
-                            GameObject fl = PixelSprites.CreateCard("Flower", decorRoot, PixelSprites.Decor, fcol, 0, 4, 2, 0.30f, 0.30f, true, false);
+                            GameObject fl = PixelSprites.CreateCard("Flower", decorRoot, PixelSprites.Decor, fcol, 0, 4, 2, 0.38f, 0.38f, true, false);
                             fl.transform.localPosition = c + new Vector3(fx, 0.001f, fz);
                         }
                     }
@@ -254,7 +255,7 @@ namespace Filiz
                             int tcol = 1 + (k % 3);
                             float bx = k == 0 ? 0f : (Cfg.Hash01(ix, iz, 50 + k) - 0.5f) * 0.32f;
                             float bz = k == 0 ? 0f : (Cfg.Hash01(ix, iz, 56 + k) - 0.5f) * 0.32f;
-                            GameObject tf = PixelSprites.CreateCard("Tuft", decorRoot, PixelSprites.Decor, tcol, 1, 4, 2, 0.28f, 0.28f, true, false);
+                            GameObject tf = PixelSprites.CreateCard("Tuft", decorRoot, PixelSprites.Decor, tcol, 1, 4, 2, 0.34f, 0.34f, true, false);
                             tf.transform.localPosition = c + new Vector3(bx, 0f, bz);
                         }
                     }

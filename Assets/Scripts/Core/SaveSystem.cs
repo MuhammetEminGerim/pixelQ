@@ -21,6 +21,7 @@ namespace Filiz
         public int day;
         public float hour;
         public bool rotMode;
+        public int weather;
         // Legacy v1 full arrays (null in compact v2 files; hydrated on Load for callers).
         public int[] terrain;
         public int[] obj;
@@ -168,7 +169,7 @@ namespace Filiz
             WorldGrid b = Baseline(src.seed);
             var d = new SaveData
             {
-                version = SaveData.Version, seed = src.seed, day = src.day, hour = src.hour, rotMode = src.rotMode,
+                version = SaveData.Version, seed = src.seed, day = src.day, hour = src.hour, rotMode = src.rotMode, weather = src.weather,
                 gridSize = Cfg.N, wood = src.wood, stone = src.stone, fiber = src.fiber, seedCount = src.seedCount, cropCount = src.cropCount,
                 harvested = src.harvested, built = src.built, killed = src.killed, chopped = src.chopped,
                 px = src.px, pz = src.pz, yaw = src.yaw, hpPlayer = src.hpPlayer,
@@ -198,7 +199,7 @@ namespace Filiz
             var fresh = Baseline(old.seed);
             var d = new SaveData
             {
-                version = SaveData.Version, seed = old.seed, day = old.day, hour = old.hour, rotMode = old.rotMode,
+                version = SaveData.Version, seed = old.seed, day = old.day, hour = old.hour, rotMode = old.rotMode, weather = old.weather,
                 wood = old.wood, stone = old.stone, fiber = old.fiber, seedCount = old.seedCount, cropCount = old.cropCount,
                 harvested = old.harvested, built = old.built, killed = old.killed, chopped = old.chopped,
                 px = old.px, pz = old.pz, yaw = old.yaw, hpPlayer = old.hpPlayer,

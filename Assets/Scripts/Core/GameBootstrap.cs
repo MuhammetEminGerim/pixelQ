@@ -47,6 +47,7 @@ namespace Filiz
         public SkyBackdrop Sky;
         public CombatSystem Combat;
         public PixelVfxSystem Vfx;
+        public WeatherSystem Weather;
         public MinimapUI Minimap;
 
         public const float CamLift = 1.15f;
@@ -164,6 +165,8 @@ namespace Filiz
             Combat.Init(this, Player, Zombies, Grid);
             Vfx = new GameObject("PixelVfx").AddComponent<PixelVfxSystem>();
             Vfx.Init(this);
+            Weather = new GameObject("Weather").AddComponent<WeatherSystem>();
+            Weather.Init(this);
             // TASK-04A: SkyBackdrop disabled/skipped in 2D top-down ortho mode
             Sky = null;
 
@@ -347,6 +350,7 @@ namespace Filiz
             d.day = Clock.day;
             d.hour = Clock.hour;
             d.rotMode = RotMode;
+            d.weather = Weather != null ? (int)Weather.Current : 0;
             SaveSystem.BuildDeltas(d, Grid); // v2: yalnizca taban dunyadan farkli hucreler
             d.wood = Inv.wood;
             d.stone = Inv.stone;
@@ -419,6 +423,7 @@ namespace Filiz
             Clock.day = Mathf.Max(1, d.day);
             Clock.SetHour(d.hour);
             View.RebuildAll();
+            if (Weather != null) Weather.SetWeather((WeatherKind)Mathf.Clamp(d.weather, 0, 3), true);
             Vector3 p = new Vector3(d.px, 0f, d.pz);
             if (!Grid.CanStand(p)) p = CampSpawnPoint();
             Player.CancelBuild();
@@ -595,6 +600,7 @@ namespace Filiz
                 int i = changed[k];
                 View.RefreshCell(i % Cfg.N, i / Cfg.N);
             }
+            if (Weather != null) Weather.OnNewDay(WorldSeed, Clock.day);
             if (r.grown + r.matured > 0) Sfx("grow");
             if (!fromSleep)
             {
@@ -776,6 +782,7 @@ namespace Filiz
             Cam.transform.rotation = Quaternion.Euler(Cfg.TopDownPitch, 0f, 0f);
             Vector3 shake = Combat != null ? Combat.ShakeOffset : Vector3.zero;
             Cam.transform.position = lookTarget - camForward * Cfg.CamDistance + shake;
+            if (Weather != null) Weather.Tick(dt);
         }
 
         // ------------------------------------------------------------------ kalicilik testi (kaydet -> sahneyi yeniden yükle -> devam et)
@@ -1213,6 +1220,38 @@ namespace Filiz
                 }
             }
             Check(ref pass, ref fail, libOk, "PixelVfxLibrary built 7 VfxKind frame sets (Point+Clamp, 6/7 frames, 24/32px)");
+            bool fxOk = PixelFxAsset.AllIds.Length == 12;
+            int fxCount = 0;
+            for (int fi = 0; fi < PixelFxAsset.AllIds.Length; fi++)
+            {
+                PixelFxAsset.Clip clip = PixelFxAsset.Get(PixelFxAsset.AllIds[fi]);
+                if (clip == null || clip.tex == null || clip.frames <= 0 || clip.cols <= 0 || clip.rows <= 0
+                    || clip.tex.filterMode != FilterMode.Point || clip.tex.wrapMode != TextureWrapMode.Clamp) { fxOk = false; continue; }
+                fxCount++;
+            }
+            Check(ref pass, ref fail, fxOk && fxCount == 12, "PixelFxAsset loads all 12 pixelFX sheets (Point+Clamp, frames>0) count=" + fxCount);
+            var slashClip = PixelFxAsset.Get("melee/sword-slash");
+            Vector4 mst = PixelFxAsset.FrameST(slashClip, 0, -1f);
+            Check(ref pass, ref fail, slashClip != null && Mathf.Abs(mst.x + 1f / slashClip.cols) < 0.001f && Mathf.Abs(mst.z - 1f / slashClip.cols) < 0.001f,
+                "PixelFxAsset mirror UV slice clean (cols=" + (slashClip != null ? slashClip.cols : 0) + ")");
+            Vector2Int wc = new Vector2Int(Cfg.CampCell.x + 4, Cfg.CampCell.y - 2);
+            int widx = Grid.Idx(wc.x, wc.y);
+            Terrain wTer = Grid.terrain[widx]; ObjType wObj = Grid.obj[widx]; byte wCrop = Grid.crop[widx]; bool wWat = Grid.watered[widx];
+            Grid.obj[widx] = ObjType.None; Grid.terrain[widx] = Terrain.Tilled; Grid.crop[widx] = 0; Grid.watered[widx] = false;
+            View.RefreshCell(wc.x, wc.y);
+            bool wOk = Weather != null;
+            if (wOk)
+            {
+                Weather.SetWeather(WeatherKind.Sunny, true); wOk &= Weather.Current == WeatherKind.Sunny;
+                Weather.SetWeather(WeatherKind.Breezy, true); wOk &= Weather.Current == WeatherKind.Breezy;
+                Weather.SetWeather(WeatherKind.Rainy, true); wOk &= Weather.Current == WeatherKind.Rainy && Grid.watered[widx];
+                Weather.SetWeather(WeatherKind.Stormy, true); wOk &= Weather.Current == WeatherKind.Stormy;
+                wOk &= Weather.RollDailyWeather(WorldSeed, 1) == WeatherKind.Sunny && Weather.RollDailyWeather(WorldSeed, 5) == Weather.RollDailyWeather(WorldSeed, 5);
+                Weather.SetWeather(WeatherKind.Sunny, true);
+            }
+            Check(ref pass, ref fail, wOk, "WeatherSystem cycles Sunny->Breezy->Rainy(auto-water)->Stormy + deterministic roll");
+            Grid.terrain[widx] = wTer; Grid.obj[widx] = wObj; Grid.crop[widx] = wCrop; Grid.watered[widx] = wWat;
+            View.RefreshCell(wc.x, wc.y);
             int vBefore = Vfx != null ? Vfx.ActiveCount : -1;
             PixelVfxSystem.Play(VfxKind.HitSpark, Player.Pos + Vector3.up, Color.white, 1.2f, 0.14f);
             PixelVfxSystem.Play(VfxKind.WaterSplash, Player.Pos + Vector3.up, Color.white, 1.2f, 0.14f);
@@ -1247,6 +1286,7 @@ namespace Filiz
             Clock.day = 5; Clock.SetHour(14.25f);
             RotMode = true;
             Player.Hp = 3;
+            if (Weather != null) Weather.SetWeather(WeatherKind.Rainy, true);
             bool saved = SaveGame();
             string rawSave = File.Exists(SaveSystem.SavePath) ? File.ReadAllText(SaveSystem.SavePath) : "";
             var rawData = string.IsNullOrEmpty(rawSave) ? null : JsonUtility.FromJson<SaveData>(rawSave);
@@ -1258,6 +1298,8 @@ namespace Filiz
             LoadFromSave(ld);
             Check(ref pass, ref fail, saved && ld != null && Grid.terrain[ui] == Terrain.Tilled && Grid.crop[ui] == 2 && Grid.watered[ui]
                 && Inv.wood == 7 && Inv.seed == 3 && Inv.stone == 4 && Inv.fiber == 5 && Inv.crop == 6, "save/load restores grid & inventory");
+            Check(ref pass, ref fail, ld != null && ld.weather == (int)WeatherKind.Rainy && Weather != null && Weather.Current == WeatherKind.Rainy, "save/load preserves weather");
+            if (Weather != null) Weather.SetWeather(WeatherKind.Sunny, true);
             Check(ref pass, ref fail, deltaSmall, "v2 save is delta-only & compact (bytes=" + rawSave.Length + " deltas=" + (rawData != null && rawData.deltas != null ? rawData.deltas.Length : -1) + ")");
             Check(ref pass, ref fail, Clock.day == 5 && Mathf.Abs(Clock.hour - 14.25f) < 0.01f && RotMode && Player.Hp == 3 && Stats.built == 2 && Stats.harvested == 3 && State == GameState.Playing, "save/load restores clock, mode, hp, stats");
             Check(ref pass, ref fail, View.HasCropVisual(uc.x, uc.y), "save/load rebuilds crop visuals");
@@ -1464,7 +1506,7 @@ namespace Filiz
             Zombies.DebugSpawn(Player.Pos + fwd * 2.0f);
             yield return new WaitForSecondsRealtime(0.7f);
             if (Combat != null) Combat.CleaveAttack(Player.Pos + fwd * 1.7f);
-            yield return new WaitForSecondsRealtime(0.20f);
+            yield return new WaitForSecondsRealtime(0.06f);
             yield return Shot("06_rot.png");
 
             // insa modu
@@ -1520,6 +1562,19 @@ namespace Filiz
             Player.Teleport(spot); Focus = Player.Pos;
             yield return new WaitForSecondsRealtime(1.2f);
             yield return Shot("13_wildflower.png");
+
+            // TASK-04B: 14_rain — yagmur + gun batimi kampi (otomatik sulanan ekinler + ates)
+            Clock.SetHour(17.6f);
+            Player.Teleport(CampSpawnPoint());
+            Focus = Player.Pos;
+            targetCamDist = camDist = saveDist;
+            AutoFarm(camp.x - 1, camp.y, 4, false);
+            AutoFarm(camp.x - 1, camp.y + 1, 3, false);
+            AutoFarm(camp.x - 2, camp.y, 2, false);
+            AutoFarm(camp.x - 2, camp.y + 1, 1, false);
+            if (Weather != null) Weather.SetWeather(WeatherKind.Rainy, true);
+            yield return new WaitForSecondsRealtime(1.5f);
+            yield return Shot("14_rain.png");
 
             yield return new WaitForSecondsRealtime(0.3f);
             Application.Quit();

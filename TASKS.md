@@ -274,7 +274,7 @@
 - Fixed 55° orthographic 3/4 top-down camera with smooth scroll zoom (`4.6..11.0`), crisp HUD, zero overlap.
 - 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
-### [IN_PROGRESS] TASK-04B: Real `patch-gg/pixelfx` VFX + Living Weather System + Concept-1 World Lushness
+### [DONE] TASK-04B: Real `patch-gg/pixelfx` VFX + Living Weather System + Concept-1 World Lushness
 **Goal:** Wire the already-exported MIT `Assets/Resources/PixelFX/` sprite sheets + upgraded `Assets/Resources/Sprites/` sheets into Unity, build a full `WeatherSystem` (Sunny / Breezy / Rainy / Stormy), and widen/smooth paths & prop scales so the live game matches our Concept 1 (*Stardew* × *Hades/Brotato*) quality target.
 > **NOTE:** `Assets/Resources/PixelFX/` (12 PNG + JSON sprite sheets) and `Assets/Resources/Sprites/*.png` are ALREADY generated and committed on disk. Do NOT run `export_pixelfx.mjs` or `make_sprites.py`.
 

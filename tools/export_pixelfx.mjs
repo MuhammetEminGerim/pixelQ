@@ -31,8 +31,8 @@ const EXPORTS = [
   { id: "melee/heavy-cleave", fps: 12, cols: 5, frontOnly: false },
   { id: "nature/spore-burst", fps: 10, cols: 6, frontOnly: false },
   { id: "nature/healing-bloom", fps: 10, cols: 6, frontOnly: false },
-  { id: "water/ripples", fps: 12, cols: 5, frontOnly: false },
-  { id: "water/rain-splash", fps: 12, cols: 5, frontOnly: false },
+  { id: "water/ripples", fps: 12, cols: 5, frontOnly: true },
+  { id: "water/rain-splash", fps: 12, cols: 5, frontOnly: true },
   { id: "critters/butterfly", fps: 10, cols: 6, frontOnly: false },
   { id: "weather/rain", fps: 6, cols: 6, frontOnly: true },
   { id: "weather/falling-leaves", fps: 5, cols: 6, frontOnly: true },
@@ -66,6 +66,8 @@ for (const cfg of EXPORTS) {
 
   const cols = cfg.cols;
   const sheet = fxlib.spriteSheet(fx, { w: W, h: H, fps, n, frames: renderedFrames, margin: 0 }, cfg.id.split("/")[1], cols);
+  const sheetCols = sheet.json.meta.pixelfx.columns;
+  const sheetRows = Math.ceil(n / sheetCols);
   const outPng = join(outRoot, cfg.id + ".png");
   const outJson = join(outRoot, cfg.id + ".json");
   mkdirSync(dirname(outPng), { recursive: true });
@@ -76,12 +78,12 @@ for (const cfg of EXPORTS) {
     fps,
     loop: !!meta.loop,
     frames: n,
-    columns: Math.min(cols, n),
-    rows: Math.ceil(n / Math.min(cols, n)),
+    columns: sheetCols,
+    rows: sheetRows,
     frameW: W,
     frameH: H,
     pivotX: OX,
     pivotY: OY,
   }, null, 1));
-  console.log(`${cfg.id}: ${n} frames (${W}x${H}), sheet ${Math.min(cols, n) * W}x${Math.ceil(n / Math.min(cols, n)) * H}`);
+  console.log(`${cfg.id}: ${n} frames (${W}x${H}), grid ${sheetCols}x${sheetRows}, sheet ${sheetCols * W}x${sheetRows * H}`);
 }

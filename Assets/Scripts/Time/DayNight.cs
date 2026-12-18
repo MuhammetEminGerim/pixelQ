@@ -9,6 +9,9 @@ namespace Filiz
         public int day = 1;
         public float NightAmount { get; private set; }
         public float Twilight { get; private set; }
+        public Color WeatherAmbientTint = new Color(0.84f, 0.89f, 0.98f);
+        public float WeatherOvercast;
+        public float LightningFlash;
 
         Light sun;
         GameBootstrap game;
@@ -78,6 +81,7 @@ namespace Filiz
             {
                 sun.color = Color.Lerp(Cfg.Hex("ffc48a"), Cfg.Hex("fff2dc"), Mathf.SmoothStep(0f, 0.55f, elev));
                 sun.intensity = Mathf.Lerp(0.12f, 1.32f, Mathf.SmoothStep(0f, 0.5f, elev)) * Mathf.Clamp01(dayLight * 1.6f + 0.12f);
+                sun.intensity *= Mathf.Lerp(1f, 0.72f, Mathf.Clamp01(WeatherOvercast));
                 sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(15f, 64f, elev), 20f + 180f * f, 0f);
             }
             else
@@ -89,9 +93,11 @@ namespace Filiz
 
             Color ambDay = new Color(0.55f, 0.6f, 0.68f);
             Color ambNight = new Color(0.2f, 0.24f, 0.42f);
-            Color ambDusk = new Color(0.52f, 0.38f, 0.42f);
+            Color ambDusk = new Color(0.64f, 0.42f, 0.36f);
             Color amb = Color.Lerp(ambNight, ambDay, dayLight);
             amb = Color.Lerp(amb, ambDusk, twilight * 0.45f);
+            amb = Color.Lerp(amb, WeatherAmbientTint, Mathf.Clamp01(WeatherOvercast));
+            amb = Color.Lerp(amb, new Color(0.92f, 0.95f, 1f), Mathf.Clamp01(LightningFlash) * 0.32f);
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = amb;
 

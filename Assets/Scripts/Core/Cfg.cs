@@ -188,6 +188,11 @@ namespace Filiz
             {"t_placed", new[]{"{0} kuruldu", "{0} built"}},
             {"t_day", new[]{"Gün {0} · Gün doğdu", "Day {0} · Sunrise"}},
             {"t_rot_kill", new[]{"Rot püskürtüldü", "Rot repelled"}},
+            {"t_rain_water", new[]{"Yağmur ekili toprağı suladı!", "Rain watered your crops!"}},
+            {"w_sunny", new[]{"Güneşli", "Sunny"}},
+            {"w_breezy", new[]{"Esintili", "Breezy"}},
+            {"w_rainy", new[]{"Yağmurlu", "Rainy"}},
+            {"w_stormy", new[]{"Fırtınalı", "Stormy"}},
 
             {"f_far", new[]{"Çok uzak — biraz yaklaş", "Too far — get closer"}},
             {"f_no_path", new[]{"Oraya yürüyemem", "Can't walk there"}},
