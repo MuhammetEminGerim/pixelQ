@@ -94,7 +94,7 @@ namespace Filiz
             // TASK-04A: crisp 2D pixel-art farmer sprite card (zero 3D box cubes).
             visual = new GameObject("Visual").transform;
             visual.SetParent(transform, false);
-            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 0, 0, 4, 2, 1.45f, 1.45f, true, true, 0.72f);
+            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 0, 0, 4, 2, 1.75f, 1.75f, true, true, 0.72f);
             Transform sp = card.transform.Find("Sprite");
             playerSpriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
             PixelSprites.SetCell(playerSpriteR, 0, 0, 4, 2, false, Color.white);

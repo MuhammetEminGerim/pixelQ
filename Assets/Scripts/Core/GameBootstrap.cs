@@ -126,7 +126,7 @@ namespace Filiz
             Cam.nearClipPlane = 0.2f;
             Cam.farClipPlane = 200f;
             Cam.clearFlags = CameraClearFlags.SolidColor;
-            Cam.backgroundColor = Cfg.Hex("1c3a25");
+            Cam.backgroundColor = Cfg.Hex("293d1f");
             Cam.allowMSAA = true;
             Cam.allowHDR = false;
             camFx = camGo.AddComponent<PixelCamFx>();
@@ -264,7 +264,7 @@ namespace Filiz
             // Çadırı kamera bakışında kamp merkezinin ARKASINA (kuzey-doğu) taşı — oyuncuyu/gömme ateşini örtmesin.
             SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y + 1, ObjType.Tent);
             SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y, ObjType.Campfire);
-            SetObj(Cfg.CampCell.x, Cfg.CampCell.y + 2, ObjType.Workbench);
+            SetObj(Cfg.CampCell.x - 1, Cfg.CampCell.y + 2, ObjType.Workbench);
             SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y - 1, ObjType.Lantern);
             SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y + 1, ObjType.Crate);
         }
@@ -914,10 +914,10 @@ namespace Filiz
                 && Mathf.Abs(pitch - Cfg.TopDownPitch) < 0.15f && Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, 0f)) < 0.1f
                 && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 200f) < 0.01f,
                 "camera orthographic top-down orthoSize=" + Cam.orthographicSize.ToString("0.0") + " pitch=" + pitch.ToString("0.0") + " yaw=" + Cam.transform.eulerAngles.y.ToString("0.0"));
-            Color bgWant = Cfg.Hex("1c3a25");
+            Color bgWant = Cfg.Hex("293d1f");
             float bgDiff = Mathf.Abs(Cam.backgroundColor.r - bgWant.r) + Mathf.Abs(Cam.backgroundColor.g - bgWant.g) + Mathf.Abs(Cam.backgroundColor.b - bgWant.b);
             Check(ref pass, ref fail, !RenderSettings.fog && Sky == null && bgDiff < 0.02f && Cam.clearFlags == CameraClearFlags.SolidColor,
-                "2D top-down backdrop: no fog, SkyBackdrop disabled, bg=#1c3a25 (diff=" + bgDiff.ToString("0.000") + ")");
+                "2D top-down backdrop: no fog, SkyBackdrop disabled, bg=#293d1f (diff=" + bgDiff.ToString("0.000") + ")");
             Ray topRay = Cam.ViewportPointToRay(new Vector3(0.5f, 1f, 0f));
             Check(ref pass, ref fail, topRay.direction.y < -0.5f && topRay.direction.y > -0.95f
                 && Mathf.Abs(topRay.direction.y + Mathf.Sin(Cfg.TopDownPitch * Mathf.Deg2Rad)) < 0.02f,

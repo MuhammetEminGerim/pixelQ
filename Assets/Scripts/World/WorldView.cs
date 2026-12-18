@@ -43,7 +43,7 @@ namespace Filiz
             root = new GameObject("World").transform;
             Camera cam = Camera.main;
             if (cam == null) cam = FindObjectOfType<Camera>();
-            if (cam != null) cam.backgroundColor = H("1c3a25");
+            if (cam != null) cam.backgroundColor = H("293d1f");
             BuildLandmarks(seed);
             chunkView = new ChunkWorldView();
             chunkView.Build(this, grid, clock, game, root, seed);
@@ -102,8 +102,8 @@ namespace Filiz
             if (fx.clip != null)
             {
                 fx.mpb = new MaterialPropertyBlock();
-                GameObject flameGo = PixelSprites.CreateCard("Flame", go.transform, fx.clip.tex, 0, 0, 1, 1, 1.45f, 1.45f, false, false);
-                flameGo.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+                GameObject flameGo = PixelSprites.CreateCard("Flame", go.transform, fx.clip.tex, 0, 0, 1, 1, 1.32f, 1.32f, false, false);
+                flameGo.transform.localPosition = new Vector3(0f, 0.24f, 0f);
                 fx.flame = flameGo.transform.Find("Sprite").GetComponent<Renderer>();
             }
             else

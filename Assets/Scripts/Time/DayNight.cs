@@ -79,8 +79,8 @@ namespace Filiz
             float elev = Mathf.Sin(Mathf.PI * f);
             if (hour > 5.5f && hour < 20.5f)
             {
-                sun.color = Color.Lerp(Cfg.Hex("ffc48a"), Cfg.Hex("fff2dc"), Mathf.SmoothStep(0f, 0.55f, elev));
-                sun.intensity = Mathf.Lerp(0.12f, 1.32f, Mathf.SmoothStep(0f, 0.5f, elev)) * Mathf.Clamp01(dayLight * 1.6f + 0.12f);
+                sun.color = Color.Lerp(Cfg.Hex("ffc68c"), Cfg.Hex("fff5df"), Mathf.SmoothStep(0f, 0.55f, elev));
+                sun.intensity = Mathf.Lerp(0.18f, 1.18f, Mathf.SmoothStep(0f, 0.5f, elev)) * Mathf.Clamp01(dayLight * 1.6f + 0.12f);
                 sun.intensity *= Mathf.Lerp(1f, 0.72f, Mathf.Clamp01(WeatherOvercast));
                 sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(15f, 64f, elev), 20f + 180f * f, 0f);
             }
@@ -91,9 +91,9 @@ namespace Filiz
                 sun.transform.rotation = Quaternion.Euler(54f, 210f, 0f);
             }
 
-            Color ambDay = new Color(0.55f, 0.6f, 0.68f);
-            Color ambNight = new Color(0.2f, 0.24f, 0.42f);
-            Color ambDusk = new Color(0.64f, 0.42f, 0.36f);
+            Color ambDay = new Color(0.76f, 0.74f, 0.66f);
+            Color ambNight = new Color(0.22f, 0.25f, 0.44f);
+            Color ambDusk = new Color(0.74f, 0.48f, 0.36f);
             Color amb = Color.Lerp(ambNight, ambDay, dayLight);
             amb = Color.Lerp(amb, ambDusk, twilight * 0.45f);
             amb = Color.Lerp(amb, WeatherAmbientTint, Mathf.Clamp01(WeatherOvercast));

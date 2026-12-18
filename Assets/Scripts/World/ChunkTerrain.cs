@@ -43,19 +43,16 @@ namespace Filiz
         static Color GroundTint(WorldGrid g, int ix, int iz, int seed)
         {
             Vector3 c = Cfg.CellCenter(ix, iz);
-            float n = Mathf.PerlinNoise(c.x * 0.11f + 13.1f, c.z * 0.11f + 51.7f);
-            float n2 = Mathf.PerlinNoise(c.x * 0.33f + 4.2f, c.z * 0.33f + 29.4f);
-            float b = Mathf.Lerp(0.93f, 1.05f, Mathf.Clamp01(n * 0.7f + n2 * 0.3f));
+            float n = Mathf.PerlinNoise(c.x * 0.09f + 13.1f, c.z * 0.09f + 51.7f);
+            float b = Mathf.Lerp(0.95f, 1.03f, n);
             Biome bio = WorldBiomes.BiomeAt(ix, iz);
             Color hue;
             switch (bio)
             {
-                case Biome.PineGrove: hue = new Color(0.86f, 0.98f, 0.90f); break;
-                case Biome.Highland: hue = new Color(0.98f, 0.96f, 0.88f); break;
-                case Biome.Wildflower: hue = new Color(1.04f, 1.02f, 0.90f); break;
-                case Biome.Pond: hue = new Color(0.98f, 1f, 0.94f); break;
-                case Biome.Camp: hue = new Color(0.99f, 0.97f, 0.86f); break;
-                default: hue = new Color(0.95f, 1.02f, 0.92f); break;
+                case Biome.PineGrove: hue = new Color(0.92f, 0.99f, 0.93f); break;
+                case Biome.Highland: hue = new Color(0.99f, 0.98f, 0.93f); break;
+                case Biome.Wildflower: hue = new Color(1.03f, 1.02f, 0.94f); break;
+                default: hue = new Color(1.00f, 1.00f, 0.95f); break;
             }
             Color col = new Color(hue.r * b, hue.g * b, hue.b * b, 1f);
             if (!g.InPlay(ix, iz)) col = Cfg.Mul(col, 0.52f);
@@ -195,7 +192,7 @@ namespace Filiz
                             float lx2 = (Cfg.Hash01(ix, iz, seed + 701) - 0.5f) * 0.45f;
                             float lz2 = (Cfg.Hash01(ix, iz, seed + 702) - 0.5f) * 0.45f;
                             float sz = 0.78f;
-                            GameObject lily = PixelSprites.CreateFlatCard("Lily", decorRoot, PixelSprites.Nature, 3, 1, 4, 2, sz, sz * 0.9f,
+                            GameObject lily = PixelSprites.CreateFlatCard("Lily", decorRoot, PixelSprites.Nature, 3, 1, 4, 2, sz * 1.35f, sz * 1.15f,
                                 true, Cfg.Hash01(ix, iz, seed + 705) * 360f);
                             lily.transform.localPosition = new Vector3(c0.x + lx2, 0.022f, c0.z + lz2);
                         }
@@ -205,45 +202,45 @@ namespace Filiz
                     Biome bio = WorldBiomes.BiomeAt(ix, iz);
                     float dxc = c0.x - Cfg.CampCenter.x, dzc = c0.z - Cfg.CampCenter.z, dc = Mathf.Sqrt(dxc * dxc + dzc * dzc);
                     float r = Cfg.Hash01(ix, iz, seed + 201);
-                    float density = dc < 4.6f ? 0.20f : bio == Biome.Wildflower ? 0.34f : bio == Biome.PineGrove ? 0.20f
-                        : bio == Biome.Highland ? 0.13f : bio == Biome.Pond ? 0.22f : 0.21f;
-                    density *= 1.22f;
+                    float density = dc < 4.6f ? 0.25f : bio == Biome.Wildflower ? 0.36f : bio == Biome.PineGrove ? 0.22f
+                        : bio == Biome.Highland ? 0.14f : bio == Biome.Pond ? 0.26f : 0.24f;
+                    density *= 1.25f;
                     if (r > density) continue;
                     float rr = Cfg.Hash01(ix, iz, seed + 307);
                     float ox = (Cfg.Hash01(ix, iz, 7) - 0.5f) * 0.66f, oz = (Cfg.Hash01(ix, iz, 8) - 0.5f) * 0.66f;
                     Vector3 c = new Vector3(c0.x + ox, 0f, c0.z + oz);
                     bool shore = bio == Biome.Pond && WorldBiomes.IsShore(ix, iz);
-                    if (shore && rr < 0.58f)
+                    if (shore && rr < 0.64f)
                     {
                         int nr = 1 + (int)(Cfg.Hash01(ix, iz, 16) * 2f);
                         for (int k = 0; k < nr; k++)
                         {
                             float rx = (Cfg.Hash01(ix, iz, 70 + k) - 0.5f) * 0.32f;
                             float rz = (Cfg.Hash01(ix, iz, 76 + k) - 0.5f) * 0.22f;
-                            GameObject reeds = PixelSprites.CreateCard("Reeds", decorRoot, PixelSprites.Nature, 2, 1, 4, 2, 0.82f, 0.82f, true, false);
+                            GameObject reeds = PixelSprites.CreateCard("Reeds", decorRoot, PixelSprites.Nature, 2, 1, 4, 2, 0.98f, 0.98f, true, false);
                             reeds.transform.localPosition = c + new Vector3(rx, 0f, rz);
                         }
                     }
                     else if (dc < 2.9f)
                     {
-                        GameObject peb = PixelSprites.CreateCard("Pebbles", decorRoot, PixelSprites.Nature, 1, 1, 4, 2, 0.34f, 0.34f, true, false);
+                        GameObject peb = PixelSprites.CreateCard("Pebbles", decorRoot, PixelSprites.Nature, 1, 1, 4, 2, 0.44f, 0.38f, true, false);
                         peb.transform.localPosition = c + new Vector3(0f, 0.002f, 0f);
                     }
                     else if (rr < (bio == Biome.PineGrove ? 0.28f : 0.09f))
                     {
                         bool red = rr < 0.12f;
-                        GameObject mus = PixelSprites.CreateCard("Mushroom", decorRoot, PixelSprites.Decor, red ? 3 : 0, red ? 0 : 1, 4, 2, 0.34f, 0.34f, true, false);
+                        GameObject mus = PixelSprites.CreateCard("Mushroom", decorRoot, PixelSprites.Decor, red ? 3 : 0, red ? 0 : 1, 4, 2, 0.44f, 0.44f, true, false);
                         mus.transform.localPosition = c;
                     }
-                    else if (rr < (bio == Biome.Wildflower ? 0.78f : bio == Biome.Highland ? 0.24f : 0.38f))
+                    else if (rr < (bio == Biome.Wildflower ? 0.78f : bio == Biome.Highland ? 0.24f : 0.40f))
                     {
                         int nf = 1 + (int)(Cfg.Hash01(ix, iz, 14) * 2f);
                         for (int k = 0; k < nf; k++)
                         {
                             int fcol = (int)(Cfg.Hash01(ix, iz, 30 + k) * 3f) % 3;
-                            float fx = k == 0 ? 0f : 0.16f;
-                            float fz = k == 0 ? 0f : -0.12f;
-                            GameObject fl = PixelSprites.CreateCard("Flower", decorRoot, PixelSprites.Decor, fcol, 0, 4, 2, 0.38f, 0.38f, true, false);
+                            float fx = k == 0 ? 0f : 0.18f;
+                            float fz = k == 0 ? 0f : -0.14f;
+                            GameObject fl = PixelSprites.CreateCard("Flower", decorRoot, PixelSprites.Decor, fcol, 0, 4, 2, 0.48f, 0.48f, true, false);
                             fl.transform.localPosition = c + new Vector3(fx, 0.001f, fz);
                         }
                     }
@@ -255,7 +252,7 @@ namespace Filiz
                             int tcol = 1 + (k % 3);
                             float bx = k == 0 ? 0f : (Cfg.Hash01(ix, iz, 50 + k) - 0.5f) * 0.32f;
                             float bz = k == 0 ? 0f : (Cfg.Hash01(ix, iz, 56 + k) - 0.5f) * 0.32f;
-                            GameObject tf = PixelSprites.CreateCard("Tuft", decorRoot, PixelSprites.Decor, tcol, 1, 4, 2, 0.34f, 0.34f, true, false);
+                            GameObject tf = PixelSprites.CreateCard("Tuft", decorRoot, PixelSprites.Decor, tcol, 1, 4, 2, 0.44f, 0.44f, true, false);
                             tf.transform.localPosition = c + new Vector3(bx, 0f, bz);
                         }
                     }

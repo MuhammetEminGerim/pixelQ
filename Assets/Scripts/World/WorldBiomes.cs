@@ -13,8 +13,8 @@ namespace Filiz
         public const int FlowerDX = -52, FlowerDZ = -50;
         public const int MonolithCount = 6;
         const float PondBaseR = 17.5f, PondNoiseR = 4.5f, CircleRadius = 5.2f;
-        // ek goller: dx, dz, yaricap (kamptan goreli)
-        static readonly int[] Ponds = { -34, -66, 6, 76, 4, 7, -6, 82, 7, -86, 20, 8, 16, -86, 7 };
+        // ek goller: dx, dz, yaricap (kamptan goreli — ilki kampin dogu kenarinda sazlikli yakin golet)
+        static readonly int[] Ponds = { 12, -2, 4, -34, -66, 6, 76, 4, 7, -6, 82, 7, -86, 20, 8, 16, -86, 7 };
 
         public static readonly Vector2Int[] MonolithCells = BuildMonolithCells();
         public static Vector2Int PondCenterCell { get { return new Vector2Int(Cfg.CampCell.x + PondDX, Cfg.CampCell.y + PondDZ); } }
@@ -109,26 +109,55 @@ namespace Filiz
             return false;
         }
 
-        static void StampPath(WorldGrid g, float ex, float ez, float bend)
+        static void StampBezier(WorldGrid g, Vector2 p0, Vector2 ctrl, Vector2 p2, float radius = 1.45f)
         {
-            Vector2 p0 = new Vector2(Cfg.CampCell.x, Cfg.CampCell.y), p2 = new Vector2(Cfg.CampCell.x + ex, Cfg.CampCell.y + ez);
-            Vector2 mid = (p0 + p2) * 0.5f, dir = (p2 - p0).normalized;
-            Vector2 ctrl = mid + new Vector2(-dir.y, dir.x) * bend;
-            for (int s = 0; s <= 170; s++)
+            float r2 = radius * radius;
+            for (int s = 0; s <= 220; s++)
             {
-                float t = s / 170f, u = 1f - t;
+                float t = s / 220f, u = 1f - t;
                 Vector2 p = u * u * p0 + 2f * u * t * ctrl + t * t * p2;
                 int ix = Mathf.RoundToInt(p.x), iz = Mathf.RoundToInt(p.y);
-                for (int dz = -1; dz <= 1; dz++)
-                    for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -2; dz <= 2; dz++)
+                    for (int dx = -2; dx <= 2; dx++)
                     {
                         int jx = ix + dx, jz = iz + dz;
                         if (!g.InPlay(jx, jz)) continue;
-                        if (dx * dx + dz * dz > 1.55f + Cfg.Hash01(jx, jz, 404) * 0.45f) continue;
+                        float d2 = (jx - p.x) * (jx - p.x) + (jz - p.y) * (jz - p.y);
+                        if (d2 > r2) continue;
+                        if (Mathf.Abs(jx - Cfg.CampCell.x) <= 2 && Mathf.Abs(jz - Cfg.CampCell.y) <= 2) continue;
                         int i = g.Idx(jx, jz);
                         if (g.terrain[i] == Terrain.Water || g.obj[i] != ObjType.None || IsMonolithCell(jx, jz)) continue;
                         g.terrain[i] = Terrain.Path;
                         g.obj[i] = ObjType.None; g.hp[i] = 0;
+                    }
+            }
+        }
+
+        static void SmoothPaths(WorldGrid g)
+        {
+            var next = new bool[Cfg.N * Cfg.N];
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int iz = Cfg.Border + 1; iz < Cfg.N - Cfg.Border - 1; iz++)
+                    for (int ix = Cfg.Border + 1; ix < Cfg.N - Cfg.Border - 1; ix++)
+                    {
+                        int i = g.Idx(ix, iz);
+                        bool cur = g.terrain[i] == Terrain.Path;
+                        int cnt = 0;
+                        if (g.terrain[g.Idx(ix + 1, iz)] == Terrain.Path) cnt++;
+                        if (g.terrain[g.Idx(ix - 1, iz)] == Terrain.Path) cnt++;
+                        if (g.terrain[g.Idx(ix, iz + 1)] == Terrain.Path) cnt++;
+                        if (g.terrain[g.Idx(ix, iz - 1)] == Terrain.Path) cnt++;
+                        if (cur) next[i] = cnt >= 2;
+                        else next[i] = cnt >= 3 && g.terrain[i] == Terrain.Grass && g.obj[i] == ObjType.None;
+                    }
+                for (int iz = Cfg.Border + 1; iz < Cfg.N - Cfg.Border - 1; iz++)
+                    for (int ix = Cfg.Border + 1; ix < Cfg.N - Cfg.Border - 1; ix++)
+                    {
+                        int i = g.Idx(ix, iz);
+                        if (g.terrain[i] == Terrain.Water || IsMonolithCell(ix, iz)) continue;
+                        if (next[i]) { g.terrain[i] = Terrain.Path; g.obj[i] = ObjType.None; g.hp[i] = 0; }
+                        else if (g.terrain[i] == Terrain.Path) g.terrain[i] = Terrain.Grass;
                     }
             }
         }
@@ -141,7 +170,7 @@ namespace Filiz
                 g.terrain[i] = Terrain.Grass; g.watered[i] = false; g.crop[i] = 0;
                 g.obj[i] = ObjType.None; g.hp[i] = 0; g.regrowDay[i] = 0; g.height[i] = 1; g.rampDir[i] = 0;
             }
-            // ---- su: SE buyuk gol + ikincil goller (duz zeminde)
+            // ---- su: SE buyuk gol + kamp kenari yakin golet + ikincil goller
             for (int iz = 0; iz < Cfg.N; iz++)
                 for (int ix = 0; ix < Cfg.N; ix++)
                 {
@@ -151,11 +180,13 @@ namespace Filiz
                     if (Mathf.Sqrt(dx * dx + dz * dz) < PondRadius(ix, iz) || InExtraWater(ix, iz))
                     { g.terrain[i] = Terrain.Water; }
                 }
-            // ---- 4 dolasan toprak yol
-            StampPath(g, 24f, 24f, 6f);
-            StampPath(g, 38f, -38f, -6f);
-            StampPath(g, -36f, 34f, 7f);
-            StampPath(g, -34f, -34f, -6f);
+            // ---- akici kavisli patikalar (kampin batisindan S-egrisi + guney/guneydogu baglantisi, kesik uc yok)
+            Vector2 cc = new Vector2(Cfg.CampCell.x, Cfg.CampCell.y);
+            StampBezier(g, cc + new Vector2(-36f, 34f), cc + new Vector2(-11f, 10f), cc + new Vector2(-5f, -3f), 1.45f);
+            StampBezier(g, cc + new Vector2(-5f, -3f), cc + new Vector2(-14f, -18f), cc + new Vector2(-34f, -34f), 1.45f);
+            StampBezier(g, cc + new Vector2(-5f, -4f), cc + new Vector2(6f, -13f), cc + new Vector2(36f, -36f), 1.40f);
+            StampBezier(g, cc + new Vector2(-6f, 14f), cc + new Vector2(10f, 18f), cc + new Vector2(26f, 26f), 1.35f);
+            SmoothPaths(g);
             PlaceObjects(g, seed);
             for (int i = 0; i < n; i++) { g.height[i] = 1; g.rampDir[i] = 0; }
             g.changes++;
@@ -172,14 +203,22 @@ namespace Filiz
                     if (g.terrain[i] != Terrain.Grass) continue;
                     float dx = ix - Cfg.CampCell.x, dz = iz - Cfg.CampCell.y;
                     float dc = Mathf.Sqrt(dx * dx + dz * dz);
-                    if (dc < 10.5f) continue;
+                    // Kamp ici serbest aciklik (tarla/cadir/dash koridoru acik), kuzey arka sinir gur orman!
+                    if (Mathf.Abs(dx) <= 4.5f && dz >= -4.5f && dz <= 4.0f) continue;
+                    float r = Cfg.Hash01(ix, iz, seed);
+                    if (dz >= 4.5f && dz <= 12.0f && Mathf.Abs(dx) <= 16.0f)
+                    {
+                        if (r < 0.25f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; }
+                        else if (r < 0.37f) g.obj[i] = ObjType.Bush;
+                        continue;
+                    }
+                    if (dc < 9.5f) continue;
                     float hx2 = ix - hx, hz2 = iz - hz;
                     if (hx2 * hx2 + hz2 * hz2 < 8.2f * 8.2f) continue;
-                    float r = Cfg.Hash01(ix, iz, seed);
                     Biome b = BiomeAt(ix, iz);
-                    if (dc < 14.5f)
+                    if (dc < 15.0f)
                     {
-                        if (r < 0.02f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.034f) g.obj[i] = ObjType.Bush; else if (r < 0.044f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; }
+                        if (r < 0.06f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.12f) g.obj[i] = ObjType.Bush; else if (r < 0.14f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; }
                         continue;
                     }
                     if (b == Biome.Pond)

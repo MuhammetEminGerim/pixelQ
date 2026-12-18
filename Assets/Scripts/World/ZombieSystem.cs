@@ -113,7 +113,7 @@ namespace Filiz
             z.root = new GameObject("Rot").transform;
             z.visual = new GameObject("Visual").transform;
             z.visual.SetParent(z.root, false);
-            GameObject card = PixelSprites.CreateCard("RotSprite", z.visual, PixelSprites.Rot, 0, 0, 4, 1, 1.25f, 1.25f, true, true, 0.65f);
+            GameObject card = PixelSprites.CreateCard("RotSprite", z.visual, PixelSprites.Rot, 0, 0, 4, 1, 1.42f, 1.42f, true, true, 0.65f);
             Transform sp = card.transform.Find("Sprite");
             z.spriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
             PixelSprites.SetCell(z.spriteR, 0, 0, 4, 1, false, Color.white);
@@ -216,7 +216,7 @@ namespace Filiz
             bool hurt = z.hurtT > 0f;
             int col = hurt ? 3 : ((int)(z.bobPhase * 1.9f) % 3);
             float hf = hurt ? Mathf.Clamp01(z.hurtT * 4.5f) : 0f;
-            Color em = hurt ? new Color(hf, hf, hf, 0f) : Color.black;
+            Color em = hurt ? new Color(hf * 0.42f, hf * 0.22f, hf * 0.55f, 0f) : Color.black;
             PixelSprites.SetCell(z.spriteR, col, 0, 4, 1, z.flipX, Color.white, em);
         }
 
