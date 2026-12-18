@@ -274,9 +274,61 @@
 - Fixed 55° orthographic 3/4 top-down camera with smooth scroll zoom (`4.6..11.0`), crisp HUD, zero overlap.
 - 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
-### [PENDING] TASK-04B: Real `patch-gg/pixelfx` Asset Importer + Living Weather System (Rain, Ripples, Wind, Leaves, Lightning)
-- Clone/export MIT-licensed effects from `https://github.com/patch-gg/pixelfx` into `Assets/Resources/PixelFX/` (rain streaks, ground/water splash ripples, wind gusts, drifting leaves, lightning flash, slash/spark/ember upgrades).
-- Build `WeatherSystem.cs` (Sunny, Breezy, Rainy — auto-waters crops!, Stormy twilight).
+### [IN_PROGRESS] TASK-04B: Real `patch-gg/pixelfx` VFX + Living Weather System + Concept-1 World Lushness
+**Goal:** Wire the already-exported MIT `Assets/Resources/PixelFX/` sprite sheets + upgraded `Assets/Resources/Sprites/` sheets into Unity, build a full `WeatherSystem` (Sunny / Breezy / Rainy / Stormy), and widen/smooth paths & prop scales so the live game matches our Concept 1 (*Stardew* × *Hades/Brotato*) quality target.
+> **NOTE:** `Assets/Resources/PixelFX/` (12 PNG + JSON sprite sheets) and `Assets/Resources/Sprites/*.png` are ALREADY generated and committed on disk. Do NOT run `export_pixelfx.mjs` or `make_sprites.py`.
+
+1. **Sprite-Sheet UV Slicing in `FilizSkySprite.shader` (`Assets/Resources/Shaders/FilizSkySprite.shader`):**
+   - Add `float4 _MainTex_ST;` and `o.uv = TRANSFORM_TEX(v.uv, _MainTex);` in `vert` so `MaterialPropertyBlock.SetVector("_MainTex_ST", ...)` cleanly slices sprite-sheet grids without breaking existing `_BaseColor` / `_Emission` usage.
+
+2. **New File `Assets/Scripts/VFX/PixelFxAsset.cs` (≤ 200 lines, `namespace Filiz`):**
+   - `[Serializable] class ClipMeta` matching the `.json` files in `Assets/Resources/PixelFX/` (`id, fps, loop, frames, columns, rows, frameW, frameH, pivotX, pivotY`).
+   - `Clip` class holding loaded `Texture2D` (`FilterMode.Point`, `TextureWrapMode.Clamp`), `cols, rows, frames, fps, loop`.
+   - `static readonly string[] AllIds` covering all 12 sheets: `"fire/campfire"`, `"melee/sword-slash"`, `"melee/heavy-cleave"`, `"nature/spore-burst"`, `"nature/healing-bloom"`, `"water/ripples"`, `"water/rain-splash"`, `"critters/butterfly"`, `"weather/rain"`, `"weather/falling-leaves"`, `"weather/fireflies"`, `"weather/storm"`.
+   - `Get(string id)` lazy-loads + caches `Resources.Load<Texture2D>("PixelFX/" + id)` and `Resources.Load<TextAsset>("PixelFX/" + id)` via `JsonUtility.FromJson<ClipMeta>`.
+   - `FrameST(Clip clip, int frameIdx, float mirrorX = 1f)` returning `Vector4(sx, sy, ox, oy)` mapping top-to-bottom grid row `r = idx / cols` into Unity's bottom-up UV space: `ry = rows - 1 - r; oy = ry / (float)rows;`, handling `mirrorX < 0` cleanly (`sx = -1f / cols; ox = (col + 1) / (float)cols`).
+
+3. **Upgrade `PixelVfxSystem.cs` + `WorldView.cs` + `CombatSystem.cs`:**
+   - Update `PixelVfxSystem.cs` (keep ≤ 260 lines, preserve `PixelVfxLibrary.EnsureBuilt()` + `Capacity == PoolSize` + pooled zero-alloc behavior so existing SelfTest checks pass!) so `Item` can bind a `PixelFxAsset.Clip` (`_MainTex` + `_MainTex_ST` via `MaterialPropertyBlock`) for:
+     - `SlashArc`: uses `melee/heavy-cleave` on `crit` (warm gold/amber glow, scale `3.6f`, `0.28f`) and `melee/sword-slash` on normal swings (cyan/white glow, scale `3.1f`, `0.22f`), flipped via `mirror` on even combo counts, oriented cleanly to the `55°` camera!
+     - `WaterSplash`: uses `water/rain-splash` (`scale * 1.4f`).
+     - `HarvestSparkle`: uses `nature/healing-bloom` (`scale * 1.35f`).
+     - `RotPop`: uses `nature/spore-burst` (`scale * 1.55f`).
+     - `HitSpark`, `ChopBurst`, `DashBurst`: keep crisp procedural `PixelVfxLibrary` frames (fallback seamlessly if any clip missing).
+   - Update `WorldView.cs` (keep ≤ 290 lines):
+     - In `AddCampfireFx`: animate `fire/campfire` (`1.45×1.45m` card at `y = 0.42f`, `_MainTex_ST` at `clip.fps`) over the campfire stone base with warm flickering point light!
+     - Spawn subtle looping `water/ripples` cards (`1.65×0.70m` flat on water `y = 0.03f`) on 6–10 pond water cells near the main pond & secondary ponds, animated in `Update()` using `MaterialPropertyBlock` (`_MainTex_ST`).
+
+4. **Wider Organic Paths, Natural Ponds, Prop Proportions & Golden Dusk (`WorldBiomes.cs`, `Props.cs`, `ChunkTerrain.cs`, `DayNight.cs`):**
+   - `WorldBiomes.StampPath`: expand from 1-tile stair path (`ix, iz`) to a rounded `1.35`-tile radius (`dx, dz` in `-1..1`, stamp when `dx*dx + dz*dz <= 1.55f + Cfg.Hash01(...) * 0.45f`), skipping `Water` and camp cleared furniture cells so paths curve wide and organic like Concept 1. Also soften `PondRadius` Perlin frequency (`0.13f`, `PondBaseR = 17.5f`) for smoother curved bays.
+   - `Props.cs`: adjust visual presence cleanly (`Tree` `3.1f × 3.9f`, `Tent` `2.9f × 2.9f`, `Workbench` `1.95f × 1.95f`, `Campfire` `1.45f × 1.45f`, `Fence` `1.30f × 1.30f`, `Bush` `1.22f × 1.22f`, `Crop` `1.0f × 1.0f`).
+   - `ChunkTerrain.BuildDecor`: slightly richer lush details (`density * 1.22f`, `Flower` `0.38m`, `GrassTuft` `0.34m`, `Reeds` `0.82m`, `Lily` `0.78m`).
+   - `DayNight.cs`: warm golden dusk (`ambDusk = (0.64f, 0.42f, 0.36f)`) + expose `WeatherAmbientTint` / weather multiplier hook so `Rainy`/`Stormy` adds a cozy overcast tint (`(0.84f, 0.89f, 0.98f)` + subtle lightning flash boost).
+
+5. **New File `Assets/Scripts/World/WeatherSystem.cs` (≤ 300 lines, `namespace Filiz`) + Save/HUD/Loc/Tests:**
+   - `public enum WeatherKind : byte { Sunny = 0, Breezy = 1, Rainy = 2, Stormy = 3 }`
+   - `Init(GameBootstrap game)` + `SetWeather(WeatherKind kind, bool silent = false)` + `RollDailyWeather(int seed, int day)` (Day 1 starts `Sunny`; Day 2+ rolls deterministically from seed & day with ~40% Sunny, ~25% Breezy, ~25% Rainy, ~10% Stormy).
+   - **Auto-watering crops:** when weather becomes `Rainy` or `Stormy` (either on `OnNewDay` after `Grid.NewDay`, or via `SetWeather`), automatically set `Grid.watered[i] = true` on all `Terrain.Tilled` cells, refresh only cells whose `watered` state changed, and show `Toast(Loc.T("t_rain_water"))` (if `!silent` and at least 1 tilled cell was watered).
+   - **Camera-anchored 2D `PixelFX` Weather Layers (`MaterialPropertyBlock` + `FilizSkySprite`):**
+     - Scale overlay quad to fill `Cam.orthographicSize * 2.25f * Cam.aspect` × `Cam.orthographicSize * 2.25f`, placed `6m` ahead of camera along `Cam.transform.forward` with `Cam.transform.rotation`:
+       - `Breezy`: `weather/falling-leaves` + 4–6 fluttering `critters/butterfly` cards hovering near grass/wildflowers around `Focus`.
+       - `Rainy`: `weather/rain` overlay (`alpha 0.85f`) + pooled `water/rain-splash` (on grass/path around `Focus`) & `water/ripples` (on nearby water tiles).
+       - `Stormy`: `weather/storm` overlay (`alpha 0.92f`) + faster `water/rain-splash` + gentle periodic lightning flash (`lightningFlash` decays rapidly, adds crisp bright highlight to `DayNight` ambient/UI tint without harsh strobing).
+       - `Night` (`Clock.NightAmount > 0.25f` and not `Stormy`): `weather/fireflies` atmospheric drift layer (`alpha * NightAmount`).
+   - **Save compatibility (`SaveSystem.cs` & `GameBootstrap.cs`):**
+     - Add `public int weather;` to `SaveData` (`0` default for older saves). Save `(int)Weather.Current` in `SaveGame()` and restore `Weather.SetWeather((WeatherKind)Mathf.Clamp(d.weather, 0, 3), true)` in `LoadFromSave(SaveData d)`.
+   - **HUD & Localization (`GameUI.cs`, `Cfg.cs`):**
+     - Add TR + EN keys in `Cfg.cs`: `w_sunny` (`"Güneşli"` / `"Sunny"`), `w_breezy` (`"Esintili"` / `"Breezy"`), `w_rainy` (`"Yağmurlu"` / `"Rainy"`), `w_stormy` (`"Fırtınalı"` / `"Stormy"`), `t_rain_water` (`"Yağmur ekili toprağı suladı!"` / `"Rain watered your crops!"`).
+     - In `GameUI.DrawHud()`, inside top-left `clock` panel (`clock.height = 122f`, keeping `clock.x = 26..376` and bottom-right `x >= 1280` untouched), show current weather label cleanly on row 3 (`clock.y + 84f`).
+   - **Verification (`GameBootstrap.cs`):**
+     - Add `SelfTest` checks verifying: (1) `PixelFxAsset` loads all 12 sheets cleanly (`FilterMode.Point`, `Clamp`, `frames > 0`), (2) `WeatherSystem` cycles `Sunny -> Breezy -> Rainy -> Stormy`, `Rainy` auto-waters a dry `Terrain.Tilled` cell, and `SaveData` preserves `weather`.
+     - Add `shots/14_rain.png` at camp farm during `WeatherKind.Rainy` at `Clock.SetHour(17.6f)` (warm golden-dusk rain + campfire + auto-watered crops) and verify `02_morning.png`, `03_farm.png`, `04_dusk.png`, `06_rot.png`, `11_pond.png`, `14_rain.png`.
+
+**Acceptance Criteria:**
+- All 12 MIT `PixelFX/` clips load cleanly (`FilterMode.Point`, `Clamp`) and drive Campfire, Slash/Crit Cleave, Rain/Storm, Falling Leaves, Fireflies, Butterflies, Pond Ripples, Water Splashes, Crop Bloom, and Rot Spore-Burst.
+- Organic wider curved dirt paths (`StampPath`), lush trees/crops/flowers, and golden dusk campfire contrast.
+- `WeatherSystem` (`Sunny`, `Breezy`, `Rainy` auto-watering tilled crops, `Stormy`) + `SaveData.weather` backwards-compatible + zero HUD overlap.
+- 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
 ### [PENDING] TASK-04C: *Brotato / Hades* Night Progression — XP Essence Orbs, 3-Card Level-Up, Summon Night & Action Audio
 - Defeated Rots drop magnetic **Essence Orbs** → **3-Card Roguelite Level-Up Picker**, **Summon Night (E)** at Campfire, and synthesized dash/slash/crit/XP/rain SFX in `tools/make_audio.py`.
@@ -289,10 +341,8 @@
 
 ## Phase 3 — Living World & Collection Loop
 
-### [PENDING] TASK-05: Living World — Weather System (Rain, Wind Leaves, Mist, Cloud Shadows) & Wildlife
-- New file: `Assets/Scripts/World/WeatherSystem.cs`.
-- Daily weather rolls (Sunny, Breezy, Rainy — rain auto-waters crops!, Misty twilight) with `pixelfx`-style rain streaks/splashes, drifting leaves, and moving ground cloud shadows.
-- Ambient critters (butterflies by day, fireflies/owls at night) that react to the player.
+### [MERGED -> TASK-04B] TASK-05: Living World — Weather System & Ambient Critters
+- Implemented in `TASK-04B` (`WeatherSystem.cs`, `PixelFxAsset.cs`, rain auto-watering, falling leaves, storm lightning, butterflies & fireflies).
 
 ### [PENDING] TASK-06: Multi-Crop Farming, Rare Foraging & Collection Book (*Doğa & Rot Defteri*)
 - New files: `Assets/Scripts/Core/CollectionSystem.cs`, `Assets/Scripts/UI/CollectionUI.cs`.
