@@ -220,60 +220,66 @@
 - Zero HUD overlap, 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
 ### [DONE] TASK-03D: Chunk-Streamed 256×256 Elevated World (Hills, Walkable Ramps, Cliffs, Sunken Lake, Tree Occlusion Fade & Delta Save)
-**Goal:** Expand the world to a massive, explorable **`256×256` chunk-streamed valley** (~36× larger than original, locked 60 FPS) with **true multi-level terrain elevation** (recessed lake basins, rolling ridges, high Ancient Stone Circle summit plateau, walkable sloped ramps, pixel-textured cliff walls), **camera-blocking tree occlusion fade**, and a fast **delta-only SaveSystem**.
+*(Superseded visually by TASK-04A pivot per user request: removing Minecraft cubes, cliff walls, and ramp locks in favor of Pure 2D Stardew/Brotato Pixel Art.)*
+
+### [TODO] TASK-04A: Pure 2D Stardew / Brotato Pixel-Art Overhaul (Zero Cubes, Zero Cliffs/Ramps, Real PNG Sprites & Top-Down Camera)
+**Goal:** Eliminate ALL 3D Minecraft cubes, blocky cliffs, ramp barriers, and the 3rd-person camera — transforming **Filiz** into a crisp, vibrant **Pure 2D 3/4 Top-Down *Stardew Valley + Brotato* pixel-art game** using the generated dark-outlined PNG sprite sheets in `Assets/Resources/Sprites/` on a completely open, freely walkable `256×256` multi-biome valley.
 
 **Exact Requirements:**
-1. **Elevation & Slopes in `WorldGrid.cs` & `WorldBiomes.cs` (`Cfg.N = 256`, `Cfg.Border = 6`, `Cfg.ElevStep = 0.65f`):**
-   - Add `public byte[] height = new byte[N * N];` (`0..4`; **`h = 1` maps to `y = 0.0f`** so center camp stays at `y = 0f`! `h = 0` = `-0.55f` sunken lake bed with water surface at `-0.22f`; `h = 2` = `+0.65f`; `h = 3` = `+1.30f`; `h = 4` = `+1.95f`).
-   - Add `public byte[] rampDir = new byte[N * N];` (`0 = flat`, `1 = +X`, `2 = -X`, `3 = +Z`, `4 = -Z` ascending direction connecting `h` to `h + 1`).
-   - Add `public float HeightAt(float wx, float wz)` and `public float CellTopY(int ix, int iz)`:
-     - On flat cells returns `(height[i] - 1) * Cfg.ElevStep`.
-     - On ramp cells smoothly interpolates `0..1` along `rampDir` between `h` and `h + 1` so players, Rots, and shadows climb smoothly up/down slopes!
-   - Add cliff collision rule in `WorldGrid.CanStep(int x0, int z0, int x1, int z1)` / `CanMove(Vector3 from, Vector3 to, float r)`:
-     - Allow movement only if both endpoints are walkable (non-solid, non-Water) AND the height difference across the step is walkable (`<= 0.48f` — i.e., same elevation OR connected by a ramp!). Sheer cliff edges (`|dh| >= 1` without a ramp) cleanly block walking, dashing, and A* pathfinding!
-   - Upgrade `WorldBiomes.cs` (≤ 330 lines) for **`256×256`** multi-tier geography:
-     - **Center Camp Meadow** (`h=1`, `y=0`, clear around `CampCell = (128,128)`): cozy flat camp clearing with 4 winding dirt paths leading out.
-     - **SE Sunken Crystal Lake & Secondary Ponds** (`h=0`, recessed basin with `y = -0.22f` animated shimmering water, visible pixel shoreline banks, sandy cove, lilies & reeds).
-     - **NE High Rocky Plateau & Ancient Stone Circle Summit** (`h=2 → h=3`, `y = +1.30f`) connected by wide walkable **sloped dirt/stone ramps** (`rampDir != 0`, width 3–4 tiles) so you literally walk UP the hillside to the 6 glowing-rune monoliths overlooking the valley!
-     - **NW Rolling Pine & Mushroom Highlands** (`h=1..2`, stepped ridges with ramps, dense pine clusters, mushrooms).
-     - **SW Sunlit Wildflower Valley & Scenic Overlook Hill** (`h=1..2`, wide open kiting basin + gentle climbable overlook hill).
-     - Additional outer groves, small ponds, and rocky outcrops across the `256×256` expanse so exploring far from camp feels rewarding.
-2. **New Module `Assets/Scripts/World/ChunkWorldView.cs` (≤ 340 lines) + `WorldView.cs` integration:**
-   - Split the `256×256` world into **`16×16` chunks** (`16×16 = 256` chunks total).
-   - Stream active chunks within Chebyshev radius `3` (`7×7 = 49` active chunks = `112×112` visible tiles around player; deactivate beyond radius `4`). Build up to 2–3 new chunks per frame while walking; provide `EnsureImmediateAround(Vector3 pos)` for Start/Teleport/Autoshot/SelfTest so views are instantly ready!
-   - Each chunk generates:
-     - **Elevated Ground + Sloped Ramp Quads + Vertical Cliff-Wall Skirts** (`MatLib.OpaqueGrass` / `MatLib.OpaqueSoil` / `MatLib.OpaqueStone`) with world-proportional UVs so cliff walls show crisp 16×16 pixel stone/earth blocks and ZERO gaps!
-     - **Recessed Water Surface** (`y = -0.22f`) + lilies + animated shimmer quads (when chunk contains water).
-     - **Height-Placed Decor & Props/Objects** — every tree, rock, bush, crop, fence, structure, campfire, monolith, flower, and Rot sits cleanly at `Grid.HeightAt(x, z)`!
-   - Update `WorldView.RefreshCell(ix, iz)` to refresh only that cell's object/crop/soil at `Grid.HeightAt(...)` (and rebuild only that single chunk's mesh if terrain changed!).
-3. **3D Elevation-Aware Raycasting, Movement & Combat (`GameBootstrap.cs`, `PlayerController.cs`, `ZombieSystem.cs`, `CombatSystem.cs`, `PixelVfxSystem.cs`):**
-   - Update `GameBootstrap.ScreenToGround(Vector2, out Vector3)` to raymarch along `Ray r` against `Grid.HeightAt(p.x, p.z)` (with binary refinement) so clicking on hills, ramps, valleys, and trees at ANY elevation is 100% accurate!
-   - Update `PlayerController` (`Pos.y = Grid.HeightAt(Pos.x, Pos.z)` smoothly damped/snapped, `TryMove` enforces `CanMove` cliff-blocking, `PlanPathTo` checks `CanStep` so A* routes up ramps instead of trying to climb cliffs!), `ZombieSystem` (Rots follow `HeightAt` and obey cliff rules), and `GameBootstrap` camera `lookTarget` uses `Player.Pos.y` smoothly!
-   - Update `SkyBackdrop` silhouette ring (`86..112m`, `farClipPlane = 200f`) and `DayNight` fog so distant mountains frame the horizon cleanly even from `h=3` summits.
-4. **New Module `Assets/Scripts/World/TreeOcclusionFade.cs` (≤ 150 lines):**
-   - Every frame, check nearby active `Tree` renderers between `Cam.transform.position` and `Player.Pos + Vector3.up * 0.9f`.
-   - When a tree canopy blocks the camera-to-player sightline (`distToSegment < 1.45f` and tree is in front of player), smoothly switch its canopy renderer(s) to a cached translucent `MatLib.FoliageFade` material (`alpha ~0.26f`, using a lightweight transparent shader or `FilizGhost`-style vertex-color alpha shader with `PixelTextures.Foliage`) so the player is **NEVER hidden behind foreground trees**! Restore `MatLib.OpaqueFoliage` immediately when clear. Zero per-frame allocations!
-5. **Fast Delta-Only SaveSystem (`SaveSystem.cs`, `GameBootstrap.cs`):**
-   - Upgrade `SaveData` to `Version = 2` storing `gridSize = Cfg.N` and a compact `CellDelta[] deltas` list containing ONLY cells modified from the deterministic `WorldGrid.Generate(seed)` baseline!
-   - On load: regenerate base `WorldGrid.Generate(d.seed)`, then apply `d.deltas`. Keep backwards-compatible migration for v1 (`44×44` or `96×96`) saves cleanly centered into `256×256`!
-   - Keeps `save.json` tiny (a few KB) and instant (< 2ms) even on a `256×256` world.
-6. **Elevation-Shaded Minimap (`MinimapUI.cs`):**
-   - Downsample `256×256` cleanly into a `128×128` cached `FilterMode.Point` texture with subtle elevation brightness shading (darker basins, bright plateaus, crisp ramp/path/water visibility) + live player, campfire, and Rot dots.
-7. **Self-Tests & Visual Showcase (`GameBootstrap.cs`):**
-   - Add `SelfTest` checks verifying: `Cfg.N == 256`, multiple elevation tiers exist (`h=0,1,2,3`), ramps exist & `CanStep` climbs ramps while blocking sheer cliffs, `HeightAt` returns recessed pond `< 0` and summit `> 1.0`, `ChunkWorldView` streams active chunks (`active <= 64`, not all 256!), `TreeOcclusionFade` initializes cleanly, `SaveSystem` v2 delta save/load roundtrips cleanly + `-PersistTest` PASS!
-   - Update showcase screenshots (`shots/02_morning.png`, `11_pond.png`, `12_stone_circle.png`, `13_wildflower.png`) — and make sure `12_stone_circle.png` clearly shows the elevated stone-circle summit, cliff walls, and walkable ramp leading up!
+1. **Lit & Alpha Pixel Sprite Shaders (`Assets/Resources/Shaders/`):**
+   - Create `Assets/Resources/Shaders/FilizSpriteLit.shader`:
+     - Surface Lambert shader (`#pragma surface surf Lambert alphatest:_Cutoff fullforwardshadows addshadow vertex:vert`, `Cull Off`), supporting `_MainTex`, `_MainTex_ST` (so `MaterialPropertyBlock` can flip/slice sprite frames cleanly!), `_BaseColor`, and `_Emission`.
+     - Inside `vert(inout appdata_full v, out Input o)`, compute `o.uv_Tex = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;` cleanly so `MaterialPropertyBlock` UV sub-rects and negative-X mirroring work reliably.
+   - Create `Assets/Resources/Shaders/FilizSpriteBlend.shader`:
+     - Transparent alpha-blend shader (`Tags { "Queue"="Transparent" "RenderType"="Transparent" }`, `ZWrite Off`, `Cull Off`, `Blend SrcAlpha OneMinusSrcAlpha`, `Fog { Mode Off }`) supporting `_MainTex`, `_MainTex_ST`, `_BaseColor`, `_Emission` — used for soft ground drop shadows (`shadow.png`), animated campfire flame (`flame.png`), and `path_auto` / `water_auto` smooth edge overlays.
+2. **New Module `Assets/Scripts/Core/PixelSprites.cs` (≤ 300 lines):**
+   - Loads and caches the 12 PNG sprite sheets from `Assets/Resources/Sprites/` (`player`, `rot`, `trees`, `nature`, `camp`, `flame`, `crops`, `decor`, `tiles`, `path_auto`, `water_auto`, `shadow`), ensuring `FilterMode.Point` + `TextureWrapMode.Clamp`.
+   - Builds shared cached `UnitSpriteQuad` mesh (bottom-center anchored `x in [-0.5, 0.5]`, `y in [0, 1]`, `z = 0`, facing `-Z`) and cached shared `Material`s (`MatLit`, `MatBlend` per sheet texture) so every sprite renders with `MaterialPropertyBlock` and **ZERO per-frame mesh/material allocations**!
+   - Provides `SetCell(Renderer r, int col, int row, int cols, int rows, bool flipX, Color tint, Color? emission = null)` with exact PNG-top-origin UV math:
+     - `float sx = 1f / cols; float sy = 1f / rows;`
+     - `float ox = col * sx; float oy = 1f - (row + 1) * sy;` (so PNG row 0 = top of sheet!)
+     - If `flipX`: `st = new Vector4(-sx, sy, ox + sx, oy)` (plus tiny half-texel inset `0.001f` if needed to avoid neighbor bleeding).
+   - Provides `CreateCard(string name, Transform parent, Texture2D tex, int col, int row, int cols, int rows, float w, float h, bool lit = true, bool addShadow = true, float shadowScale = 1f)` placing the card tilted at `Quaternion.Euler(Cfg.TopDownPitch, 0f, 0f)` (facing the `55°` camera 1:1 with zero distortion!) and optional `shadow.png` quad flat on ground (`y = 0.014f`).
+3. **Remove ALL Cliff/Ramp Barriers & Set Open Smooth 256×256 Ground (`WorldGrid.cs`, `WorldBiomes.cs`, `ChunkTerrain.cs`, `ChunkWorldView.cs`):**
+   - Keep `Cfg.N = 256`, `Cfg.Border = 6`, and keep `WorldGrid.height[]`/`rampDir[]` arrays for save compatibility — but set `height[i] = 1` and `rampDir[i] = 0` for all cells (`WorldGrid.HeightAt` always returns `0f`), and **remove all cliff-height movement/A* blocking** in `WorldGrid.CanStep` / `CanMove` so the player and Rots can walk and dash freely everywhere across all biomes (only Water, Trees, Rocks, Monoliths, Structures block)!
+   - Refactor `ChunkTerrain.cs` (≤ 300 lines) to build organic 2D Stardew ground chunks (`16×16` tiles) using `MeshKit.Builder` with custom UV rect support (`QuadY_UV`):
+     - Base ground layer (`y = 0f`): seamless `tiles.png` (`4×2`) biome grass (Meadow, Pine Moss, Wildflower, Rocky Highland) with gentle organic Perlin tinting.
+     - Dirt Path overlay (`y = 0.006f`): `path_auto.png` (`4×4` 16-mask cardinal auto-tile `N=1 (+Z), E=2 (+X), S=4 (-Z), W=8 (-X)`!) so dirt paths curve organically with rounded edges!
+     - Water Pond overlay (`y = 0.008f`): `water_auto.png` (`4×4` 16-mask cardinal auto-tile) so lakes/ponds have organic rounded sandy beaches!
+     - Tilled Soil overlay (`y = 0.010f`): `tiles.png` dry/wet soil furrows!
+4. **Replace ALL Cube Props, Player, Rots & Structures with 2D Sprites (`Props.cs`, `PlayerController.cs`, `ZombieSystem.cs`, `WorldView.cs`):**
+   - **Zero `MeshKit.BoxObject` cubes anywhere in the scene!**
+   - `Props.cs`: replace every 3D cube model (`Tree` oak/pine from `trees.png` `2.6×3.5m`, `Bush`/`BushPicked`/`Rock`/`RockSmall`/`Stump` from `nature.png`, `Tent`/`Campfire`/`Workbench`/`Crate`/`Lantern`/`Fence` from `camp.png`, `Crop` stages 1..4 from `crops.png`) with crisp `PixelSprites.CreateCard(...)` sprite cards + ground drop shadow!
+   - `WorldView.cs`:
+     - Replace `Monolith` cubes with `camp.png` monolith sprites (`col 2,3 / row 1`), replace `Decor` cubes with `decor.png` flowers/mushrooms/grass tufts & `nature.png` reeds/lilies!
+     - Replace `Campfire` 3D cube flames with animated `flame.png` 4-frame sprite card (`0.85×0.85m`, glowing orange point light preserved!).
+     - Remove `UnderPlane` giant cube/quad mud look; set `Cam.backgroundColor = H("1c3a25")`.
+   - `PlayerController.cs`:
+     - Replace 3D box farmer (`BuildVisual()`) with crisp `player.png` sprite card (`1.45×1.45m` + `shadow.png`), animated in `UpdateAnim(dt)`: Idle (`col 0, row 0`), Walk (`col 1/2, row 0`), Dash (`col 3, row 0`), Swing (`col 0/1, row 1`), Hurt (`col 2, row 1`), flipped left/right (`flipX`) based on movement/aim X!
+     - Keep `Space`-only Dash, `WASD` movement, `F` tool use, `Left-Click` farm/attack/walk, `Scroll` zoom (`orthographicSize 4.6..11.0`, default `7.0`), `E` interact, `B` build, and remove 360° camera rotation (camera is fixed `yaw = 0°`, `pitch = 55°`!).
+   - `ZombieSystem.cs`:
+     - Replace 3D box Rot with crisp `rot.png` sprite card (`1.25×1.25m` + `shadow.png`), animated bobbing (`col 0..2`) + hurt flash (`col 3`), `flipX` facing player!
+5. **Fixed 3/4 Top-Down Orthographic Camera (`GameBootstrap.cs`, `DayNight.cs`, `SkyBackdrop.cs`, `TreeOcclusionFade.cs`, `PixelVfxSystem.cs`, `GameUI.cs`, `Cfg.cs`):**
+   - Set `Cam.orthographic = true; Cam.orthographicSize = 7.0f;` (`ZoomMin = 4.6f`, `ZoomMax = 11.0f`, `TopDownPitch = 55f`, fixed `yaw = 0f`, `Cam.transform.position = cf - camForward * 24f`), `RenderSettings.fog = false`, `SkyBackdrop` disabled/skipped in 2D top-down mode!
+   - Update `PixelVfxSystem.cs` so `SlashArc` and all VFX orient cleanly toward the `55°` orthographic camera (bold, unmistakable `SlashArc` sweeping across the ground/enemies!).
+   - Update `TreeOcclusionFade.cs` so if the player walks directly north behind a tall tree sprite (`|dx| < 1.0f`, `dz` `0..2.2m` north of player), that tree sprite gently fades to `alpha ~0.4f` so the player is always visible!
+   - Update HUD bottom-right hint keys (`hint_br_1` / `hint_br_2` TR+EN) to reflect fixed top-down controls (`Space: Atıl · Tekerlek: Zoom · Sol tık: Uygula` / `F: Kullan · E: Etkileşim · B: İnşa · Esc: Menü`).
+   - Update `SelfTest` checks in `GameBootstrap.cs` for: `Cam.orthographic == true`, `PixelSprites` loaded all 12 sheets with `FilterMode.Point`, zero cliff movement blocking between biomes, `Space` Dash + `CleaveAttack` + `PixelVfxSystem` + `AdjustZoom` + `SaveSystem` v2 + `PersistTest` all PASS!
+   - Visually inspect `shots/01_title.png`, `02_morning.png`, `03_farm.png`, `04_dusk.png`, `06_rot.png`, `11_pond.png`, `12_stone_circle.png`, `13_wildflower.png` to confirm **ZERO cubes, ZERO upside-down sprites, crisp Stardew-style 2D pixel art!**
 
 **Acceptance Criteria:**
-- Playable world is `256×256` streamed in `16×16` chunks at smooth 60 FPS (only nearby chunks active).
-- Visible multi-level elevation: sunken shimmering lake basin (`y < 0`), flat camp meadow (`y = 0`), mid ridges (`+0.65m`), high Ancient Stone Circle summit (`+1.30m`), crisp pixel cliff walls, and smoothly walkable sloped ramps.
-- Foreground trees blocking the player fade semi-transparent cleanly.
-- Delta `save.json` is fast and small; 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
+- Zero 3D cubes, zero blocky terrain cliffs, zero ramp barriers — open, smoothly walkable `256×256` Stardew-style 2D pixel-art world.
+- Crisp dark-outlined 2D pixel sprites for player, Rots, trees, rocks, bushes, crops, campfire, tent, workbench, fences, flowers, reeds, lilies, and monoliths.
+- Smooth rounded dirt paths (`path_auto.png`) and sandy-shore lakes (`water_auto.png`).
+- Fixed 55° orthographic 3/4 top-down camera with smooth scroll zoom (`4.6..11.0`), crisp HUD, zero overlap.
+- 0 compile errors, 0 exceptions, 100% `-SelfTest` PASS, `-PersistTest` PASS.
 
-### [PENDING] TASK-03E: Real `patch-gg/pixelfx` MIT Asset Importer + Living Weather System (Rain, Wind, Leaves, Lightning)
-- Import real MIT-licensed pixel-art animations from `https://github.com/patch-gg/pixelfx` as crisp PNG sprite sheets into `Assets/Resources/PixelFX/` (weather: rain streaks/splashes, wind lines, drifting leaves, lightning; combat: slashes, impacts, magic orbs, embers).
-- Build `WeatherSystem.cs` (Sunny, Breezy, Rainy — auto-waters crops!, Misty/Stormy twilight) using real `pixelfx` sheets.
+### [PENDING] TASK-04B: Real `patch-gg/pixelfx` Asset Importer + Living Weather System (Rain, Ripples, Wind, Leaves, Lightning)
+- Clone/export MIT-licensed effects from `https://github.com/patch-gg/pixelfx` into `Assets/Resources/PixelFX/` (rain streaks, ground/water splash ripples, wind gusts, drifting leaves, lightning flash, slash/spark/ember upgrades).
+- Build `WeatherSystem.cs` (Sunny, Breezy, Rainy — auto-waters crops!, Stormy twilight).
 
-### [PENDING] TASK-04: Night Progression — XP Essence Orbs, 3-Card Roguelite Level-Up, Summon Night & Action Audio (*Brotato / Hades*)
+### [PENDING] TASK-04C: *Brotato / Hades* Night Progression — XP Essence Orbs, 3-Card Level-Up, Summon Night & Action Audio
+- Defeated Rots drop magnetic **Essence Orbs** → **3-Card Roguelite Level-Up Picker**, **Summon Night (E)** at Campfire, and synthesized dash/slash/crit/XP/rain SFX in `tools/make_audio.py`.
 - New files: `Assets/Scripts/Combat/UpgradeSystem.cs`, `Assets/Scripts/UI/UpgradeCardUI.cs`.
 - Defeated Rots drop magnetic glowing **Essence Orbs** (auto-pull toward player when close, musical chime!).
 - Filling the Essence bar pauses combat cleanly and opens a sleek **3-Card Upgrade Picker** (1/2/3 keys or click) with synergies (e.g. Wider Cleave, Swift Dash, Chain Spark, Orbiting Wisp, Lifesteal Berry, Rapid Swing, Thorns Fence, Magnet Aura).

@@ -15,7 +15,8 @@ Follow every rule in this document strictly. A technical director reviews your `
   - **Day:** Gather, farm multiple crops, discover rare forage/weather spawns, fill the **Collection Book (Doğa & Rot Defteri)** for permanent passive bonuses, craft weapons/charms/buffs at the Workbench.
   - **Night (Rot mode):** Escalating Rot waves drop XP/Essence gems → instant **3-card roguelite level-up choices** (*Brotato / Hades* feel) + rare seeds/relics that unlock new daytime content.
 - **Visual Style:**
-  - **Crisp HD-Pixel 2.5D perspective** rendered natively at full resolution (zero 360p mud/shimmer or Bayer dither noise by default; optional Retro 360p toggle in Settings) with **real `16×16` `FilterMode.Point` pixel-art surface textures** on terrain, water, foliage, bark, stone, and structures, plus **visible pixel sky, clouds, sun/moon, stars, and distant silhouettes** at the top of the frame.
+  - **Pure 2D / 3/4 Top-Down Stardew-style Pixel Art** rendered natively at full resolution (`Cam.orthographic = true`, `pitch = 55°`, fixed `yaw = 0°`, smooth scroll zoom via `orthographicSize`; zero 3D Minecraft cubes, zero blocky cliff walls/ramps, zero 360p mud/Bayer dither).
+  - **Real PNG Pixel-Art Sprite Sheets** (`Assets/Resources/Sprites/*.png`, `FilterMode.Point`, `Uncompressed`, dark `#1b1828` 1px outlines) rendered as crisp sprite cards with ground drop shadows (`shadow.png`), organic auto-tiled dirt paths (`path_auto.png`) and curved sandy-shore ponds (`water_auto.png`).
   - High-craft **pixel-art VFX** (using/importing from MIT-licensed `https://github.com/patch-gg/pixelfx`): slash arcs, hit sparks, dash bursts, harvest sparkles, weather (rain, wind, leaves, lightning).
 
 ---
