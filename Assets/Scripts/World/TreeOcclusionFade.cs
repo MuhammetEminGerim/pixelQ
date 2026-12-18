@@ -12,12 +12,13 @@ namespace Filiz
         public Color baseCol = Color.white;
     }
 
-    /// <summary>TASK-04A: gentle sprite alpha fade when the player stands just north behind a tall tree.</summary>
+    /// <summary>TASK-04A: gentle sprite alpha fade when the player walks north behind a tall tree (tree sits south of player, occluding them from the camera).</summary>
     public class TreeOcclusionFade : MonoBehaviour
     {
         public const float FadeAlpha = 0.4f;
-        public const float MaxDx = 1.0f;
-        public const float MaxDz = 2.2f;
+        public const float MaxDx = 1.25f;
+        public const float MinDz = -2.8f;
+        public const float MaxDz = -0.15f;
         const float FadeSpeed = 5.5f;
 
         GameBootstrap game;
@@ -34,12 +35,12 @@ namespace Filiz
             Ready = g != null && c != null && PixelSprites.Trees != null;
         }
 
-        /// <summary>True when a tall tree sits directly north (in front of) the player within occlusion reach.</summary>
+        /// <summary>True when a tall tree sits south (in front of the camera relative to the player), occluding the player behind its canopy.</summary>
         public static bool ShouldFade(Vector3 playerPos, Vector3 treePos)
         {
             float dx = treePos.x - playerPos.x;
             float dz = treePos.z - playerPos.z;
-            return Mathf.Abs(dx) < MaxDx && dz >= 0f && dz <= MaxDz;
+            return Mathf.Abs(dx) < MaxDx && dz >= MinDz && dz <= MaxDz;
         }
 
         void Update()

@@ -1081,9 +1081,14 @@ namespace Filiz
             if (hurt) { col = 2; row = 1; }
             else if (dashing) { col = 3; row = 0; }
             else if (swing > 0f) { row = 1; col = swing > 0.55f ? 0 : 1; }
-            else if (moving) { col = Mathf.Sin(walkPhase) >= 0f ? 1 : 2; row = 0; }
+            else if (moving)
+            {
+                int step = Mathf.FloorToInt(walkPhase / (Mathf.PI * 0.5f)) & 3;
+                col = step == 1 ? 1 : step == 3 ? 2 : 0;
+                row = 0;
+            }
 
-            float bob = moving ? Mathf.Abs(Mathf.Sin(walkPhase)) * 0.045f : Mathf.Sin(Time.time * 2.2f) * 0.012f;
+            float bob = moving ? Mathf.Abs(Mathf.Sin(walkPhase)) * 0.08f : Mathf.Sin(Time.time * 2.2f) * 0.012f;
             visual.localPosition = new Vector3(0f, bob, 0f);
             Color em = hurt ? new Color(Flash * 0.55f, Flash * 0.2f, Flash * 0.15f, 0f) : Color.black;
             PixelSprites.SetCell(playerSpriteR, col, row, 4, 2, playerFlipX, Color.white, em);

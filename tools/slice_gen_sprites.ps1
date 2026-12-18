@@ -276,6 +276,46 @@ public static class SpriteSlicer
             dst.Save(outPath, ImageFormat.Png);
         }
     }
+
+    public static void PatchWalkFrames(string playerPngPath, Bitmap walkStrip, int pad)
+    {
+        Bitmap sheet;
+        using (var tmp = new Bitmap(playerPngPath))
+            sheet = new Bitmap(tmp);
+
+        int cellW = sheet.Width / 4, cellH = sheet.Height / 2;
+        var refBox = FindBox(sheet, 0, 0, cellW, cellH);
+        int refH = refBox.IsEmpty ? (cellH - pad * 2) : refBox.Height;
+
+        int[] xs = FindSplits(walkStrip, 2, true);
+        int[] ys = FindSplits(walkStrip, 1, false);
+
+        using (var g = Graphics.FromImage(sheet))
+        {
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.SmoothingMode = SmoothingMode.None;
+            for (int c = 0; c < 2; c++)
+            {
+                var b = FindBox(walkStrip, xs[c], ys[0], xs[c + 1], ys[1]);
+                if (b.IsEmpty) continue;
+                int dstCol = c + 1;
+                g.CompositingMode = CompositingMode.SourceCopy;
+                using (var clearBrush = new SolidBrush(Color.Transparent))
+                    g.FillRectangle(clearBrush, dstCol * cellW, 0, cellW, cellH);
+                g.CompositingMode = CompositingMode.SourceOver;
+
+                double s = Math.Min((double)refH / b.Height, (cellW - pad * 2.0) / b.Width);
+                int dw = Math.Max(1, (int)Math.Round(b.Width * s));
+                int dh = Math.Max(1, (int)Math.Round(b.Height * s));
+                int dx = dstCol * cellW + (cellW - dw) / 2;
+                int dy = cellH - pad - dh;
+                g.DrawImage(walkStrip, new Rectangle(dx, dy, dw, dh), b, GraphicsUnit.Pixel);
+            }
+        }
+        sheet.Save(playerPngPath, ImageFormat.Png);
+        sheet.Dispose();
+    }
 }
 '@
 
@@ -284,10 +324,13 @@ Add-Type -TypeDefinition $code -ReferencedAssemblies System.Drawing
 $brain = "C:\Users\Emin\.gemini\antigravity\brain\85b9e13c-ed6a-4f1f-bc15-1e3c1588f5aa"
 $out = "Assets\Resources\Sprites"
 
-# 1. Player (4x2 -> 512x256, uniform scale)
+# 1. Player (4x2 -> 512x256, uniform scale + distinct opposite walk strides in col 1 & 2)
 $pBmp = [SpriteSlicer]::KeyMagenta("$brain\gen_player_sheet_1797588091963.jpg", $true)
 [SpriteSlicer]::RepackSheet($pBmp, 4, 2, 128, 128, $true, 4, "$out\player.png", $null)
 $pBmp.Dispose()
+$wBmp = [SpriteSlicer]::KeyMagenta("$brain\gen_player_walk_opposite_v3_1797589386093.jpg", $true)
+[SpriteSlicer]::PatchWalkFrames("$out\player.png", $wBmp, 4)
+$wBmp.Dispose()
 
 # 2. Rot (4x1 -> 512x128, uniform scale, strict pure-magenta key so lilac highlights stay solid!)
 $rBmp = [SpriteSlicer]::KeyMagenta("$brain\gen_rot_sheet_1797588104308.jpg", $false, $true)

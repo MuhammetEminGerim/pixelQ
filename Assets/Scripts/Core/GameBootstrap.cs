@@ -988,7 +988,9 @@ namespace Filiz
             Check(ref pass, ref fail, openWalk, "no cliff/ramp movement blocking across all land tiles (openWalk=" + openWalk + ")");
             Check(ref pass, ref fail, View.Chunks != null && View.Chunks.TotalChunkCount == 256 && View.Chunks.ActiveCount == 49 && View.Chunks.LoadedCount >= 49
                 && View.TreeFade != null && View.TreeFade.Ready
-                && TreeOcclusionFade.ShouldFade(Vector3.zero, new Vector3(0.4f, 0f, 1.5f)) && !TreeOcclusionFade.ShouldFade(Vector3.zero, new Vector3(2f, 0f, 1.5f)),
+                && TreeOcclusionFade.ShouldFade(Vector3.zero, new Vector3(0.4f, 0f, -1.5f))
+                && !TreeOcclusionFade.ShouldFade(Vector3.zero, new Vector3(0.4f, 0f, 1.5f))
+                && !TreeOcclusionFade.ShouldFade(Vector3.zero, new Vector3(2f, 0f, -1.5f)),
                 "chunk streaming + 2D tree sprite fade ready: active=" + (View.Chunks != null ? View.Chunks.ActiveCount : -1) + " loaded=" + (View.Chunks != null ? View.Chunks.LoadedCount : -1));
             Check(ref pass, ref fail, Minimap != null && Minimap.Ready && Minimap.Texture != null && Minimap.Texture.width == MinimapUI.MapSize && Minimap.Texture.height == MinimapUI.MapSize
                 && Minimap.Texture.width == 128 && Minimap.Texture.height == 128 && Minimap.Texture.filterMode == FilterMode.Point && Minimap.Texture.wrapMode == TextureWrapMode.Clamp,
