@@ -1,0 +1,11 @@
+Player character sprite sheet assembled from the Universal LPC Spritesheet Character Generator:
+https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator
+
+Included layers (4-directional walk, idle, slash, hurt; 9x10 grid of 96x96px cells):
+- body/bodies/male, head/heads/human/male, eyes/human/adult/default
+- hair/curtains/adult, hat/pirate/bonnie/adult (yellow)
+- torso/clothes/longsleeve/longsleeve/male, torso/aprons/overalls/male (blue)
+- neck/scarf (white), feet/boots/basic/male
+- weapon/sword/arming (universal/walk + attack_slash)
+
+Dual-licensed under CC-BY-SA 3.0 / GPL 3.0 (and OGA-BY 3.0 / CC0 for applicable layers) per the Liberated Pixel Cup contributors.

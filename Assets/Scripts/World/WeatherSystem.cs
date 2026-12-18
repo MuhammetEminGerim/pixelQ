@@ -21,7 +21,8 @@ namespace Filiz
         Transform overlayTr, nightTr;
         MeshRenderer overlayMr, nightMr;
         MaterialPropertyBlock overlayMpb = new MaterialPropertyBlock(), nightMpb = new MaterialPropertyBlock();
-        PixelFxAsset.Clip leavesClip, rainClip, stormClip, firefliesClip, splashClip, rippleClip, butterflyClip;
+        PixelFxAsset.Clip leavesClip, firefliesClip, splashClip, rippleClip, butterflyClip;
+        readonly RainDropLayer rainLayer = new RainDropLayer();
         readonly Slot[] splashes = new Slot[SplashCount];
         readonly Slot[] ripples = new Slot[RippleCount];
         readonly Slot[] butterflies = new Slot[ButterflyCount];
@@ -37,8 +38,6 @@ namespace Filiz
             mat = new Material(Resources.Load<Shader>("Shaders/FilizSkySprite")) { name = "WeatherFxMat" };
             quad = BuildQuad(false); groundQuad = BuildQuad(true);
             leavesClip = PixelFxAsset.Get("weather/falling-leaves");
-            rainClip = PixelFxAsset.Get("weather/rain");
-            stormClip = PixelFxAsset.Get("weather/storm");
             firefliesClip = PixelFxAsset.Get("weather/fireflies");
             splashClip = PixelFxAsset.Get("water/rain-splash");
             rippleClip = PixelFxAsset.Get("water/ripples");
@@ -46,6 +45,7 @@ namespace Filiz
             overlayTr = MakeQuad("WeatherOverlay", quad, out overlayMr);
             nightTr = MakeQuad("WeatherFireflies", quad, out nightMr);
             nightMr.gameObject.SetActive(false);
+            rainLayer.Init(transform);
             for (int i = 0; i < SplashCount; i++) splashes[i] = MakeSlot("RainSplash" + i, quad, 0.85f, 0.38f, false);
             for (int i = 0; i < RippleCount; i++) ripples[i] = MakeSlot("WeatherRipple" + i, groundQuad, 1.55f, 0.66f, true);
             for (int i = 0; i < ButterflyCount; i++) butterflies[i] = MakeSlot("Butterfly" + i, quad, 0.62f, 0.43f, false);
@@ -53,6 +53,7 @@ namespace Filiz
         }
         void OnDestroy()
         {
+            rainLayer.Destroy();
             if (mat != null) Destroy(mat);
             if (quad != null) Destroy(quad);
             if (groundQuad != null) Destroy(groundQuad);
@@ -164,9 +165,8 @@ namespace Filiz
             PixelFxAsset.Clip primary = null;
             float primaryAlpha = 0f, primarySpeed = 1f;
             if (Current == WeatherKind.Breezy) { primary = leavesClip; primaryAlpha = 0.78f; }
-            else if (Current == WeatherKind.Rainy) { primary = rainClip; primaryAlpha = 0.85f; }
-            else if (Current == WeatherKind.Stormy) { primary = stormClip; primaryAlpha = 0.92f; primarySpeed = 1.25f; }
             SetOverlay(overlayMr, overlayMpb, primary, primaryAlpha, now, primarySpeed);
+            rainLayer.Tick(IsRaining, Current == WeatherKind.Stormy, focus, cam, dt);
             float night = clock != null ? clock.NightAmount : 0f;
             bool showNight = night > 0.25f && Current != WeatherKind.Stormy;
             SetOverlay(nightMr, nightMpb, showNight ? firefliesClip : null, showNight ? Mathf.Clamp01(night * 0.9f) : 0f, now, 1f);

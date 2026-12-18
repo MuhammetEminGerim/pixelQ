@@ -94,10 +94,10 @@ namespace Filiz
             // TASK-04A: crisp 2D pixel-art farmer sprite card (zero 3D box cubes).
             visual = new GameObject("Visual").transform;
             visual.SetParent(transform, false);
-            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 0, 0, 4, 2, 1.75f, 1.75f, true, true, 0.72f);
+            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 2, 8, 9, 10, 2.40f, 2.40f, true, true, 0.48f);
             Transform sp = card.transform.Find("Sprite");
             playerSpriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
-            PixelSprites.SetCell(playerSpriteR, 0, 0, 4, 2, false, Color.white);
+            PixelSprites.SetCell(playerSpriteR, 2, 8, 9, 10, false, Color.white);
         }
 
         void BuildFrame()
@@ -216,7 +216,7 @@ namespace Filiz
         void WalkAnim(float dt, float speed, Vector3 dir)
         {
             moving = true;
-            walkPhase += dt * speed * 1.95f;
+            walkPhase += dt * speed * 3.1f;
             float targetYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
             Yaw = Mathf.MoveTowardsAngle(Yaw, targetYaw, 760f * dt);
             // ayak tozu
@@ -1073,25 +1073,43 @@ namespace Filiz
             swing = Mathf.Max(0f, swing - dt * 4.2f);
             bool hurt = Flash > 0f;
             bool dashing = Game != null && Game.Combat != null && Game.Combat.Dashing;
-            // aim / move yönüne göre sprite flipX (sag = false, sol = true)
+            // 4-directional LPC row mapping: 0=Up(+Z), 1=Left(-X), 2=Down(-Z), 3=Right(+X)
             Vector3 face = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
-            if (Mathf.Abs(face.x) > 0.18f) playerFlipX = face.x < 0f;
+            int dir;
+            if (Mathf.Abs(face.x) >= Mathf.Abs(face.z)) dir = face.x < 0f ? 1 : 3;
+            else dir = face.z >= 0f ? 0 : 2;
+            playerFlipX = false;
 
-            int col = 0, row = 0;
-            if (hurt) { col = 2; row = 1; }
-            else if (dashing) { col = 3; row = 0; }
-            else if (swing > 0f) { row = 1; col = swing > 0.55f ? 0 : 1; }
+            int col, row;
+            if (hurt)
+            {
+                row = 9;
+                col = Mathf.Clamp(Mathf.FloorToInt((1f - Flash) * 3f), 0, 2);
+            }
+            else if (swing > 0f)
+            {
+                row = 4 + dir;
+                col = Mathf.Clamp(Mathf.FloorToInt((1f - swing) * 6f), 0, 5);
+            }
+            else if (dashing)
+            {
+                row = dir;
+                col = 1 + (Mathf.FloorToInt(Time.time * 24f) % 8);
+            }
             else if (moving)
             {
-                int step = Mathf.FloorToInt(walkPhase / (Mathf.PI * 0.5f)) & 3;
-                col = step == 1 ? 1 : step == 3 ? 2 : 0;
-                row = 0;
+                row = dir;
+                col = 1 + (Mathf.FloorToInt(walkPhase) % 8);
+            }
+            else
+            {
+                row = 8;
+                col = dir + (((Mathf.FloorToInt(Time.time * 1.8f)) & 1) == 1 ? 4 : 0);
             }
 
-            float bob = moving ? Mathf.Abs(Mathf.Sin(walkPhase)) * 0.05f : Mathf.Sin(Time.time * 2.2f) * 0.012f;
-            visual.localPosition = new Vector3(0f, bob, 0f);
+            visual.localPosition = Vector3.zero;
             Color em = hurt ? new Color(Flash * 0.55f, Flash * 0.2f, Flash * 0.15f, 0f) : Color.black;
-            PixelSprites.SetCell(playerSpriteR, col, row, 4, 2, playerFlipX, Color.white, em);
+            PixelSprites.SetCell(playerSpriteR, col, row, 9, 10, false, Color.white, em);
         }
     }
 }
