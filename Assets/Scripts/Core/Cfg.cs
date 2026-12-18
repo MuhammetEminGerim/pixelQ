@@ -18,6 +18,7 @@ namespace Filiz
         public const float LakeBedY = -0.55f;
         public const float WaterY = -0.22f;
         public const float MaxStep = 0.48f;
+        public const float TopDownPitch = 55f;
         public const int RTW = 640, RTH = 360;
 
         public static float LevelY(int h) { return h <= 0 ? LakeBedY : (h - 1) * ElevStep; }
@@ -34,12 +35,13 @@ namespace Filiz
         public const float WalkSpeed = 4.1f;
         public const float SprintSpeed = 5.5f;
 
-        // ---- TASK-02: savas + kamera hissi
-        public const float ZoomMin = 11.5f;
-        public const float ZoomMax = 24.5f;
-        public const float CamDistDefault = 17.5f;
-        public const float CamPitchClose = 13.5f;
-        public const float CamPitchFar = 17.0f;
+        // ---- TASK-02 / TASK-04A: savas + 2D top-down ortho kamera (orthographicSize)
+        public const float ZoomMin = 4.6f;
+        public const float ZoomMax = 11.0f;
+        public const float CamDistDefault = 7.0f;
+        public const float CamDistance = 24f;
+        public const float CamPitchClose = 55f;
+        public const float CamPitchFar = 55f;
         public const float DashCooldown = 0.75f;
         public const float DashInvuln = 0.22f;
         public const float DashDuration = 0.16f;
@@ -146,8 +148,8 @@ namespace Filiz
             {"mode_rot_desc", new[]{"Gece karanlıkta bir şeyler kıpırdar. Çit çek, ateşi yak, kampını koru — ama merak etme, ölmek yok.", "Something stirs in the dark. Build fences, light fires, protect your camp — but don't worry, you can't really die."}},
             {"start", new[]{"Başla", "Start"}},
             {"controls_title", new[]{"Kontroller", "Controls"}},
-            {"ctrl_line1", new[]{"WASD: Yürü (Shift: koş) · Sol tık: aleti uygula, uzaktaysa yürü · Sağ sürükle: Kamerayı döndür", "WASD: Move (Shift: sprint) · LMB: use tool, walk if far · RMB drag: rotate camera"}},
-            {"ctrl_line2", new[]{"Boşluk: Atıl · F: Önündeki hücreye uygula · E: Etkileşim · 1-5 / tekerlek: Alet · B: İnşa · Esc: Menü", "Space: Dash · F: Use on facing tile · E: Interact · 1-5 / wheel: Tool · B: Build · Esc: Menu"}},
+            {"ctrl_line1", new[]{"WASD: Yürü (Shift: koş) · Sol tık: aleti uygula, uzaktaysa yürü · Tekerlek: Zoom", "WASD: Move (Shift: sprint) · LMB: use tool, walk if far · Wheel: Zoom"}},
+            {"ctrl_line2", new[]{"Boşluk: Atıl · F: Önündeki hücreye uygula · E: Etkileşim · 1-5 / Shift+tekerlek: Alet · B: İnşa · Esc: Menü", "Space: Dash · F: Use on facing tile · E: Interact · 1-5 / Shift+wheel: Tool · B: Build · Esc: Menu"}},
             {"title_hint", new[]{"Bir mod seç ve Enter'a bas", "Pick a mode and press Enter"}},
 
             {"day", new[]{"Gün {0}", "Day {0}"}},
@@ -190,8 +192,8 @@ namespace Filiz
             {"f_far", new[]{"Çok uzak — biraz yaklaş", "Too far — get closer"}},
             {"f_no_path", new[]{"Oraya yürüyemem", "Can't walk there"}},
             {"click_walk", new[]{"Sol tık: yürü ve uygula · Shift+tık: sadece yürü", "LMB: walk & use · Shift+LMB: walk only"}},
-            {"hint_br_1", new[]{"Boşluk: Atıl · Sağ sürükle: Döndür · Tekerlek: Zoom", "Space: Dash · RMB Drag: Rotate · Wheel: Zoom"}},
-            {"hint_br_2", new[]{"Sol tık: Uygula · F: Kullan · E: Etkileşim · B: İnşa · Esc: Menü", "LMB: Use · F: Tool · E: Interact · B: Build · Esc: Menu"}},
+            {"hint_br_1", new[]{"Space: Atıl · Tekerlek: Zoom · Sol tık: Uygula", "Space: Dash · Wheel: Zoom · LMB: Use"}},
+            {"hint_br_2", new[]{"F: Kullan · E: Etkileşim · B: İnşa · Esc: Menü", "F: Tool · E: Interact · B: Build · Esc: Menu"}},
             {"hud_dash", new[]{"Atıl", "Dash"}},
             {"hud_dash_ready", new[]{"Hazır", "Ready"}},
             {"f_seed_empty", new[]{"Tohumun kalmadı", "You're out of seeds"}},

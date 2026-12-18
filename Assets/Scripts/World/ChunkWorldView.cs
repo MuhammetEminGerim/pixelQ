@@ -22,6 +22,7 @@ namespace Filiz
             public readonly Dictionary<int, GameObject> cropViews = new Dictionary<int, GameObject>();
             public readonly Dictionary<int, GameObject> soilViews = new Dictionary<int, GameObject>();
             public readonly byte[] terrainSnap = new byte[ChunkSize * ChunkSize];
+            public readonly bool[] wateredSnap = new bool[ChunkSize * ChunkSize];
         }
 
         WorldView owner;
@@ -78,7 +79,7 @@ namespace Filiz
                 for (int lx = 0; lx < ChunkSize; lx++)
                 {
                     int ix = ix0 + lx, iz = iz0 + lz;
-                    if (grid.InBounds(ix, iz)) c.terrainSnap[lz * ChunkSize + lx] = (byte)grid.terrain[grid.Idx(ix, iz)];
+                    if (grid.InBounds(ix, iz)) { int gi = grid.Idx(ix, iz); c.terrainSnap[lz * ChunkSize + lx] = (byte)grid.terrain[gi]; c.wateredSnap[lz * ChunkSize + lx] = grid.watered[gi]; }
                 }
             ChunkTerrain.BuildSurface(grid, c.root.transform, cx, cz, seed, c.shimmers, c.surfaceMeshes, out c.surfaceRoot, out c.waterR);
             ChunkTerrain.BuildDecor(grid, c.root.transform, cx, cz, seed, out c.decorRoot, out c.decorMesh);
@@ -104,20 +105,19 @@ namespace Filiz
                     int ts = ix * 131 + iz * 57 + 11;
                     GameObject t = Props.Create(ObjType.Tree, ts);
                     t.transform.SetParent(c.root.transform, false);
-                    t.transform.localPosition = new Vector3(cc.x + (Cfg.Hash01(ix, iz, 3) - 0.5f) * 0.35f, grid.HeightAt(cc.x, cc.z), cc.z + (Cfg.Hash01(ix, iz, 4) - 0.5f) * 0.35f);
+                    t.transform.localPosition = new Vector3(cc.x + (Cfg.Hash01(ix, iz, 3) - 0.5f) * 0.35f, 0f, cc.z + (Cfg.Hash01(ix, iz, 4) - 0.5f) * 0.35f);
                     float sc = 0.95f + Cfg.Hash01(ix, iz, 21) * 0.32f;
-                    t.transform.localScale = new Vector3(sc, sc * (0.95f + Cfg.Hash01(ix, iz, 22) * 0.25f), sc);
-                    t.transform.localRotation = Quaternion.Euler(0f, Cfg.Hash01(ix, iz, 23) * 360f, 0f);
+                    t.transform.localScale = new Vector3(sc, sc, sc);
                     float dark = 0.62f + Cfg.Hash01(ix, iz, 24) * 0.15f;
                     Color tint = new Color(dark, dark * 1.07f, dark * 1.03f, 1f);
-                    foreach (var rr in t.GetComponentsInChildren<Renderer>()) MatLib.Set(rr, tint);
+                    foreach (var rr in t.GetComponentsInChildren<Renderer>()) if (rr.gameObject.name != "Shadow") MatLib.Set(rr, tint);
                     if (r < 0.13f)
                     {
                         GameObject rk = Props.Create(ObjType.Rock, ts + 7);
                         rk.transform.SetParent(c.root.transform, false);
-                        rk.transform.localPosition = new Vector3(cc.x + 0.15f, grid.HeightAt(cc.x, cc.z), cc.z + 0.2f);
+                        rk.transform.localPosition = new Vector3(cc.x + 0.15f, 0f, cc.z + 0.2f);
                         rk.transform.localScale = Vector3.one * 0.95f;
-                        foreach (var rr in rk.GetComponentsInChildren<Renderer>()) MatLib.Set(rr, new Color(dark, dark * 1.04f, dark, 1f));
+                        foreach (var rr in rk.GetComponentsInChildren<Renderer>()) if (rr.gameObject.name != "Shadow") MatLib.Set(rr, new Color(dark, dark * 1.04f, dark, 1f));
                     }
                 }
         }
@@ -172,16 +172,11 @@ namespace Filiz
                 cg.transform.localScale = Vector3.one * 1.18f;
                 c.cropViews[i] = cg;
             }
-            bool needSoil = grid.terrain[i] == Terrain.Tilled;
-            c.soilViews.TryGetValue(i, out old);
-            if (needSoil && old == null)
+            if (c.soilViews.TryGetValue(i, out old))
             {
-                GameObject soil = MeshKit.MeshObject("Soil", c.root.transform, MeshKit.Quad, pos + new Vector3(0f, 0.015f, 0f), MatLib.OpaqueSoil, grid.watered[i] ? Cfg.SoilWet : Cfg.SoilDry, null, false);
-                soil.transform.localScale = new Vector3(0.92f, 1f, 0.92f);
-                c.soilViews[i] = soil;
+                if (old != null) DestroyView(old);
+                c.soilViews.Remove(i);
             }
-            else if (!needSoil && old != null) { DestroyView(old); c.soilViews.Remove(i); }
-            else if (needSoil && old != null) MatLib.Set(old.GetComponent<Renderer>(), grid.watered[i] ? Cfg.SoilWet : Cfg.SoilDry);
         }
 
         static void DestroyView(GameObject go)
@@ -211,15 +206,22 @@ namespace Filiz
             Chunk c;
             if (!chunks.TryGetValue(Key(cx, cz), out c) || !c.Active) return;
             int lx = ix - cx * ChunkSize, lz = iz - cz * ChunkSize;
-            byte now = (byte)grid.terrain[grid.Idx(ix, iz)];
-            bool terrChanged = c.terrainSnap[lz * ChunkSize + lx] != now;
+            int gi = grid.Idx(ix, iz);
+            byte now = (byte)grid.terrain[gi];
+            bool waterNow = grid.watered[gi];
+            int si = lz * ChunkSize + lx;
+            bool terrChanged = c.terrainSnap[si] != now || c.wateredSnap[si] != waterNow;
             if (terrChanged)
             {
-                c.terrainSnap[lz * ChunkSize + lx] = now;
+                c.terrainSnap[si] = now;
+                c.wateredSnap[si] = waterNow;
                 RebuildSurface(c);
             }
-            else RefreshCellObjects(c, ix, iz);
-            if (!terrChanged) RebuildDecor(c);
+            else
+            {
+                RefreshCellObjects(c, ix, iz);
+                RebuildDecor(c);
+            }
         }
 
         public bool HasCropVisual(int ix, int iz)

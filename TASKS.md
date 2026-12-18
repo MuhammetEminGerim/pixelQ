@@ -222,7 +222,7 @@
 ### [DONE] TASK-03D: Chunk-Streamed 256×256 Elevated World (Hills, Walkable Ramps, Cliffs, Sunken Lake, Tree Occlusion Fade & Delta Save)
 *(Superseded visually by TASK-04A pivot per user request: removing Minecraft cubes, cliff walls, and ramp locks in favor of Pure 2D Stardew/Brotato Pixel Art.)*
 
-### [TODO] TASK-04A: Pure 2D Stardew / Brotato Pixel-Art Overhaul (Zero Cubes, Zero Cliffs/Ramps, Real PNG Sprites & Top-Down Camera)
+### [DONE] TASK-04A: Pure 2D Stardew / Brotato Pixel-Art Overhaul (Zero Cubes, Zero Cliffs/Ramps, Real PNG Sprites & Top-Down Camera)
 **Goal:** Eliminate ALL 3D Minecraft cubes, blocky cliffs, ramp barriers, and the 3rd-person camera — transforming **Filiz** into a crisp, vibrant **Pure 2D 3/4 Top-Down *Stardew Valley + Brotato* pixel-art game** using the generated dark-outlined PNG sprite sheets in `Assets/Resources/Sprites/` on a completely open, freely walkable `256×256` multi-biome valley.
 
 **Exact Requirements:**

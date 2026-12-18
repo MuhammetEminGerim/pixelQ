@@ -55,56 +55,29 @@ namespace Filiz
                 && !IsSolidAt(new Vector3(p.x + r, 0f, p.z + r));
         }
 
-        // ------------------------------------------------------------ yukseklik / rampalar
+        // ------------------------------------------------------------ yukseklik / rampalar (TASK-04A: flat open valley)
         public float CellLocalY(int ix, int iz, float lx, float lz)
         {
-            if (!InBounds(ix, iz)) return 0f;
-            int i = Idx(ix, iz);
-            float y = Cfg.LevelY(height[i]);
-            byte rd = rampDir[i];
-            if (rd == 0) return y;
-            float t;
-            if (rd == 1) t = lx;
-            else if (rd == 2) t = 1f - lx;
-            else if (rd == 3) t = lz;
-            else t = 1f - lz;
-            return y + Mathf.Clamp01(t) * Cfg.ElevStep;
+            return 0f;
         }
 
         public float CellTopY(int ix, int iz)
         {
-            return CellLocalY(ix, iz, 0.5f, 0.5f);
+            return 0f;
         }
 
         public float HeightAt(float wx, float wz)
         {
-            int ix = Mathf.Clamp(Mathf.FloorToInt(wx + N * 0.5f), 0, N - 1);
-            int iz = Mathf.Clamp(Mathf.FloorToInt(wz + N * 0.5f), 0, N - 1);
-            float lx = Mathf.Clamp01(wx - (ix - N * 0.5f));
-            float lz = Mathf.Clamp01(wz - (iz - N * 0.5f));
-            return CellLocalY(ix, iz, lx, lz);
+            return 0f;
         }
-
-        float CellCenterY(int i) { return Cfg.LevelY(height[i]) + (rampDir[i] != 0 ? Cfg.ElevStep * 0.5f : 0f); }
 
         public bool CanStep(int x0, int z0, int x1, int z1)
         {
             if (!InBounds(x0, z0) || !InBounds(x1, z1)) return false;
             if (!InPlay(x0, z0) || !InPlay(x1, z1)) return false;
-            if (IsSolid(x1, z1) || IsSolid(x0, z0)) return false;
-            int i0 = Idx(x0, z0), i1 = Idx(x1, z1);
-            int h0 = height[i0], h1 = height[i1];
-            if (Mathf.Abs(h0 - h1) > 1) return false;
-            if (Mathf.Abs(CellCenterY(i0) - CellCenterY(i1)) > Cfg.MaxStep) return false;
-            if (h0 == h1) return true;
-            bool up = h1 > h0;
-            int li = up ? i0 : i1, hi = up ? i1 : i0;
-            byte rd = rampDir[li];
-            if (rd == 0) return false;
-            int lx = li % N, lz = li / N, hx = hi % N, hz = hi / N;
-            int rdx = rd == 1 ? 1 : rd == 2 ? -1 : 0;
-            int rdz = rd == 3 ? 1 : rd == 4 ? -1 : 0;
-            return (hx - lx) * rdx + (hz - lz) * rdz > 0;
+            if (IsSolid(x0, z0) || IsSolid(x1, z1)) return false;
+            if (terrain[Idx(x1, z1)] == Terrain.Water) return false;
+            return true;
         }
 
         public bool CanMove(Vector3 from, Vector3 to, float r)
@@ -112,7 +85,7 @@ namespace Filiz
             if (!CanStand(to, r)) return false;
             Vector2Int a = Cfg.CellOf(from), b = Cfg.CellOf(to);
             if (a != b && !CanStep(a.x, a.y, b.x, b.y)) return false;
-            return Mathf.Abs(HeightAt(to.x, to.z) - HeightAt(from.x, from.z)) <= Cfg.MaxStep;
+            return true;
         }
 
         public void Generate(int seed)

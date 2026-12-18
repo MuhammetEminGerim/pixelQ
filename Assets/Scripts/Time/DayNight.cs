@@ -95,13 +95,8 @@ namespace Filiz
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = amb;
 
-            // ufukla uyumlu hafif dogrusal mesafe sisi (gökyüzü kaplamasi unlit/no-fog oldugundan etkilenmez)
-            float cd = game != null ? game.camDist : Cfg.CamDistDefault;
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = cd + 18f;
-            RenderSettings.fogEndDistance = cd + 120f;
-            RenderSettings.fogColor = SkyPalette.HorizonAt(hour, game != null && game.RotMode);
+            // TASK-04A: pure 2D top-down ortho modunda mesafe sisi yok
+            RenderSettings.fog = false;
         }
     }
 }

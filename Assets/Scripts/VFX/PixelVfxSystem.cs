@@ -120,7 +120,7 @@ namespace Filiz
         {
             if (kind == VfxKind.SlashArc)
             {
-                Slash(pos, GameBootstrap.I != null && GameBootstrap.I.Cam != null ? GameBootstrap.I.Cam.transform.eulerAngles.y : 45f, false, false);
+                Slash(pos, 0f, false, false);
                 return;
             }
             Item it = Acquire(kind);
@@ -141,7 +141,10 @@ namespace Filiz
             it.scale = crit ? 3.15f : 2.9f;
             it.life = 0.22f;
             it.tint = crit ? new Color(1f, 0.82f, 0.32f, 1f) : new Color(0.78f, 0.96f, 1f, 1f);
-            it.rot = Quaternion.Euler(58f, yawDeg, 0f);
+            // TASK-04A: align slash plane 1:1 with the fixed 55-deg top-down orthographic camera
+            it.rot = GameBootstrap.I != null && GameBootstrap.I.Cam != null
+                ? GameBootstrap.I.Cam.transform.rotation
+                : Quaternion.Euler(Cfg.TopDownPitch, 0f, 0f);
             it.tr.position = pos;
             it.tr.rotation = it.rot;
             Apply(it);

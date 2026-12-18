@@ -4,7 +4,7 @@ namespace Filiz
 {
     public enum Biome : byte { Meadow, Camp, Pond, PineGrove, Highland, Wildflower }
 
-    /// <summary>TASK-03D: Deterministic 256x256 multi-tier valley (sunken lake, highland summit, ridges, ramps).</summary>
+    /// <summary>TASK-04A: Deterministic open 256x256 multi-biome valley (flat, freely walkable).</summary>
     public static class WorldBiomes
     {
         public const int PondDX = 52, PondDZ = -52;
@@ -127,46 +127,6 @@ namespace Filiz
             }
         }
 
-        static void Hill(WorldGrid g, int cx, int cz, float r, byte h, int salt)
-        {
-            int x0 = Mathf.Max(Cfg.Border, Mathf.FloorToInt(cx - r - 3f)), x1 = Mathf.Min(Cfg.N - Cfg.Border - 1, Mathf.CeilToInt(cx + r + 3f));
-            int z0 = Mathf.Max(Cfg.Border, Mathf.FloorToInt(cz - r - 3f)), z1 = Mathf.Min(Cfg.N - Cfg.Border - 1, Mathf.CeilToInt(cz + r + 3f));
-            for (int iz = z0; iz <= z1; iz++)
-                for (int ix = x0; ix <= x1; ix++)
-                {
-                    int i = g.Idx(ix, iz);
-                    if (g.terrain[i] == Terrain.Water) continue;
-                    float dx = ix - cx, dz = iz - cz, d = Mathf.Sqrt(dx * dx + dz * dz);
-                    float n = (Mathf.PerlinNoise(ix * 0.17f + salt * 11.3f, iz * 0.17f + salt * 7.1f) - 0.5f) * 4f;
-                    if (d < r + n && h > g.height[i]) g.height[i] = h;
-                }
-        }
-
-        static void CarveRamp(WorldGrid g, int cx, int cz, int lowH, int highH, int dir, int halfW)
-        {
-            bool alongX = dir == 1 || dir == 2;
-            int step = (dir == 1 || dir == 3) ? 1 : -1;
-            for (int lane = -halfW; lane <= halfW; lane++)
-            {
-                int x = alongX ? (dir == 1 ? cx - 34 : cx + 34) : cx + lane;
-                int z = alongX ? cz + lane : (dir == 3 ? cz - 34 : cz + 34);
-                for (int k = 0; k < 68; k++)
-                {
-                    int nx = x + (alongX ? step : 0), nz = z + (alongX ? 0 : step);
-                    if (g.InPlay(x, z) && g.InPlay(nx, nz))
-                    {
-                        int i = g.Idx(x, z), ni = g.Idx(nx, nz);
-                        if (g.height[i] == lowH && g.height[ni] == highH)
-                        {
-                            g.rampDir[i] = (byte)dir; g.terrain[i] = Terrain.Path; g.obj[i] = ObjType.None; g.obj[ni] = ObjType.None;
-                            break;
-                        }
-                    }
-                    x = nx; z = nz;
-                }
-            }
-        }
-
         public static void Generate(WorldGrid g, int seed)
         {
             int n = Cfg.N * Cfg.N;
@@ -175,7 +135,7 @@ namespace Filiz
                 g.terrain[i] = Terrain.Grass; g.watered[i] = false; g.crop[i] = 0;
                 g.obj[i] = ObjType.None; g.hp[i] = 0; g.regrowDay[i] = 0; g.height[i] = 1; g.rampDir[i] = 0;
             }
-            // ---- su: SE buyuk gol + ikincil goller (h=0 cokuntu)
+            // ---- su: SE buyuk gol + ikincil goller (duz zeminde)
             for (int iz = 0; iz < Cfg.N; iz++)
                 for (int ix = 0; ix < Cfg.N; ix++)
                 {
@@ -183,42 +143,18 @@ namespace Filiz
                     int i = g.Idx(ix, iz);
                     float dx = ix - (Cfg.CampCell.x + PondDX), dz = iz - (Cfg.CampCell.y + PondDZ);
                     if (Mathf.Sqrt(dx * dx + dz * dz) < PondRadius(ix, iz) || InExtraWater(ix, iz))
-                    { g.terrain[i] = Terrain.Water; g.height[i] = 0; }
+                    { g.terrain[i] = Terrain.Water; }
                 }
-            // ---- yukseklik katmanlari
-            int hx = Cfg.CampCell.x + HighlandDX, hz = Cfg.CampCell.y + HighlandDZ;
-            Hill(g, hx, hz, 22f, 2, 3); Hill(g, hx, hz, 10.5f, 3, 5);
-            int gx = Cfg.CampCell.x + GroveDX, gz = Cfg.CampCell.y + GroveDZ;
-            Hill(g, gx, gz, 14f, 2, 7); Hill(g, gx - 12, gz - 16, 11f, 2, 9);
-            int fx = Cfg.CampCell.x + FlowerDX, fz = Cfg.CampCell.y + FlowerDZ;
-            Hill(g, fx - 8, fz - 6, 11f, 2, 13);
-            Hill(g, Cfg.CampCell.x + 20, Cfg.CampCell.y + 88, 9f, 2, 17);
-            Hill(g, Cfg.CampCell.x + 92, Cfg.CampCell.y - 15, 9f, 2, 19);
-            Hill(g, Cfg.CampCell.x - 76, Cfg.CampCell.y - 94, 10f, 2, 23);
-            // ---- genis tirmanma rampalari (3-4 karo)
-            CarveRamp(g, hx, hz, 1, 2, 1, 1); CarveRamp(g, hx, hz, 1, 2, 3, 1);
-            CarveRamp(g, hx, hz, 2, 3, 1, 1); CarveRamp(g, hx, hz, 2, 3, 3, 1);
-            CarveRamp(g, gx, gz, 1, 2, 2, 1); CarveRamp(g, gx, gz, 1, 2, 3, 1);
-            CarveRamp(g, gx - 12, gz - 16, 1, 2, 2, 1); CarveRamp(g, gx - 12, gz - 16, 1, 2, 3, 1);
-            CarveRamp(g, fx - 8, fz - 6, 1, 2, 2, 1); CarveRamp(g, fx - 8, fz - 6, 1, 2, 4, 1);
-            CarveRamp(g, Cfg.CampCell.x + 20, Cfg.CampCell.y + 88, 1, 2, 3, 1); CarveRamp(g, Cfg.CampCell.x + 92, Cfg.CampCell.y - 15, 1, 2, 1, 1);
-            CarveRamp(g, Cfg.CampCell.x - 76, Cfg.CampCell.y - 94, 1, 2, 2, 1);
             // ---- 4 dolasan toprak yol
             StampPath(g, 24f, 24f, 6f);
             StampPath(g, 38f, -38f, -6f);
             StampPath(g, -36f, 34f, 7f);
             StampPath(g, -34f, -34f, -6f);
             PlaceObjects(g, seed);
+            for (int i = 0; i < n; i++) { g.height[i] = 1; g.rampDir[i] = 0; }
             g.changes++;
         }
 
-        static bool NearRamp(WorldGrid g, int ix, int iz)
-        {
-            int i = g.Idx(ix, iz);
-            if (g.rampDir[i] != 0) return true;
-            return (ix > 0 && g.rampDir[i - 1] != 0) || (ix < Cfg.N - 1 && g.rampDir[i + 1] != 0)
-                || (iz > 0 && g.rampDir[i - Cfg.N] != 0) || (iz < Cfg.N - 1 && g.rampDir[i + Cfg.N] != 0);
-        }
         static void PlaceObjects(WorldGrid g, int seed)
         {
             int hx = Cfg.CampCell.x + HighlandDX, hz = Cfg.CampCell.y + HighlandDZ;
@@ -227,21 +163,14 @@ namespace Filiz
                 {
                     if (IsMonolithCell(ix, iz)) continue;
                     int i = g.Idx(ix, iz);
-                    if (g.terrain[i] != Terrain.Grass || NearRamp(g, ix, iz)) continue;
+                    if (g.terrain[i] != Terrain.Grass) continue;
                     float dx = ix - Cfg.CampCell.x, dz = iz - Cfg.CampCell.y;
                     float dc = Mathf.Sqrt(dx * dx + dz * dz);
                     if (dc < 10.5f) continue;
                     float hx2 = ix - hx, hz2 = iz - hz;
                     if (hx2 * hx2 + hz2 * hz2 < 8.2f * 8.2f) continue;
                     float r = Cfg.Hash01(ix, iz, seed);
-                    int h = g.height[i];
                     Biome b = BiomeAt(ix, iz);
-                    if (h >= 3) { if (r < 0.035f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } continue; }
-                    if (h == 2 && b != Biome.PineGrove)
-                    {
-                        if (r < 0.025f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.085f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } else if (r < 0.11f) g.obj[i] = ObjType.Bush;
-                        continue;
-                    }
                     if (dc < 14.5f)
                     {
                         if (r < 0.02f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.034f) g.obj[i] = ObjType.Bush; else if (r < 0.044f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; }

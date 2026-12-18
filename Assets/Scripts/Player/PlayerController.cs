@@ -30,8 +30,9 @@ namespace Filiz
             return k == DashKeyPrimary;
         }
 
-        Transform visual, armL, armR, legL, legR, toolRoot;
-        GameObject toolHandle, toolHead;
+        Transform visual;
+        Renderer playerSpriteR;
+        bool playerFlipX;
         float swing, walkPhase, actionCd, failCd, interactCd, stepTimer;
 
         // otomatik yürüme (tıkla-git) ve yol bulma (A*)
@@ -90,57 +91,13 @@ namespace Filiz
 
         void BuildVisual()
         {
-            Color skin = H("f2c49b"), shirt = H("d9644a"), sleeve = H("c9563f"), pants = H("3d5a86"), straw = H("e8c25a"), strawD = H("c79f3f"),
-                dark = H("2b2320"), cream = H("f0e2c0"), pack = H("7a5330"), packL = H("96673c"), band = H("c96a4b"), hair = H("6b4a2f");
+            // TASK-04A: crisp 2D pixel-art farmer sprite card (zero 3D box cubes).
             visual = new GameObject("Visual").transform;
             visual.SetParent(transform, false);
-
-            // bacaklar
-            legL = Pivot("LegL", visual, new Vector3(-0.11f, 0.4f, 0f));
-            MeshKit.BoxObject("leg", legL, new Vector3(0f, -0.2f, 0f), new Vector3(0.16f, 0.4f, 0.18f), pants);
-            MeshKit.BoxObject("boot", legL, new Vector3(0f, -0.37f, 0.03f), new Vector3(0.17f, 0.1f, 0.24f), dark);
-            legR = Pivot("LegR", visual, new Vector3(0.11f, 0.4f, 0f));
-            MeshKit.BoxObject("leg", legR, new Vector3(0f, -0.2f, 0f), new Vector3(0.16f, 0.4f, 0.18f), pants);
-            MeshKit.BoxObject("boot", legR, new Vector3(0f, -0.37f, 0.03f), new Vector3(0.17f, 0.1f, 0.24f), dark);
-
-            // govde + tulum
-            MeshKit.BoxObject("Body", visual, new Vector3(0f, 0.64f, 0f), new Vector3(0.46f, 0.46f, 0.32f), shirt);
-            MeshKit.BoxObject("Overalls", visual, new Vector3(0f, 0.57f, 0.01f), new Vector3(0.36f, 0.34f, 0.33f), pants);
-            MeshKit.BoxObject("Bib", visual, new Vector3(0f, 0.79f, 0.166f), new Vector3(0.22f, 0.16f, 0.02f), pants);
-            MeshKit.BoxObject("Pocket", visual, new Vector3(0f, 0.76f, 0.18f), new Vector3(0.1f, 0.07f, 0.02f), H("2f486e"));
-            // sirt cantasi + askilar
-            MeshKit.BoxObject("Pack", visual, new Vector3(0f, 0.68f, -0.24f), new Vector3(0.32f, 0.36f, 0.18f), pack);
-            MeshKit.BoxObject("PackFlap", visual, new Vector3(0f, 0.85f, -0.25f), new Vector3(0.34f, 0.1f, 0.2f), packL);
-            MeshKit.BoxObject("StrapL", visual, new Vector3(-0.13f, 0.78f, 0.166f), new Vector3(0.055f, 0.26f, 0.02f), pack);
-            MeshKit.BoxObject("StrapR", visual, new Vector3(0.13f, 0.78f, 0.166f), new Vector3(0.055f, 0.26f, 0.02f), pack);
-            // atki (boyun) + ucu
-            MeshKit.BoxObject("Scarf", visual, new Vector3(0f, 0.9f, 0f), new Vector3(0.5f, 0.09f, 0.36f), cream);
-            MeshKit.BoxObject("ScarfTail", visual, new Vector3(0.15f, 0.78f, -0.2f), new Vector3(0.1f, 0.26f, 0.06f), cream, 12f);
-
-            // kollar
-            armL = Pivot("ArmL", visual, new Vector3(-0.3f, 0.82f, 0f));
-            MeshKit.BoxObject("arm", armL, new Vector3(0f, -0.14f, 0f), new Vector3(0.13f, 0.28f, 0.15f), sleeve);
-            MeshKit.BoxObject("hand", armL, new Vector3(0f, -0.32f, 0f), new Vector3(0.11f, 0.1f, 0.12f), skin);
-            armR = Pivot("ArmR", visual, new Vector3(0.3f, 0.82f, 0f));
-            MeshKit.BoxObject("arm", armR, new Vector3(0f, -0.14f, 0f), new Vector3(0.13f, 0.28f, 0.15f), sleeve);
-            MeshKit.BoxObject("hand", armR, new Vector3(0f, -0.32f, 0f), new Vector3(0.11f, 0.1f, 0.12f), skin);
-            toolRoot = Pivot("Tool", armR, new Vector3(0f, -0.34f, 0.06f));
-            toolHandle = MeshKit.BoxObject("handle", toolRoot, Vector3.zero, Vector3.one * 0.06f, H("8a5a36"));
-            toolHead = MeshKit.BoxObject("head", toolRoot, Vector3.zero, Vector3.one * 0.06f, H("b6bcc4"));
-
-            // kafa + yuz
-            MeshKit.BoxObject("Head", visual, new Vector3(0f, 1.08f, 0f), new Vector3(0.42f, 0.38f, 0.4f), skin);
-            MeshKit.BoxObject("HairL", visual, new Vector3(-0.215f, 1.1f, -0.05f), new Vector3(0.04f, 0.18f, 0.24f), hair);
-            MeshKit.BoxObject("HairR", visual, new Vector3(0.215f, 1.1f, -0.05f), new Vector3(0.04f, 0.18f, 0.24f), hair);
-            MeshKit.BoxObject("EyeL", visual, new Vector3(-0.095f, 1.1f, 0.201f), new Vector3(0.06f, 0.085f, 0.02f), dark);
-            MeshKit.BoxObject("EyeR", visual, new Vector3(0.095f, 1.1f, 0.201f), new Vector3(0.06f, 0.085f, 0.02f), dark);
-            MeshKit.BoxObject("CheekL", visual, new Vector3(-0.15f, 1.0f, 0.201f), new Vector3(0.06f, 0.04f, 0.015f), H("e89a86"));
-            MeshKit.BoxObject("CheekR", visual, new Vector3(0.15f, 1.0f, 0.201f), new Vector3(0.06f, 0.04f, 0.015f), H("e89a86"));
-            // hasir sapka + bant
-            MeshKit.BoxObject("HatBrim", visual, new Vector3(0f, 1.29f, 0f), new Vector3(0.7f, 0.07f, 0.7f), straw, 12f);
-            MeshKit.BoxObject("HatBand", visual, new Vector3(0f, 1.35f, 0f), new Vector3(0.44f, 0.07f, 0.44f), band, 12f);
-            MeshKit.BoxObject("HatCrown", visual, new Vector3(0f, 1.42f, 0f), new Vector3(0.42f, 0.16f, 0.42f), strawD, 12f);
-            MeshKit.BoxObject("HatTop", visual, new Vector3(0f, 1.51f, 0f), new Vector3(0.34f, 0.05f, 0.34f), straw, 12f);
+            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 0, 0, 4, 2, 1.45f, 1.45f, true, true, 0.72f);
+            Transform sp = card.transform.Find("Sprite");
+            playerSpriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
+            PixelSprites.SetCell(playerSpriteR, 0, 0, 4, 2, false, Color.white);
         }
 
         void BuildFrame()
@@ -160,38 +117,7 @@ namespace Filiz
 
         void UpdateToolVisual()
         {
-            Renderer rh = toolHandle.GetComponent<Renderer>(), rd = toolHead.GetComponent<Renderer>();
-            Vector3 hs, ds, hp, dp;
-            Color hc, dc;
-            switch ((Tool)SelectedTool)
-            {
-                case Tool.Hoe:
-                    hs = new Vector3(0.05f, 0.36f, 0.05f); hp = new Vector3(0f, -0.06f, 0f); hc = H("8a5a36");
-                    ds = new Vector3(0.22f, 0.06f, 0.12f); dp = new Vector3(0.07f, -0.24f, 0.03f); dc = H("b6bcc4");
-                    break;
-                case Tool.Seed:
-                    hs = new Vector3(0.16f, 0.18f, 0.15f); hp = new Vector3(0f, -0.1f, 0.02f); hc = H("c79f3f");
-                    ds = new Vector3(0.07f, 0.07f, 0.07f); dp = new Vector3(0f, -0.22f, 0.03f); dc = H("8fce5a");
-                    break;
-                case Tool.Water:
-                    hs = new Vector3(0.17f, 0.2f, 0.17f); hp = new Vector3(0f, -0.12f, 0.02f); hc = H("5a9ad8");
-                    ds = new Vector3(0.2f, 0.05f, 0.2f); dp = new Vector3(0f, -0.02f, 0.02f); dc = H("3f78b8");
-                    break;
-                case Tool.Gather:
-                    hs = new Vector3(0.15f, 0.16f, 0.14f); hp = new Vector3(0f, -0.11f, 0.02f); hc = H("6d9c47");
-                    ds = new Vector3(0.1f, 0.05f, 0.1f); dp = new Vector3(0f, -0.02f, 0.02f); dc = H("8fce5a");
-                    break;
-                default:
-                    hs = new Vector3(0.05f, 0.38f, 0.05f); hp = new Vector3(0f, -0.07f, 0f); hc = H("8a5a36");
-                    ds = new Vector3(0.22f, 0.12f, 0.09f); dp = new Vector3(0.06f, -0.25f, 0.03f); dc = H("cfd5dc");
-                    break;
-            }
-            toolHandle.transform.localScale = hs;
-            toolHandle.transform.localPosition = hp;
-            MatLib.Set(rh, hc);
-            toolHead.transform.localScale = ds;
-            toolHead.transform.localPosition = dp;
-            MatLib.Set(rd, dc);
+            // TASK-04A: tools are shown through the animated sprite sheet poses (no 3D handle cubes).
         }
 
         // ------------------------------------------------------------------ döngü
@@ -1145,16 +1071,22 @@ namespace Filiz
         void UpdateAnim(float dt)
         {
             swing = Mathf.Max(0f, swing - dt * 4.2f);
-            float sw = Mathf.Sin(Mathf.Clamp01(swing) * Mathf.PI);
-            float legA = moving ? Mathf.Sin(walkPhase) * 34f : 0f;
-            legL.localRotation = Quaternion.Euler(legA, 0f, 0f);
-            legR.localRotation = Quaternion.Euler(-legA, 0f, 0f);
-            float armA = moving ? Mathf.Sin(walkPhase) * 20f : 0f;
-            armL.localRotation = Quaternion.Euler(-armA, 0f, 0f);
-            armR.localRotation = Quaternion.Euler(armA - sw * 112f, 0f, 0f);
+            bool hurt = Flash > 0f;
+            bool dashing = Game != null && Game.Combat != null && Game.Combat.Dashing;
+            // aim / move yönüne göre sprite flipX (sag = false, sol = true)
+            Vector3 face = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
+            if (Mathf.Abs(face.x) > 0.18f) playerFlipX = face.x < 0f;
+
+            int col = 0, row = 0;
+            if (hurt) { col = 2; row = 1; }
+            else if (dashing) { col = 3; row = 0; }
+            else if (swing > 0f) { row = 1; col = swing > 0.55f ? 0 : 1; }
+            else if (moving) { col = Mathf.Sin(walkPhase) >= 0f ? 1 : 2; row = 0; }
+
             float bob = moving ? Mathf.Abs(Mathf.Sin(walkPhase)) * 0.045f : Mathf.Sin(Time.time * 2.2f) * 0.012f;
             visual.localPosition = new Vector3(0f, bob, 0f);
-            transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
+            Color em = hurt ? new Color(Flash * 0.55f, Flash * 0.2f, Flash * 0.15f, 0f) : Color.black;
+            PixelSprites.SetCell(playerSpriteR, col, row, 4, 2, playerFlipX, Color.white, em);
         }
     }
 }

@@ -792,39 +792,68 @@ def make_tiles_sheet():
     sheet.save_png(os.path.join(OUT_DIR, "tiles.png"))
 
 
-def make_autotile_sheet(name, fill_fn, rim_col=None):
-    """4x4 grid of 32x32 tiles for 4-bit cardinal mask: N=1 (+Z/top), E=2 (+X/right), S=4 (-Z/bottom), W=8 (-X/left)."""
+def make_autotile_sheet(name, fill_fn, rim_fn=None, rim_w=2.4):
+    """4x4 grid of 32x32 dual-grid tiles for 4-bit corner mask:
+    bit0=SW (-X,-Z), bit1=SE (+X,-Z), bit2=NE (+X,+Z), bit3=NW (-X,+Z).
+    Each tile is centered on a grid vertex and fills the quadrants of its 4 corner cells.
+    Exposed edges wobble periodically and corners get smooth convex/concave rounding so
+    cardinal terrain shapes read as organic curved paths and sandy ponds."""
     sheet = Canvas(128, 128)
+    R = 6.4
+    two_pi = math.pi * 2.0
+
+    # Periodic over 32px so neighbouring dual tiles join seamlessly in world space.
+    def wob_v(v):
+        t = (v + 16.0) * two_pi / 32.0
+        return 0.80 * math.sin(t + 0.7) + 0.36 * math.sin(2.0 * t + 2.1)
+
+    def wob_h(u):
+        t = (u + 16.0) * two_pi / 32.0
+        return 0.80 * math.sin(t + 2.3) + 0.36 * math.sin(2.0 * t + 0.4)
+
+    vbit_for = {1: 2, 2: 1, 4: 8, 8: 4}
+    hbit_for = {1: 8, 2: 4, 4: 2, 8: 1}
+
     for mask in range(16):
-        has_n = (mask & 1) != 0
-        has_e = (mask & 2) != 0
-        has_s = (mask & 4) != 0
-        has_w = (mask & 8) != 0
+        cnt = bin(mask).count("1")
+        if cnt == 0:
+            continue
         c = Canvas(32, 32)
         for y in range(32):
             for x in range(32):
-                # signed distance inside exposed edges (0..31 -> margin 5px)
-                dx_w = (x + 0.5) if has_w else (x - 4.5)
-                dx_e = (31.5 - x) if has_e else (27.0 - x)
-                dy_n = (y + 0.5) if has_n else (y - 4.5)
-                dy_s = (31.5 - y) if has_s else (27.0 - y)
-                wob = (hhash(x // 2, y // 2, mask + 11) - 0.5) * 1.4
-                # round exposed outer corners smoothly
-                d_edge = min(dx_w, dx_e, dy_n, dy_s)
-                if not has_n and not has_w and x < 10 and y < 10:
-                    d_edge = min(d_edge, 5.8 - math.hypot(10.0 - x, 10.0 - y))
-                if not has_n and not has_e and x > 21 and y < 10:
-                    d_edge = min(d_edge, 5.8 - math.hypot(x - 21.0, 10.0 - y))
-                if not has_s and not has_w and x < 10 and y > 21:
-                    d_edge = min(d_edge, 5.8 - math.hypot(10.0 - x, y - 21.0))
-                if not has_s and not has_e and x > 21 and y > 21:
-                    d_edge = min(d_edge, 5.8 - math.hypot(x - 21.0, y - 21.0))
-                d_eff = d_edge + wob
-                if d_eff >= 0.0:
-                    if rim_col is not None and d_eff < 2.4:
-                        c.set(x, y, rim_col(x, y))
-                    else:
-                        c.set(x, y, fill_fn(x, y))
+                u = x + 0.5 - 16.0
+                v = 16.0 - (y + 0.5)
+                if u < 0:
+                    qbit = 1 if v < 0 else 8
+                else:
+                    qbit = 2 if v < 0 else 4
+                if not (mask & qbit):
+                    continue
+                adj_v = (mask & vbit_for[qbit]) != 0
+                adj_h = (mask & hbit_for[qbit]) != 0
+                in_v = 99.0 if adj_v else ((-u + wob_v(v)) if u < 0 else (u - wob_v(v)))
+                in_h = 99.0 if adj_h else ((-v + wob_h(u)) if v < 0 else (v - wob_h(u)))
+                if in_v < 0.0 or in_h < 0.0:
+                    continue
+                edge_d = min(in_v, in_h)
+                if not adj_v and not adj_h:
+                    # convex corner at the vertex: replace the sharp 90deg tip with a round arc
+                    if in_v < R and in_h < R:
+                        dv = R - in_v
+                        dh = R - in_h
+                        if dv * dv + dh * dh > R * R:
+                            continue
+                        edge_d = min(edge_d, R - math.hypot(dv, dh))
+                elif cnt == 3:
+                    # concave inner corner: carve a smooth round fillet around the empty quadrant
+                    rad = math.hypot(u, v)
+                    if rad < R:
+                        continue
+                    edge_d = min(edge_d, rad - R)
+                if rim_fn is not None and edge_d < rim_w:
+                    c.set(x, y, rim_fn(x, y))
+                else:
+                    c.set(x, y, fill_fn(x, y))
         c.blit(sheet, (mask % 4) * 32, (mask // 4) * 32)
     sheet.save_png(os.path.join(OUT_DIR, name))
 
@@ -834,21 +863,22 @@ def make_auto_sheets():
     make_autotile_sheet(
         "path_auto.png",
         lambda x, y: dhi if hhash(x, y, 77) > 0.78 else (dlo if hhash(x, y, 77) < 0.18 else db),
-        lambda x, y: dlo if hhash(x, y, 51) > 0.4 else hex_rgba("63472b"),
+        lambda x, y: dlo if hhash(x, y, 51) > 0.35 else hex_rgba("63472b"),
+        rim_w=2.6,
     )
 
     wb, whi, wlo = hex_rgba("3c84b4"), hex_rgba("8cd2f2"), hex_rgba("2b6894")
     sb, shi = hex_rgba("d9c58e"), hex_rgba("ead8a8")
 
     def water_px(x, y):
-        if ((x == 6 or x == 20) and (y in (9, 23))) or ((x == 7 or x == 21) and (y in (9, 23))):
-            return whi
-        return wlo if hhash(x, y, 88) < 0.24 else wb
+        if hhash(x // 2, y, 88) > 0.955:
+            return whi if (x & 1) == 0 else wlo
+        return wlo if hhash(x, y, 88) < 0.26 else wb
 
     def sand_rim(x, y):
-        return shi if hhash(x, y, 33) > 0.65 else sb
+        return shi if hhash(x, y, 33) > 0.62 else sb
 
-    make_autotile_sheet("water_auto.png", water_px, sand_rim)
+    make_autotile_sheet("water_auto.png", water_px, sand_rim, rim_w=5.8)
 
     sh = Canvas(24, 16)
     sh.ellipse(12, 8, 9.5, 5.0, (20, 18, 32, 95))

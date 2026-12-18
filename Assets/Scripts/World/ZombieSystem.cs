@@ -13,9 +13,9 @@ namespace Filiz
 
         class Z
         {
-            public Transform root, visual, armL, armR, legL, legR;
-            public Renderer[] rends;
-            public Color[] baseCols;
+            public Transform root, visual;
+            public Renderer spriteR;
+            public bool flipX;
             public Vector3 pos;
             public float yaw, bobPhase, hurtT, blockedT, sidestepT, sidestepDir = 1f, atkCd, dieT, dieDur, phase;
             public int hp = 3;
@@ -80,14 +80,6 @@ namespace Filiz
             for (int i = zs.Count - 1; i >= 0; i--) UpdateZ(zs[i], dt, i);
         }
 
-        Transform Pivot(string n, Transform parent, Vector3 lp)
-        {
-            var g = new GameObject(n);
-            g.transform.SetParent(parent, false);
-            g.transform.localPosition = lp;
-            return g.transform;
-        }
-
         public void SpawnOne()
         {
             Vector3 pp = Player.Pos;
@@ -117,40 +109,16 @@ namespace Filiz
         {
             p.y = Grid.HeightAt(p.x, p.z);
             var z = new Z { pos = p, phase = Random.value * 10f, bobPhase = Random.value * 6f, atkCd = 0.6f, yaw = Random.value * 360f };
+            // TASK-04A: crisp 2D Rot sprite card (zero 3D box cubes).
             z.root = new GameObject("Rot").transform;
             z.visual = new GameObject("Visual").transform;
             z.visual.SetParent(z.root, false);
-
-            Color skin = H("8fbe66"), skinD = H("74a458"), cloth = H("6b5a8c"), pants = H("54526e"), dark = H("322c3c"), eye = H("ff5a44");
-            z.legL = Pivot("LegL", z.visual, new Vector3(-0.11f, 0.38f, 0f));
-            MeshKit.BoxObject("leg", z.legL, new Vector3(0f, -0.19f, 0f), new Vector3(0.15f, 0.38f, 0.17f), pants);
-            z.legR = Pivot("LegR", z.visual, new Vector3(0.11f, 0.38f, 0f));
-            MeshKit.BoxObject("leg", z.legR, new Vector3(0f, -0.19f, 0f), new Vector3(0.15f, 0.38f, 0.17f), pants);
-            MeshKit.BoxObject("Body", z.visual, new Vector3(0f, 0.62f, 0f), new Vector3(0.44f, 0.46f, 0.3f), cloth);
-            MeshKit.BoxObject("Patch", z.visual, new Vector3(0.08f, 0.6f, 0.152f), new Vector3(0.14f, 0.14f, 0.02f), skinD);
-            z.armL = Pivot("ArmL", z.visual, new Vector3(-0.29f, 0.8f, 0f));
-            MeshKit.BoxObject("arm", z.armL, new Vector3(0f, -0.14f, 0f), new Vector3(0.13f, 0.28f, 0.15f), cloth);
-            MeshKit.BoxObject("hand", z.armL, new Vector3(0f, -0.32f, 0f), new Vector3(0.11f, 0.1f, 0.12f), skin);
-            z.armR = Pivot("ArmR", z.visual, new Vector3(0.29f, 0.8f, 0f));
-            MeshKit.BoxObject("arm", z.armR, new Vector3(0f, -0.14f, 0f), new Vector3(0.13f, 0.28f, 0.15f), cloth);
-            MeshKit.BoxObject("hand", z.armR, new Vector3(0f, -0.32f, 0f), new Vector3(0.11f, 0.1f, 0.12f), skin);
-            MeshKit.BoxObject("Head", z.visual, new Vector3(0f, 1.04f, 0f), new Vector3(0.38f, 0.34f, 0.36f), skin);
-            MeshKit.BoxObject("EyeL", z.visual, new Vector3(-0.085f, 1.06f, 0.181f), new Vector3(0.06f, 0.06f, 0.02f), dark, 0f, eye);
-            MeshKit.BoxObject("EyeR", z.visual, new Vector3(0.085f, 1.06f, 0.181f), new Vector3(0.06f, 0.06f, 0.02f), dark, 0f, eye);
-            MeshKit.BoxObject("Hair", z.visual, new Vector3(0f, 1.24f, -0.02f), new Vector3(0.4f, 0.1f, 0.38f), dark, 8f);
-            z.armL.localRotation = Quaternion.Euler(-78f, 0f, 6f);
-            z.armR.localRotation = Quaternion.Euler(-78f, 0f, -6f);
-
-            z.rends = z.root.GetComponentsInChildren<Renderer>();
-            z.baseCols = new Color[z.rends.Length];
-            var tmp = new MaterialPropertyBlock();
-            for (int i = 0; i < z.rends.Length; i++)
-            {
-                z.rends[i].GetPropertyBlock(tmp);
-                z.baseCols[i] = tmp.GetColor("_BaseColor");
-            }
+            GameObject card = PixelSprites.CreateCard("RotSprite", z.visual, PixelSprites.Rot, 0, 0, 4, 1, 1.25f, 1.25f, true, true, 0.65f);
+            Transform sp = card.transform.Find("Sprite");
+            z.spriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
+            PixelSprites.SetCell(z.spriteR, 0, 0, 4, 1, false, Color.white);
             z.root.position = p;
-            z.root.rotation = Quaternion.Euler(0f, z.yaw, 0f);
+            z.flipX = false;
             zs.Add(z);
         }
 
@@ -173,15 +141,6 @@ namespace Filiz
 
             z.hurtT -= dt;
             z.atkCd -= dt;
-            if (z.hurtT > 0f)
-            {
-                float f = Mathf.Clamp01(z.hurtT * 4.5f);
-                for (int i = 0; i < z.rends.Length; i++) MatLib.Set(z.rends[i], z.baseCols[i], Color.white * f);
-            }
-            else if (z.hurtT > -0.05f)
-            {
-                for (int i = 0; i < z.rends.Length; i++) MatLib.Set(z.rends[i], z.baseCols[i], null);
-            }
 
             Vector3 pp = Player.Pos;
             float dx = pp.x - z.pos.x, dz = pp.z - z.pos.z;
@@ -249,20 +208,16 @@ namespace Filiz
             }
             else z.blockedT = Mathf.Max(0f, z.blockedT - dt);
 
+            if (Mathf.Abs(dx) > 0.08f) z.flipX = dx < 0f;
             z.bobPhase += dt * 2.6f * (moved > 0.0005f ? 1f : 0.4f);
-            float targetYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-            z.yaw = Mathf.MoveTowardsAngle(z.yaw, targetYaw, 300f * dt);
             z.root.position = z.pos;
-            z.root.rotation = Quaternion.Euler(0f, z.yaw, 0f);
-            float sway = Mathf.Sin(z.bobPhase * 1.3f + z.phase);
             z.visual.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(z.bobPhase)) * 0.035f, 0f);
-            z.visual.localRotation = Quaternion.Euler(0f, 0f, sway * 4f);
-            float legA = Mathf.Sin(z.bobPhase) * 22f;
-            z.legL.localRotation = Quaternion.Euler(legA, 0f, 0f);
-            z.legR.localRotation = Quaternion.Euler(-legA, 0f, 0f);
-            float armS = Mathf.Sin(z.bobPhase * 0.9f + 1f) * 7f;
-            z.armL.localRotation = Quaternion.Euler(-78f + armS, 0f, 6f);
-            z.armR.localRotation = Quaternion.Euler(-78f - armS, 0f, -6f);
+            z.visual.localRotation = Quaternion.identity;
+            bool hurt = z.hurtT > 0f;
+            int col = hurt ? 3 : ((int)(z.bobPhase * 1.9f) % 3);
+            float hf = hurt ? Mathf.Clamp01(z.hurtT * 4.5f) : 0f;
+            Color em = hurt ? new Color(hf, hf, hf, 0f) : Color.black;
+            PixelSprites.SetCell(z.spriteR, col, 0, 4, 1, z.flipX, Color.white, em);
         }
 
         /// <summary>Canli Rot konumlarini minimap icin kopyalar.</summary>

@@ -40,9 +40,43 @@ namespace Filiz
             Blit = new Material(Resources.Load<Shader>("Shaders/FilizPixelBlit")) { name = "FilizPixelBlit" };
         }
 
+        static readonly Dictionary<Texture2D, Material> spriteLitCache = new Dictionary<Texture2D, Material>();
+        static readonly Dictionary<Texture2D, Material> spriteBlendCache = new Dictionary<Texture2D, Material>();
+        static Shader spriteLitShader, spriteBlendShader;
+
+        public static Material SpriteLit(Texture2D tex)
+        {
+            if (tex == null) return Opaque;
+            Material m;
+            if (spriteLitCache.TryGetValue(tex, out m) && m != null) return m;
+            if (spriteLitShader == null) spriteLitShader = Resources.Load<Shader>("Shaders/FilizSpriteLit");
+            m = new Material(spriteLitShader) { name = "SpriteLit_" + tex.name };
+            m.SetTexture("_MainTex", tex);
+            m.SetVector("_MainTex_ST", new Vector4(1f, 1f, 0f, 0f));
+            m.SetColor("_BaseColor", Color.white);
+            spriteLitCache[tex] = m;
+            return m;
+        }
+
+        public static Material SpriteBlend(Texture2D tex)
+        {
+            if (tex == null) return Opaque;
+            Material m;
+            if (spriteBlendCache.TryGetValue(tex, out m) && m != null) return m;
+            if (spriteBlendShader == null) spriteBlendShader = Resources.Load<Shader>("Shaders/FilizSpriteBlend");
+            m = new Material(spriteBlendShader) { name = "SpriteBlend_" + tex.name };
+            m.SetTexture("_MainTex", tex);
+            m.SetVector("_MainTex_ST", new Vector4(1f, 1f, 0f, 0f));
+            m.SetColor("_BaseColor", Color.white);
+            spriteBlendCache[tex] = m;
+            return m;
+        }
+
         public static void Set(Renderer r, Color baseCol, Color? emission = null)
         {
+            if (r == null) return;
             mpb.Clear();
+            r.GetPropertyBlock(mpb);
             mpb.SetColor("_BaseColor", baseCol);
             if (emission.HasValue) mpb.SetColor("_Emission", emission.Value);
             r.SetPropertyBlock(mpb);
@@ -145,6 +179,24 @@ namespace Filiz
             public void QuadY(Vector3 center, float sizeX, float sizeZ, Color color)
             {
                 Face(v, t, c, uv, n, center, Quaternion.identity, Vector3.up, Vector3.forward, Vector3.right, new Vector3(sizeX, 0f, sizeZ), color);
+            }
+
+            /// <summary>Yatay zemin dortgeni, ozel UV dikdortgeni ile (tile / auto-tile atlas).</summary>
+            public void QuadY_UV(Vector3 center, float sizeX, float sizeZ, Rect uvRect, Color color)
+            {
+                int b = v.Count;
+                float hx = sizeX * 0.5f, hz = sizeZ * 0.5f;
+                v.Add(center + new Vector3(-hx, 0f, -hz));
+                v.Add(center + new Vector3(-hx, 0f, hz));
+                v.Add(center + new Vector3(hx, 0f, hz));
+                v.Add(center + new Vector3(hx, 0f, -hz));
+                uv.Add(new Vector2(uvRect.xMin, uvRect.yMin));
+                uv.Add(new Vector2(uvRect.xMin, uvRect.yMax));
+                uv.Add(new Vector2(uvRect.xMax, uvRect.yMax));
+                uv.Add(new Vector2(uvRect.xMax, uvRect.yMin));
+                for (int i = 0; i < 4; i++) { n.Add(Vector3.up); c.Add(color); }
+                t.Add(b); t.Add(b + 1); t.Add(b + 2);
+                t.Add(b); t.Add(b + 2); t.Add(b + 3);
             }
 
             /// <summary>Serbest dortgen (p0->p1->p2->p3 sirasi, verilen normal) + dunya oranli UV.</summary>

@@ -28,7 +28,8 @@ namespace Filiz
             holder.SetParent(transform, false);
             for (int i = 0; i < count; i++)
             {
-                var go = MeshKit.BoxObject("p", holder, Vector3.zero, Vector3.one * 0.08f, Color.black, 0f, null, false, MatLib.Unlit);
+                // TASK-04A: flat sprite dust decal (zero 3D box cubes)
+                var go = MeshKit.MeshObject("p", holder, MeshKit.Quad, Vector3.zero, MatLib.Unlit, Color.black, null, false);
                 go.SetActive(false);
                 pool[i] = new P { go = go, r = go.GetComponent<Renderer>() };
             }
@@ -56,7 +57,8 @@ namespace Filiz
                 Vector2 c = Random.insideUnitCircle;
                 if (c.sqrMagnitude > 1f) c.Normalize();
                 p.vel = new Vector3(c.x * speed, Random.Range(0.45f, 1f) * up, c.y * speed);
-                p.go.transform.rotation = Random.rotation;
+                p.go.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+                p.go.transform.localScale = new Vector3(p.size, 1f, p.size);
                 MatLib.Set(p.r, Color.black, col);
             }
         }
@@ -79,7 +81,8 @@ namespace Filiz
                 p.vel.y -= p.gravity * dt;
                 p.go.transform.position += p.vel * dt;
                 float k = p.life / p.maxLife;
-                p.go.transform.localScale = Vector3.one * (p.size * (0.35f + 0.65f * k));
+                float ps = p.size * (0.35f + 0.65f * k);
+                p.go.transform.localScale = new Vector3(ps, 1f, ps);
                 MatLib.Set(p.r, Color.black, p.col * (0.35f + 0.65f * k));
             }
         }

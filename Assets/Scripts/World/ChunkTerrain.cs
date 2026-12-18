@@ -12,12 +12,11 @@ namespace Filiz
         public float phase;
     }
 
-    /// <summary>TASK-03D: 16x16 chunk terrain / cliff / water / decor mesh builders.</summary>
+    /// <summary>TASK-04A: 16x16 organic 2D ground / auto-tile overlay / sprite decor builders.</summary>
     public static class ChunkTerrain
     {
         public const int Size = 16;
         static Color H(string s) { return Cfg.Hex(s); }
-        static readonly Color[] Petals = { H("f6efdc"), H("f6d35e"), H("ef94b0"), H("9fd0f5"), H("f6a85e") };
 
         static void DestroyRoot(Transform t)
         {
@@ -34,35 +33,61 @@ namespace Filiz
             }
         }
 
-        static void Adopt(GameObject go, List<Mesh> meshes)
+        static Rect CellRect(int col, int row, int cols, int rows)
         {
-            var mf = go.GetComponent<MeshFilter>();
-            if (mf != null && mf.sharedMesh != null) meshes.Add(mf.sharedMesh);
+            float insetU = 0.5f / (cols * 32f) + 0.001f;
+            float insetV = 0.5f / (rows * 32f) + 0.001f;
+            return new Rect(col / (float)cols + insetU, 1f - (row + 1) / (float)rows + insetV, 1f / cols - insetU * 2f, 1f / rows - insetV * 2f);
         }
 
-        static Color GroundColor(WorldGrid g, int ix, int iz)
+        static Color GroundTint(WorldGrid g, int ix, int iz, int seed)
         {
             Vector3 c = Cfg.CellCenter(ix, iz);
-            Terrain ter = g.terrain[g.Idx(ix, iz)];
-            Color col = WorldBiomes.BiomeColor(ix, iz, ter);
-            if (ter == Terrain.Water) col = Cfg.Mul(col, 0.72f);
-            else if (ter == Terrain.Tilled) col = Cfg.Mul(col, 0.84f);
-            else if (ter == Terrain.Grass)
+            float n = Mathf.PerlinNoise(c.x * 0.11f + 13.1f, c.z * 0.11f + 51.7f);
+            float n2 = Mathf.PerlinNoise(c.x * 0.33f + 4.2f, c.z * 0.33f + 29.4f);
+            float b = Mathf.Lerp(0.93f, 1.05f, Mathf.Clamp01(n * 0.7f + n2 * 0.3f));
+            Biome bio = WorldBiomes.BiomeAt(ix, iz);
+            Color hue;
+            switch (bio)
             {
-                float n = Mathf.PerlinNoise(c.x * 0.16f + 40.3f, c.z * 0.16f + 12.7f);
-                float n2 = Mathf.PerlinNoise(c.x * 0.55f + 7.1f, c.z * 0.55f + 3.4f);
-                float n3 = Cfg.Hash01(ix, iz, 11);
-                float dx = c.x - Cfg.CampCenter.x, dz = c.z - Cfg.CampCenter.z;
-                float edge = Mathf.Sqrt(dx * dx + dz * dz) + (n - 0.5f) * 1.9f + (n3 - 0.5f) * 0.45f + (n2 - 0.5f) * 0.7f;
-                if (edge < 2.75f)
-                {
-                    float dt = Mathf.Clamp01((2.75f - edge) * 0.85f + (n3 - 0.5f) * 0.5f);
-                    col = Color.Lerp(col, Color.Lerp(Cfg.DirtDark, Cfg.DirtLight, n2), dt);
-                }
-                if (g.rampDir[g.Idx(ix, iz)] != 0) col = Color.Lerp(col, H("a5865a"), 0.35f);
+                case Biome.PineGrove: hue = new Color(0.86f, 0.98f, 0.90f); break;
+                case Biome.Highland: hue = new Color(0.98f, 0.96f, 0.88f); break;
+                case Biome.Wildflower: hue = new Color(1.04f, 1.02f, 0.90f); break;
+                case Biome.Pond: hue = new Color(0.98f, 1f, 0.94f); break;
+                case Biome.Camp: hue = new Color(0.99f, 0.97f, 0.86f); break;
+                default: hue = new Color(0.95f, 1.02f, 0.92f); break;
             }
-            if (!g.InPlay(ix, iz)) col = Cfg.Mul(col, 0.5f);
+            Color col = new Color(hue.r * b, hue.g * b, hue.b * b, 1f);
+            if (!g.InPlay(ix, iz)) col = Cfg.Mul(col, 0.52f);
             return col;
+        }
+
+        static int GrassTile(int ix, int iz, Biome bio, int seed)
+        {
+            switch (bio)
+            {
+                case Biome.PineGrove: return 1;
+                case Biome.Wildflower: return 2;
+                case Biome.Highland: return 3;
+                default: return 0;
+            }
+        }
+
+        static bool Same(WorldGrid g, int ix, int iz, Terrain t)
+        {
+            if (!g.InBounds(ix, iz)) return false;
+            return g.terrain[g.Idx(ix, iz)] == t;
+        }
+
+        // Dual-grid 4-corner mask: SW=1, SE=2, NE=4, NW=8 (sheet 4x4, 32px rounded tiles).
+        static int CornerMask(WorldGrid g, int vx, int vz, Terrain t)
+        {
+            int m = 0;
+            if (Same(g, vx - 1, vz - 1, t)) m |= 1;
+            if (Same(g, vx, vz - 1, t)) m |= 2;
+            if (Same(g, vx, vz, t)) m |= 4;
+            if (Same(g, vx - 1, vz, t)) m |= 8;
+            return m;
         }
 
         public static void BuildSurface(WorldGrid g, Transform parent, int cx, int cz, int seed,
@@ -72,9 +97,10 @@ namespace Filiz
             surfaceRoot.SetParent(parent, false);
             waterR = null;
             shimmers.Clear();
-            var grass = new MeshKit.Builder(); var path = new MeshKit.Builder();
-            var cliffStone = new MeshKit.Builder(); var cliffSoil = new MeshKit.Builder();
-            var water = new MeshKit.Builder(); var lilies = new MeshKit.Builder();
+            var ground = new MeshKit.Builder();
+            var path = new MeshKit.Builder();
+            var water = new MeshKit.Builder();
+            var soil = new MeshKit.Builder();
             int ix0 = cx * Size, iz0 = cz * Size;
             int waterCells = 0;
             for (int lz = 0; lz < Size; lz++)
@@ -84,98 +110,52 @@ namespace Filiz
                     if (!g.InBounds(ix, iz)) continue;
                     int gi = g.Idx(ix, iz);
                     Terrain ter = g.terrain[gi];
-                    float x0 = ix - Cfg.N * 0.5f, x1 = x0 + 1f, z0 = iz - Cfg.N * 0.5f, z1 = z0 + 1f;
-                    float y00 = g.CellLocalY(ix, iz, 0f, 0f), y10 = g.CellLocalY(ix, iz, 1f, 0f);
-                    float y11 = g.CellLocalY(ix, iz, 1f, 1f), y01 = g.CellLocalY(ix, iz, 0f, 1f);
-                    Vector3 p00 = new Vector3(x0, y00, z0), p01 = new Vector3(x0, y01, z1);
-                    Vector3 p11 = new Vector3(x1, y11, z1), p10 = new Vector3(x1, y10, z0);
-                    Color gc = GroundColor(g, ix, iz);
-                    if (ter == Terrain.Path) path.Quad(p00, p01, p11, p10, Vector3.up, gc);
-                    else grass.Quad(p00, p01, p11, p10, Vector3.up, gc);
-                    // ---- cliff skirts on sides where a neighbour is higher
-                    for (int side = 0; side < 4; side++)
-                    {
-                        int nx = ix + (side == 0 ? 1 : side == 1 ? -1 : 0);
-                        int nz = iz + (side == 2 ? 1 : side == 3 ? -1 : 0);
-                        if (!g.InBounds(nx, nz)) continue;
-                        float a0, a1, b0, b1;
-                        Vector3 q0, q1, q2, q3, nrm;
-                        if (side == 0) // +X edge, normal -X
-                        {
-                            a0 = y10; a1 = y11;
-                            b0 = g.CellLocalY(nx, nz, 0f, 0f); b1 = g.CellLocalY(nx, nz, 0f, 1f);
-                            if (b0 <= a0 + 0.001f && b1 <= a1 + 0.001f) continue;
-                            float t0 = Mathf.Max(a0, b0), t1 = Mathf.Max(a1, b1);
-                            q0 = new Vector3(x1, a0, z0); q1 = new Vector3(x1, a1, z1); q2 = new Vector3(x1, t1, z1); q3 = new Vector3(x1, t0, z0); nrm = Vector3.left;
-                        }
-                        else if (side == 1) // -X edge, normal +X
-                        {
-                            a0 = y00; a1 = y01;
-                            b0 = g.CellLocalY(nx, nz, 1f, 0f); b1 = g.CellLocalY(nx, nz, 1f, 1f);
-                            if (b0 <= a0 + 0.001f && b1 <= a1 + 0.001f) continue;
-                            float t0 = Mathf.Max(a0, b0), t1 = Mathf.Max(a1, b1);
-                            q0 = new Vector3(x0, a1, z1); q1 = new Vector3(x0, a0, z0); q2 = new Vector3(x0, t0, z0); q3 = new Vector3(x0, t1, z1); nrm = Vector3.right;
-                        }
-                        else if (side == 2) // +Z edge, normal -Z
-                        {
-                            a0 = y01; a1 = y11;
-                            b0 = g.CellLocalY(nx, nz, 0f, 0f); b1 = g.CellLocalY(nx, nz, 1f, 0f);
-                            if (b0 <= a0 + 0.001f && b1 <= a1 + 0.001f) continue;
-                            float t0 = Mathf.Max(a0, b0), t1 = Mathf.Max(a1, b1);
-                            q0 = new Vector3(x1, a1, z1); q1 = new Vector3(x0, a0, z1); q2 = new Vector3(x0, t0, z1); q3 = new Vector3(x1, t1, z1); nrm = Vector3.back;
-                        }
-                        else // -Z edge, normal +Z
-                        {
-                            a0 = y00; a1 = y10;
-                            b0 = g.CellLocalY(nx, nz, 0f, 1f); b1 = g.CellLocalY(nx, nz, 1f, 1f);
-                            if (b0 <= a0 + 0.001f && b1 <= a1 + 0.001f) continue;
-                            float t0 = Mathf.Max(a0, b0), t1 = Mathf.Max(a1, b1);
-                            q0 = new Vector3(x0, a0, z0); q1 = new Vector3(x1, a1, z0); q2 = new Vector3(x1, t1, z0); q3 = new Vector3(x0, t0, z0); nrm = Vector3.forward;
-                        }
-                        float n = Cfg.Hash01(nx, nz, seed + 77);
-                        bool stone = WorldBiomes.BiomeAt(nx, nz) == Biome.Highland;
-                        Color cc = stone ? Color.Lerp(H("565a56"), H("8e9288"), n) : Color.Lerp(H("463426"), H("7a5c3e"), n);
-                        var cb = stone ? cliffStone : cliffSoil;
-                        cb.Quad(q0, q1, q2, q3, nrm, cc);
-                        cb.Quad(q3, q2, q1, q0, nrm, cc);
-                    }
+                    Biome bio = WorldBiomes.BiomeAt(ix, iz);
+                    float x = ix - Cfg.N * 0.5f + 0.5f, z = iz - Cfg.N * 0.5f + 0.5f;
+                    Vector3 center = new Vector3(x, 0f, z);
+                    int tile = GrassTile(ix, iz, bio, seed);
+                    ground.QuadY_UV(center, 1f, 1f, CellRect(tile, 0, 4, 2), GroundTint(g, ix, iz, seed));
+
                     if (ter == Terrain.Water)
                     {
                         waterCells++;
-                        float wn = Mathf.PerlinNoise(p00.x * 0.42f + 9.2f, p00.z * 0.42f + 2.8f);
-                        Color wc = Color.Lerp(H("2f73a2"), H("58a9d4"), wn);
-                        water.Quad(new Vector3(x0, Cfg.WaterY, z0), new Vector3(x0, Cfg.WaterY, z1),
-                            new Vector3(x1, Cfg.WaterY, z1), new Vector3(x1, Cfg.WaterY, z0), Vector3.up, wc);
-                        float h = Cfg.Hash01(ix, iz, seed + 700);
-                        if (h < 0.10f)
-                        {
-                            float ox = (Cfg.Hash01(ix, iz, seed + 701) - 0.5f) * 0.4f;
-                            float oz = (Cfg.Hash01(ix, iz, seed + 702) - 0.5f) * 0.4f;
-                            float sz = 0.22f + Cfg.Hash01(ix, iz, seed + 703) * 0.12f;
-                            Vector3 lp = new Vector3(p00.x + 0.5f + ox, Cfg.WaterY + 0.025f, p00.z + 0.5f + oz);
-                            lilies.QuadY(lp, sz, sz, Color.Lerp(H("3f8245"), H("6cb35a"), h * 8f));
-                            if (h < 0.03f) lilies.QuadY(lp + new Vector3(0.04f, 0.006f, 0f), 0.09f, 0.09f, H("f4b6cf"));
-                        }
                         float r = Cfg.Hash01(ix, iz, seed + 411);
-                        if (r < 0.06f && shimmers.Count < 3)
+                        if (r < 0.045f && shimmers.Count < 3)
                         {
                             Color sc = Color.Lerp(H("9fe0ff"), H("f2fbff"), Cfg.Hash01(ix, iz, seed + 517));
-                            Vector3 pos = new Vector3(p00.x + 0.5f, Cfg.WaterY + 0.035f, p00.z + 0.5f);
-                            GameObject ws = MeshKit.BoxObject("ws", surfaceRoot, pos, new Vector3(0.46f, 0.015f, 0.07f), Color.black, Cfg.Hash01(ix, iz, seed + 611) * 40f, sc, false, MatLib.Unlit);
+                            Vector3 pos = new Vector3(x, 0.035f, z);
+                            GameObject ws = MeshKit.MeshObject("ws", surfaceRoot, MeshKit.Quad, pos, MatLib.Unlit, Color.black, sc, false);
+                            ws.transform.localScale = new Vector3(0.46f, 0.015f, 0.07f);
+                            ws.transform.localRotation = Quaternion.Euler(0f, Cfg.Hash01(ix, iz, seed + 611) * 180f, 0f);
                             shimmers.Add(new ChunkShimmer { tr = ws.transform, r = ws.GetComponent<Renderer>(), basePos = pos, color = sc, phase = Cfg.Hash01(ix, iz, seed + 809) * 6.28f });
                         }
                     }
+                    else if (ter == Terrain.Tilled)
+                    {
+                        int col = g.watered[gi] ? 1 : 0;
+                        soil.QuadY_UV(new Vector3(x, 0.010f, z), 1f, 1f, CellRect(col, 1, 4, 2), Color.white);
+                    }
                 }
-            AddMesh(surfaceRoot, "Ground", grass, MatLib.OpaqueGrass, meshes);
-            AddMesh(surfaceRoot, "Paths", path, MatLib.OpaqueSoil, meshes);
-            AddMesh(surfaceRoot, "CliffStone", cliffStone, MatLib.OpaqueStone, meshes);
-            AddMesh(surfaceRoot, "CliffSoil", cliffSoil, MatLib.OpaqueSoil, meshes);
+            // Dual-grid overlays: every chunk owns half-open vertex range so curved tiles never overlap.
+            int vxStart = ix0 == 0 ? 0 : ix0 + 1;
+            int vzStart = iz0 == 0 ? 0 : iz0 + 1;
+            for (int vz = vzStart; vz <= iz0 + Size; vz++)
+                for (int vx = vxStart; vx <= ix0 + Size; vx++)
+                {
+                    float vpx = vx - Cfg.N * 0.5f, vpz = vz - Cfg.N * 0.5f;
+                    int pm = CornerMask(g, vx, vz, Terrain.Path);
+                    if (pm != 0) path.QuadY_UV(new Vector3(vpx, 0.006f, vpz), 1f, 1f, CellRect(pm & 3, pm >> 2, 4, 4), Color.white);
+                    int wm = CornerMask(g, vx, vz, Terrain.Water);
+                    if (wm != 0) water.QuadY_UV(new Vector3(vpx, 0.008f, vpz), 1f, 1f, CellRect(wm & 3, wm >> 2, 4, 4), Color.white);
+                }
+            AddMesh(surfaceRoot, "Ground", ground, MatLib.SpriteLit(PixelSprites.Tiles), meshes);
+            AddMesh(surfaceRoot, "Paths", path, MatLib.SpriteBlend(PixelSprites.PathAuto), meshes);
             if (waterCells > 0)
             {
-                GameObject w = AddMesh(surfaceRoot, "Water", water, MatLib.OpaqueWater, meshes);
+                GameObject w = AddMesh(surfaceRoot, "Water", water, MatLib.SpriteBlend(PixelSprites.WaterAuto), meshes);
                 waterR = w != null ? w.GetComponent<Renderer>() : null;
             }
-            AddMesh(surfaceRoot, "Lilies", lilies, MatLib.OpaqueFoliage, meshes);
+            AddMesh(surfaceRoot, "TilledSoil", soil, MatLib.SpriteLit(PixelSprites.Tiles), meshes);
         }
 
         static GameObject AddMesh(Transform parent, string name, MeshKit.Builder b, Material mat, List<Mesh> meshes)
@@ -198,7 +178,6 @@ namespace Filiz
             decorRoot = new GameObject("Decor").transform;
             decorRoot.SetParent(parent, false);
             mesh = null;
-            var b = new MeshKit.Builder();
             int ix0 = cx * Size, iz0 = cz * Size;
             for (int lz = 0; lz < Size; lz++)
                 for (int lx = 0; lx < Size; lx++)
@@ -206,72 +185,80 @@ namespace Filiz
                     int ix = ix0 + lx, iz = iz0 + lz;
                     if (!g.InPlay(ix, iz)) continue;
                     int i = g.Idx(ix, iz);
-                    if (g.terrain[i] != Terrain.Grass || g.obj[i] != ObjType.None || g.crop[i] > 0 || g.rampDir[i] != 0) continue;
                     if (WorldBiomes.IsMonolithCell(ix, iz)) continue;
-                    Biome bio = WorldBiomes.BiomeAt(ix, iz);
+                    Terrain ter = g.terrain[i];
                     Vector3 c0 = Cfg.CellCenter(ix, iz);
+                    if (ter == Terrain.Water)
+                    {
+                        if (Cfg.Hash01(ix, iz, seed + 703) < 0.085f)
+                        {
+                            float lx2 = (Cfg.Hash01(ix, iz, seed + 701) - 0.5f) * 0.45f;
+                            float lz2 = (Cfg.Hash01(ix, iz, seed + 702) - 0.5f) * 0.45f;
+                            float sz = 0.55f + Cfg.Hash01(ix, iz, seed + 704) * 0.25f;
+                            GameObject lily = PixelSprites.CreateFlatCard("Lily", decorRoot, PixelSprites.Nature, 3, 1, 4, 2, sz, sz * 0.9f,
+                                true, Cfg.Hash01(ix, iz, seed + 705) * 360f);
+                            lily.transform.localPosition = new Vector3(c0.x + lx2, 0.022f, c0.z + lz2);
+                        }
+                        continue;
+                    }
+                    if (ter != Terrain.Grass || g.obj[i] != ObjType.None || g.crop[i] > 0) continue;
+                    Biome bio = WorldBiomes.BiomeAt(ix, iz);
                     float dxc = c0.x - Cfg.CampCenter.x, dzc = c0.z - Cfg.CampCenter.z, dc = Mathf.Sqrt(dxc * dxc + dzc * dzc);
                     float r = Cfg.Hash01(ix, iz, seed + 201);
-                    float density = dc < 4.6f ? 0.20f : bio == Biome.Wildflower ? 0.34f : bio == Biome.PineGrove ? 0.20f : bio == Biome.Highland ? 0.13f : bio == Biome.Pond ? 0.22f : 0.21f;
+                    float density = dc < 4.6f ? 0.20f : bio == Biome.Wildflower ? 0.34f : bio == Biome.PineGrove ? 0.20f
+                        : bio == Biome.Highland ? 0.13f : bio == Biome.Pond ? 0.22f : 0.21f;
                     if (r > density) continue;
                     float rr = Cfg.Hash01(ix, iz, seed + 307);
                     float ox = (Cfg.Hash01(ix, iz, 7) - 0.5f) * 0.66f, oz = (Cfg.Hash01(ix, iz, 8) - 0.5f) * 0.66f;
-                    Vector3 c = new Vector3(c0.x + ox, g.HeightAt(c0.x, c0.z), c0.z + oz);
-                    float yaw = Cfg.Hash01(ix, iz, 17) * 360f;
+                    Vector3 c = new Vector3(c0.x + ox, 0f, c0.z + oz);
                     bool shore = bio == Biome.Pond && WorldBiomes.IsShore(ix, iz);
                     if (shore && rr < 0.58f)
                     {
-                        int nr = 2 + (int)(Cfg.Hash01(ix, iz, 16) * 2f);
+                        int nr = 1 + (int)(Cfg.Hash01(ix, iz, 16) * 2f);
                         for (int k = 0; k < nr; k++)
                         {
-                            float rx = (k - 0.5f) * 0.09f + (Cfg.Hash01(ix, iz, 70 + k) - 0.5f) * 0.12f;
+                            float rx = (Cfg.Hash01(ix, iz, 70 + k) - 0.5f) * 0.32f;
                             float rz = (Cfg.Hash01(ix, iz, 76 + k) - 0.5f) * 0.22f;
-                            float rh = 0.38f + Cfg.Hash01(ix, iz, 80 + k) * 0.34f;
-                            b.Box(c + new Vector3(rx, rh * 0.5f, rz), new Vector3(0.045f, rh, 0.045f), (k % 2 == 0) ? H("5f9a54") : H("8a9a55"), k * 17f + yaw);
-                            if (k == 0) b.Box(c + new Vector3(rx, rh + 0.02f, rz), new Vector3(0.09f, 0.13f, 0.09f), H("7a5a3a"), 20f + yaw);
+                            GameObject reeds = PixelSprites.CreateCard("Reeds", decorRoot, PixelSprites.Nature, 2, 1, 4, 2, 0.66f, 0.66f, true, false);
+                            reeds.transform.localPosition = c + new Vector3(rx, 0f, rz);
                         }
                     }
                     else if (dc < 2.9f)
                     {
-                        b.Box(c + new Vector3(0f, 0.03f, 0f), new Vector3(0.12f, 0.06f, 0.1f), (rr < 0.5f) ? H("9a8f80") : H("7d838c"), rr * 90f + yaw);
-                        b.Box(c + new Vector3(0.1f, 0.02f, 0.06f), new Vector3(0.07f, 0.04f, 0.06f), H("b0a695"), rr * 40f + yaw);
+                        GameObject peb = PixelSprites.CreateCard("Pebbles", decorRoot, PixelSprites.Nature, 1, 1, 4, 2, 0.34f, 0.34f, true, false);
+                        peb.transform.localPosition = c + new Vector3(0f, 0.002f, 0f);
                     }
                     else if (rr < (bio == Biome.PineGrove ? 0.28f : 0.09f))
                     {
-                        Color cap = (rr < 0.12f) ? H("d95a4a") : H("c98a4a");
-                        b.Box(c + new Vector3(0f, 0.07f, 0f), new Vector3(0.07f, 0.14f, 0.07f), H("f0e6d0"), yaw);
-                        b.Box(c + new Vector3(0f, 0.16f, 0f), new Vector3(0.2f, 0.09f, 0.2f), cap, 15f + yaw);
-                        b.Box(c + new Vector3(0f, 0.21f, 0f), new Vector3(0.12f, 0.03f, 0.12f), Cfg.Mul(cap, 1.25f), 15f + yaw);
+                        bool red = rr < 0.12f;
+                        GameObject mus = PixelSprites.CreateCard("Mushroom", decorRoot, PixelSprites.Decor, red ? 3 : 0, red ? 0 : 1, 4, 2, 0.34f, 0.34f, true, false);
+                        mus.transform.localPosition = c;
                     }
                     else if (rr < (bio == Biome.Wildflower ? 0.78f : bio == Biome.Highland ? 0.24f : 0.38f))
                     {
-                        int nf = 1 + (int)(Cfg.Hash01(ix, iz, 14) * 3f);
+                        int nf = 1 + (int)(Cfg.Hash01(ix, iz, 14) * 2f);
                         for (int k = 0; k < nf; k++)
                         {
-                            float fx = (k == 0 ? 0f : (k == 1 ? 0.18f : -0.16f));
-                            float fz = (k == 0 ? 0f : (k == 1 ? -0.1f : 0.14f));
-                            Color pc = Petals[(int)(Cfg.Hash01(ix, iz, 30 + k) * Petals.Length) % Petals.Length];
-                            float hgt = 0.16f + Cfg.Hash01(ix, iz, 40 + k) * 0.1f;
-                            b.Box(c + new Vector3(fx, hgt * 0.5f, fz), new Vector3(0.035f, hgt, 0.035f), H("4a8a3f"), yaw);
-                            b.Box(c + new Vector3(fx, hgt + 0.04f, fz), new Vector3(0.12f, 0.08f, 0.12f), pc, 25f + k * 20f + yaw);
-                            b.Box(c + new Vector3(fx, hgt + 0.085f, fz), new Vector3(0.055f, 0.04f, 0.055f), H("ffd95e"), yaw);
+                            int fcol = (int)(Cfg.Hash01(ix, iz, 30 + k) * 3f) % 3;
+                            float fx = k == 0 ? 0f : 0.16f;
+                            float fz = k == 0 ? 0f : -0.12f;
+                            GameObject fl = PixelSprites.CreateCard("Flower", decorRoot, PixelSprites.Decor, fcol, 0, 4, 2, 0.30f, 0.30f, true, false);
+                            fl.transform.localPosition = c + new Vector3(fx, 0.001f, fz);
                         }
                     }
                     else
                     {
-                        int nb = 3 + (int)(Cfg.Hash01(ix, iz, 15) * 3f);
+                        int nb = 2 + (int)(Cfg.Hash01(ix, iz, 15) * 2f);
                         for (int k = 0; k < nb; k++)
                         {
-                            float a = k * 2.1f + Cfg.Hash01(ix, iz, 50 + k) * 0.8f;
-                            float bx = Mathf.Cos(a) * 0.09f, bz = Mathf.Sin(a) * 0.09f;
-                            float hgt = 0.15f + Cfg.Hash01(ix, iz, 60 + k) * 0.16f;
-                            b.Box(c + new Vector3(bx, hgt * 0.5f, bz), new Vector3(0.05f, hgt, 0.05f), (k % 2 == 0) ? H("5c9a48") : H("4a8840"), k * 33f + yaw);
+                            int tcol = 1 + (k % 3);
+                            float bx = k == 0 ? 0f : (Cfg.Hash01(ix, iz, 50 + k) - 0.5f) * 0.32f;
+                            float bz = k == 0 ? 0f : (Cfg.Hash01(ix, iz, 56 + k) - 0.5f) * 0.32f;
+                            GameObject tf = PixelSprites.CreateCard("Tuft", decorRoot, PixelSprites.Decor, tcol, 1, 4, 2, 0.28f, 0.28f, true, false);
+                            tf.transform.localPosition = c + new Vector3(bx, 0f, bz);
                         }
                     }
                 }
-            if (b.IsEmpty) return;
-            mesh = b.Build("Decor");
-            MeshKit.MeshObject("DecorMesh", decorRoot, mesh, Vector3.zero, MatLib.OpaqueFoliage);
         }
     }
 }

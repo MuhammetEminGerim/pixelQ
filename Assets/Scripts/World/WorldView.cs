@@ -17,10 +17,7 @@ namespace Filiz
         class CampfireFx
         {
             public Transform root;
-            public Renderer[] flames;
-            public Color[] flameCols;
-            public Vector3[] flameBasePos;
-            public Vector3[] flameBaseScale;
+            public Renderer flame;
             public Light light;
             public float phase;
             public bool isLantern;
@@ -46,7 +43,10 @@ namespace Filiz
             worldSeed = seed;
             root = new GameObject("World").transform;
 
-            BuildUnderPlane();
+            Camera cam = Camera.main;
+            if (cam == null) cam = FindObjectOfType<Camera>();
+            if (cam != null) cam.backgroundColor = H("1c3a25");
+
             BuildLandmarks(seed);
 
             chunkView = new ChunkWorldView();
@@ -59,32 +59,16 @@ namespace Filiz
             BuildFireflies();
         }
 
-        void BuildUnderPlane()
-        {
-            var ub = new MeshKit.Builder();
-            ub.QuadY(Vector3.zero, 620f, 620f, Cfg.UnderPlane);
-            Mesh um = ub.Build("UnderPlane");
-            MeshKit.MeshObject("UnderPlane", root, um, new Vector3(0f, -0.92f, 0f), MatLib.Opaque, null, null, false);
-        }
-
         void BuildLandmarks(int seed)
         {
             var holder = new GameObject("AncientStoneCircle").transform;
             holder.SetParent(root, false);
             for (int k = 0; k < WorldBiomes.MonolithCount; k++)
             {
-                Color stone = Color.Lerp(H("7d8280"), H("a6a08e"), Cfg.Hash01(k, seed, 5));
-                Color dark = Cfg.Mul(stone, 0.72f), light = Cfg.Mul(stone, 1.14f);
-                var b = new MeshKit.Builder();
-                b.Box(new Vector3(0f, 0.28f, 0f), new Vector3(0.98f, 0.56f, 0.82f), dark, 8f);
-                b.Box(new Vector3(0f, 1.55f, 0f), new Vector3(0.72f, 2.6f, 0.58f), stone, Cfg.Hash01(k, seed, 6) * 18f - 9f);
-                b.Box(new Vector3(0.02f, 3.03f, 0.01f), new Vector3(0.58f, 0.42f, 0.46f), light, Cfg.Hash01(k, seed, 7) * 22f - 11f);
-                b.Box(new Vector3(-0.1f, 1.72f, 0.30f), new Vector3(0.18f, 0.62f, 0.03f), H("5fd8d0"));
-                b.Box(new Vector3(0.12f, 1.42f, 0.30f), new Vector3(0.12f, 0.34f, 0.03f), H("5fd8d0"), 28f);
                 Vector3 mp = WorldBiomes.MonolithWorldPos(k);
-                mp.y = Grid.HeightAt(mp.x, mp.z);
-                GameObject go = MeshKit.MeshObject("Monolith" + k, holder, b.Build("Monolith" + k), mp, MatLib.OpaqueStone);
-                go.transform.localRotation = Quaternion.Euler((Cfg.Hash01(k, seed, 8) - 0.5f) * 7f, Cfg.Hash01(k, seed, 9) * 360f, (Cfg.Hash01(k, seed, 10) - 0.5f) * 7f);
+                mp.y = 0f;
+                GameObject go = PixelSprites.CreateCard("Monolith" + k, holder, PixelSprites.Camp, 2 + (k & 1), 1, 4, 2, 2.6f, 2.6f, true, true, 0.85f);
+                go.transform.localPosition = mp;
             }
         }
 
@@ -139,18 +123,10 @@ namespace Filiz
             l.renderMode = LightRenderMode.ForcePixel;
             fx.light = l;
 
-            Vector3[] fpos = { new Vector3(0f, 0.32f, 0f), new Vector3(0.05f, 0.44f, 0.03f), new Vector3(-0.04f, 0.5f, -0.04f), new Vector3(0.02f, 0.26f, 0.06f) };
-            Vector3[] fscale = { new Vector3(0.26f, 0.28f, 0.26f), new Vector3(0.18f, 0.32f, 0.18f), new Vector3(0.12f, 0.3f, 0.12f), new Vector3(0.16f, 0.16f, 0.16f) };
-            Color[] fcol = { H("ff7a2a"), H("ffb23c"), H("ffe27a"), H("ff9a3c") };
-            fx.flames = new Renderer[4];
-            fx.flameCols = fcol;
-            fx.flameBasePos = fpos;
-            fx.flameBaseScale = fscale;
-            for (int i = 0; i < 4; i++)
-            {
-                var fg = MeshKit.BoxObject("flame" + i, go.transform, fpos[i], fscale[i], Color.black, (i * 23f) % 40f - 20f, fcol[i], false, MatLib.Unlit);
-                fx.flames[i] = fg.GetComponent<Renderer>();
-            }
+            GameObject flameGo = PixelSprites.CreateCard("Flame", go.transform, PixelSprites.Flame, 0, 0, 4, 1, 0.85f, 0.85f, false, false);
+            flameGo.transform.localPosition = new Vector3(0f, 0.22f, 0f);
+            fx.flame = flameGo.transform.Find("Sprite").GetComponent<Renderer>();
+            PixelSprites.SetCell(fx.flame, 0, 0, 4, 1, false, Color.white, new Color(1f, 0.65f, 0.3f) * 0.85f);
             fires.Add(fx);
         }
 
@@ -168,12 +144,6 @@ namespace Filiz
             l.shadows = LightShadows.None;
             l.renderMode = LightRenderMode.ForcePixel;
             fx.light = l;
-            var fg = MeshKit.BoxObject("lanternGlow", go.transform, new Vector3(0f, 0.97f, 0f), new Vector3(0.26f, 0.2f, 0.26f), Color.black, 0f, H("ffdc86"), false, MatLib.Unlit);
-            fx.flames = new Renderer[1];
-            fx.flames[0] = fg.GetComponent<Renderer>();
-            fx.flameCols = new[] { H("ffdc86") };
-            fx.flameBasePos = new[] { new Vector3(0f, 0.97f, 0f) };
-            fx.flameBaseScale = new[] { new Vector3(0.26f, 0.2f, 0.26f) };
             fires.Add(fx);
         }
 
@@ -195,7 +165,8 @@ namespace Filiz
             Vector3 focus = GetFocus();
             for (int i = 0; i < n; i++)
             {
-                fireflies[i] = MeshKit.BoxObject("ff", ffRoot, Vector3.zero, Vector3.one * 0.15f, Color.black, 0f, H("eeff8a"), false, MatLib.Unlit);
+                fireflies[i] = MeshKit.MeshObject("ff", ffRoot, MeshKit.Quad, Vector3.zero, MatLib.Unlit, Color.black, H("eeff8a"), false);
+                fireflies[i].transform.localScale = new Vector3(0.18f, 1f, 0.18f);
                 fireflies[i].SetActive(false);
                 ffPhase[i] = Random.value * 10f;
                 ffSpeed[i] = Random.Range(0.5f, 1.1f);
@@ -242,22 +213,15 @@ namespace Filiz
                 float t = now + fx.phase;
                 if (fx.isLantern)
                 {
-                    fx.light.intensity = Mathf.Lerp(0.25f, 2.3f, night) * (0.94f + 0.06f * Mathf.PerlinNoise(t * 2.3f, 0.4f));
-                    Color lc = fx.flameCols[0] * (0.8f + 0.2f * Mathf.Sin(t * 3.1f));
-                    MatLib.Set(fx.flames[0], Color.black, lc);
+                    if (fx.light != null) fx.light.intensity = Mathf.Lerp(0.25f, 2.3f, night) * (0.94f + 0.06f * Mathf.PerlinNoise(t * 2.3f, 0.4f));
                     continue;
                 }
-                fx.light.intensity = Mathf.Lerp(0.7f, 3.0f, night) * (0.86f + 0.16f * Mathf.PerlinNoise(t * 3.1f, 0.5f));
-                for (int i = 0; i < fx.flames.Length; i++)
+                if (fx.light != null) fx.light.intensity = Mathf.Lerp(0.7f, 3.0f, night) * (0.86f + 0.16f * Mathf.PerlinNoise(t * 3.1f, 0.5f));
+                if (fx.flame != null)
                 {
-                    float k = 1f + 0.2f * Mathf.Sin(t * (9f + i * 2.3f)) + 0.1f * Mathf.Sin(t * (15f + i * 1.7f));
-                    Vector3 sc = fx.flameBaseScale[i];
-                    sc.y *= k;
-                    sc.x *= 1f + 0.1f * Mathf.Sin(t * (11f + i));
-                    fx.flames[i].transform.localScale = sc;
-                    fx.flames[i].transform.localPosition = fx.flameBasePos[i] + new Vector3(0.02f * Mathf.Sin(t * (6f + i)), 0.03f * Mathf.Sin(t * (7.3f + i * 1.3f)), 0f);
-                    Color fc = fx.flameCols[i] * (0.78f + 0.22f * Mathf.Sin(t * (10f + i * 2.1f)));
-                    MatLib.Set(fx.flames[i], Color.black, fc);
+                    int frame = ((int)(t * 10f)) & 3;
+                    float fl = 0.82f + 0.18f * Mathf.PerlinNoise(t * 7.3f, 0.7f);
+                    PixelSprites.SetCell(fx.flame, frame, 0, 4, 1, false, Color.white, new Color(1f, 0.65f, 0.3f) * fl);
                 }
                 if (Random.value < dt * 2.2f * Mathf.Lerp(0.4f, 1f, night))
                     Particles.Emit(fx.root.position + new Vector3(0f, 0.45f, 0f), H("ffb23c"), 1, 0.25f, 1.1f, 0.065f, -0.9f, 1.2f);
