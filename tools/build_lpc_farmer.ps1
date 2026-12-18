@@ -49,17 +49,21 @@ public static class LpcAssembler
     {
         int useCols = extraCols > 0 ? Math.Min(cols, extraCols) : cols;
         int off = (dstCellSize - srcCellSize) / 2;
-        int offY = dstCellSize - 8 - srcCellSize; // anchor feet near bottom cleanly (8px bottom pad in 96px cell)
+        int footMargin = 0; // LPC 64x64 has ~2px below boots -> margin=2px in 96x96 safely clears UV 0.002 inset!
+        int offY = dstCellSize + footMargin - srcCellSize;
         if (srcCellSize > dstCellSize)
         {
-            // 128x128 sword slash -> center over 64x64 character anchored at same foot baseline
+            // 128x128 sword slash -> keep exact same foot baseline as 64x64 walk/idle
             int crop = (srcCellSize - dstCellSize) / 2;
-            int cropY = (srcCellSize - 64) / 2 - (dstCellSize - 8 - 64);
+            int cropY = (srcCellSize - 64) / 2 - (dstCellSize + footMargin - 64); // 32 - 32 = 0 -> perfect!
             for (int r = 0; r < rows; r++)
                 for (int c = 0; c < useCols; c++)
                 {
-                    Rectangle sr = new Rectangle(c * srcCellSize + crop, r * srcCellSize + cropY, dstCellSize, dstCellSize);
-                    Rectangle dr = new Rectangle(c * dstCellSize, (dstRowOffset + r) * dstCellSize, dstCellSize, dstCellSize);
+                    int srcY = r * srcCellSize + Math.Max(0, cropY);
+                    int dstY = (dstRowOffset + r) * dstCellSize + Math.Max(0, -cropY);
+                    int copyH = dstCellSize - Math.Abs(cropY);
+                    Rectangle sr = new Rectangle(c * srcCellSize + crop, srcY, dstCellSize, copyH);
+                    Rectangle dr = new Rectangle(c * dstCellSize, dstY, dstCellSize, copyH);
                     g.DrawImage(src, dr, sr, GraphicsUnit.Pixel);
                 }
             return;
@@ -122,7 +126,7 @@ function CompositeAnim($anim, $cols, $rows, $dstRow, $hasEyes, $hasSword) {
                 for ($fr = 0; $fr -lt 2; $fr++) {
                     $colOut = $fr * 4 + $dir
                     $sr = New-Object System.Drawing.Rectangle ($fr * 64), ($dir * 64), 64, 64
-                    $dr = New-Object System.Drawing.Rectangle ($colOut * $cell + ($cell - 64) / 2), ($dstRow * $cell + ($cell - 8 - 64)), 64, 64
+                    $dr = New-Object System.Drawing.Rectangle ($colOut * $cell + ($cell - 64) / 2), ($dstRow * $cell + ($cell - 64)), 64, 64
                     $g.DrawImage($l.img, $dr, $sr, [System.Drawing.GraphicsUnit]::Pixel)
                 }
             }

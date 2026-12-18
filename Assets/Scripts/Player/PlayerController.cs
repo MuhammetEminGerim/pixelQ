@@ -94,7 +94,9 @@ namespace Filiz
             // TASK-04A: crisp 2D pixel-art farmer sprite card (zero 3D box cubes).
             visual = new GameObject("Visual").transform;
             visual.SetParent(transform, false);
-            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 2, 8, 9, 10, 2.40f, 2.40f, true, true, 0.48f);
+            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 2, 8, 9, 10, 2.40f, 2.40f, true, true, 0.44f);
+            Transform sh = card.transform.Find("Shadow");
+            if (sh != null) sh.localPosition = new Vector3(0f, 0.014f, 0.04f);
             Transform sp = card.transform.Find("Sprite");
             playerSpriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
             PixelSprites.SetCell(playerSpriteR, 2, 8, 9, 10, false, Color.white);
@@ -223,9 +225,9 @@ namespace Filiz
             stepTimer -= dt * (speed / Cfg.WalkSpeed);
             if (stepTimer <= 0f)
             {
-                stepTimer = 0.27f;
-                Vector3 back = Quaternion.Euler(0f, Yaw, 0f) * Vector3.back * 0.18f;
-                Particles.Emit(Pos + back + new Vector3(0f, 0.04f, 0f), H("cdbf9a"), 1, 0.35f, 0.3f, 0.07f, 1.2f, 0.8f);
+                stepTimer = 0.16f;
+                Vector3 back = Quaternion.Euler(0f, Yaw, 0f) * Vector3.back * 0.12f;
+                Particles.Emit(Pos + back + new Vector3(0f, 0.03f, 0f), H("b89c72"), 2, 0.30f, 0.32f, 0.065f, 1.0f, 0.85f);
             }
         }
 
