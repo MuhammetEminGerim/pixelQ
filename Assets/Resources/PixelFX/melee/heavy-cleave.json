@@ -1,0 +1,12 @@
+{
+ "id": "melee/heavy-cleave",
+ "fps": 12,
+ "loop": false,
+ "frames": 24,
+ "columns": 5,
+ "rows": 5,
+ "frameW": 208,
+ "frameH": 116,
+ "pivotX": 68,
+ "pivotY": 96
+}

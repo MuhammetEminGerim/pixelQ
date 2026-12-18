@@ -1,0 +1,12 @@
+{
+ "id": "nature/healing-bloom",
+ "fps": 10,
+ "loop": false,
+ "frames": 34,
+ "columns": 6,
+ "rows": 6,
+ "frameW": 124,
+ "frameH": 120,
+ "pivotX": 62,
+ "pivotY": 108
+}

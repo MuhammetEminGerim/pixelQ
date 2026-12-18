@@ -1,0 +1,12 @@
+{
+ "id": "fire/campfire",
+ "fps": 10,
+ "loop": true,
+ "frames": 30,
+ "columns": 6,
+ "rows": 5,
+ "frameW": 128,
+ "frameH": 128,
+ "pivotX": 64,
+ "pivotY": 112
+}

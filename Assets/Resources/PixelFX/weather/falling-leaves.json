@@ -1,0 +1,12 @@
+{
+ "id": "weather/falling-leaves",
+ "fps": 5,
+ "loop": true,
+ "frames": 50,
+ "columns": 6,
+ "rows": 9,
+ "frameW": 320,
+ "frameH": 180,
+ "pivotX": 160,
+ "pivotY": 170
+}

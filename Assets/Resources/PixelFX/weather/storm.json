@@ -1,0 +1,12 @@
+{
+ "id": "weather/storm",
+ "fps": 6,
+ "loop": true,
+ "frames": 60,
+ "columns": 6,
+ "rows": 10,
+ "frameW": 320,
+ "frameH": 180,
+ "pivotX": 160,
+ "pivotY": 170
+}

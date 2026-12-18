@@ -1,0 +1,12 @@
+{
+ "id": "weather/rain",
+ "fps": 6,
+ "loop": true,
+ "frames": 48,
+ "columns": 6,
+ "rows": 8,
+ "frameW": 320,
+ "frameH": 180,
+ "pivotX": 160,
+ "pivotY": 170
+}

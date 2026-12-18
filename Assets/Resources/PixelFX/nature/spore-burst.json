@@ -1,0 +1,12 @@
+{
+ "id": "nature/spore-burst",
+ "fps": 10,
+ "loop": false,
+ "frames": 33,
+ "columns": 6,
+ "rows": 6,
+ "frameW": 212,
+ "frameH": 132,
+ "pivotX": 106,
+ "pivotY": 118
+}

@@ -1,0 +1,12 @@
+{
+ "id": "water/ripples",
+ "fps": 12,
+ "loop": true,
+ "frames": 24,
+ "columns": 5,
+ "rows": 5,
+ "frameW": 136,
+ "frameH": 52,
+ "pivotX": 68,
+ "pivotY": 30
+}

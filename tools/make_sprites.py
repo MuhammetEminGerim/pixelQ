@@ -1,4 +1,4 @@
-"""Generates crisp dark-outlined 2D Stardew-style pixel-art PNG sprite sheets
+"""Generates high-craft dark-outlined 2D Stardew-style pixel-art PNG sprite sheets
 into Assets/Resources/Sprites/ using only the Python standard library.
 """
 import os
@@ -26,17 +26,7 @@ def lerp_col(c1, c2, t):
     )
 
 
-def shade(col, factor):
-    return (
-        max(0, min(255, int(col[0] * factor))),
-        max(0, min(255, int(col[1] * factor))),
-        max(0, min(255, int(col[2] * factor))),
-        col[3],
-    )
-
-
 OUTLINE = hex_rgba("1b1828")
-SHADOW = (18, 16, 28, 92)
 
 
 class Canvas:
@@ -93,7 +83,7 @@ class Canvas:
                 d = dx * dx + dy * dy
                 if d <= 1.0:
                     hval = ((x * 73856093) ^ (y * 19349663) ^ (seed * 83492791)) & 15
-                    light = -dx * 0.45 - dy * 0.65 + (hval - 7.5) * 0.03
+                    light = -dx * 0.45 - dy * 0.65 + (hval - 7.5) * 0.032
                     if light > 0.28:
                         self.set(x, y, hi)
                     elif light < -0.22 or d > 0.82:
@@ -154,90 +144,100 @@ def hhash(x, y, s=0):
     return (n & 0xFFFF) / 65535.0
 
 
-# ------------------------------------------------------------------ 1. PLAYER (4x2 of 32x32)
+# ------------------------------------------------------------------ 1. PLAYER (4x2 of 48x48 -> 192x96)
 def draw_player_frame(walk=0, swing=0, dash=False, hurt=False):
-    c = Canvas(32, 32)
+    c = Canvas(48, 48)
     bob = -1 if walk in (1, 2) else (1 if swing == 1 else 0)
-    lean = 2 if dash else (1 if swing == 2 else 0)
+    lean = 3 if dash else (1 if swing == 2 else 0)
 
     skin = hex_rgba("f6c89e")
-    skin_s = hex_rgba("dc9e72")
+    skin_s = hex_rgba("d99a6c")
     shirt = hex_rgba("d95344")
-    shirt_s = hex_rgba("a8392f")
+    shirt_s = hex_rgba("a6362c")
     over = hex_rgba("3c649c")
-    over_l = hex_rgba("5282c2")
-    over_s = hex_rgba("294670")
+    over_l = hex_rgba("5688cc")
+    over_s = hex_rgba("28446e")
     straw = hex_rgba("ecc352")
-    straw_l = hex_rgba("fae078")
-    straw_s = hex_rgba("bf8e32")
+    straw_l = hex_rgba("fce27c")
+    straw_s = hex_rgba("bc8a2c")
     band = hex_rgba("b84438")
-    scarf = hex_rgba("f2e3bc")
+    scarf = hex_rgba("f4e6c2")
     scarf_s = hex_rgba("cbb687")
     hair = hex_rgba("5a3b26")
-    boot = hex_rgba("3c2820")
+    boot = hex_rgba("442b20")
+    boot_l = hex_rgba("634132")
     eye = hex_rgba("1e1a2a")
 
-    cx = 16 + lean
+    cx = 23 + lean
+    l_off = -3 if walk == 1 else (2 if walk == 2 else 0)
+    r_off = 2 if walk == 1 else (-3 if walk == 2 else 0)
     # legs & boots
-    l_off = -2 if walk == 1 else (1 if walk == 2 else 0)
-    r_off = 1 if walk == 1 else (-2 if walk == 2 else 0)
-    c.rect(cx - 4, 24 + l_off, 3, 4, over_s)
-    c.rect(cx - 4, 27 + l_off, 3, 3, boot)
-    c.rect(cx + 1, 24 + r_off, 3, 4, over_s)
-    c.rect(cx + 1, 27 + r_off, 3, 3, boot)
+    c.rect(cx - 5, 36 + l_off, 4, 6, over_s)
+    c.rect(cx - 6, 40 + l_off, 5, 4, boot)
+    c.rect(cx - 5, 40 + l_off, 3, 2, boot_l)
+    c.rect(cx + 1, 36 + r_off, 4, 6, over)
+    c.rect(cx + 1, 40 + r_off, 5, 4, boot)
+    c.rect(cx + 2, 40 + r_off, 3, 2, boot_l)
 
     # torso & overalls
-    by = 16 + bob
-    c.rect(cx - 5, by, 10, 8, shirt)
-    c.rect(cx - 5, by + 5, 10, 3, shirt_s)
-    c.rect(cx - 4, by + 3, 8, 6, over)
-    c.rect(cx - 3, by + 1, 6, 4, over_l)
-    c.rect(cx - 3, by, 2, 3, over_s)
-    c.rect(cx + 1, by, 2, 3, over_s)
-    c.rect(cx - 4, by + 7, 8, 2, over_s)
+    by = 24 + bob
+    c.rect(cx - 7, by, 14, 12, shirt)
+    c.rect(cx - 7, by + 8, 14, 4, shirt_s)
+    c.rect(cx - 6, by + 4, 12, 9, over)
+    c.rect(cx - 4, by + 1, 8, 6, over_l)
+    c.rect(cx - 4, by, 3, 4, over_s)
+    c.rect(cx + 1, by, 3, 4, over_s)
+    c.rect(cx - 6, by + 10, 12, 3, over_s)
+    c.set(cx - 3, by + 4, straw_l)  # brass overall button
+    c.set(cx + 2, by + 4, straw_l)
 
-    # scarf + flying tail
-    c.rect(cx - 5, by - 1, 10, 3, scarf)
-    c.rect(cx - 5, by + 1, 10, 1, scarf_s)
-    tail_x = cx - 8 if dash else cx - 7
-    c.rect(tail_x, by, 3, 2, scarf)
-    c.rect(tail_x - 2, by + 1, 3, 2, scarf_s)
+    # flowing scarf
+    c.rect(cx - 7, by - 1, 14, 4, scarf)
+    c.rect(cx - 7, by + 2, 14, 1, scarf_s)
+    tail_x = cx - 12 if dash else cx - 10
+    c.rect(tail_x, by, 5, 3, scarf)
+    c.rect(tail_x - 3, by + 1, 4, 3, scarf_s)
+    c.rect(tail_x - 4, by + 3, 3, 2, scarf)
 
     # back arm
-    c.rect(cx - 7, by + 1, 2, 5, shirt_s)
-    c.rect(cx - 7, by + 5, 2, 2, skin_s)
+    c.rect(cx - 10, by + 1, 3, 7, shirt_s)
+    c.rect(cx - 10, by + 7, 3, 3, skin_s)
 
     # head & face
-    hy = 8 + bob
-    c.rect(cx - 4, hy, 8, 7, skin)
-    c.rect(cx - 4, hy + 5, 8, 2, skin_s)
-    c.rect(cx - 5, hy + 1, 2, 4, hair)
-    c.rect(cx + 3, hy + 1, 1, 3, hair)
-    c.set(cx + 1, hy + 3, eye)
-    c.set(cx + 3, hy + 3, eye)
-    c.set(cx + 2, hy + 5, skin_s)
+    hy = 12 + bob
+    c.rect(cx - 6, hy, 12, 11, skin)
+    c.rect(cx - 6, hy + 8, 12, 3, skin_s)
+    c.rect(cx - 7, hy + 1, 3, 7, hair)
+    c.rect(cx + 4, hy + 1, 2, 5, hair)
+    c.rect(cx + 1, hy + 4, 2, 3, eye)
+    c.rect(cx + 4, hy + 4, 2, 3, eye)
+    c.set(cx + 1, hy + 4, (255, 255, 255, 255))
+    c.set(cx + 3, hy + 8, skin_s)
 
-    # straw hat (wide brim + domed crown + red ribbon)
-    c.ellipse(cx, hy + 1, 8.2, 2.2, straw_s)
-    c.ellipse(cx, hy, 7.6, 1.8, straw)
-    c.ellipse(cx - 1, hy - 3, 4.8, 3.0, straw)
-    c.ellipse(cx - 1.5, hy - 4, 3.0, 1.8, straw_l)
-    c.rect(cx - 5, hy - 1, 10, 1, band)
+    # straw hat (detailed woven crown & brim)
+    c.ellipse(cx, hy + 1, 11.5, 3.0, straw_s)
+    c.ellipse(cx, hy, 10.8, 2.4, straw)
+    c.ellipse(cx - 1, hy - 4, 6.8, 4.2, straw)
+    c.ellipse(cx - 2, hy - 5.5, 4.4, 2.5, straw_l)
+    c.rect(cx - 7, hy - 2, 14, 2, band)
 
-    # front arm + tool swing pose
+    # front arm & axe
     if swing == 1:
-        c.rect(cx + 4, by - 2, 3, 4, shirt)
-        c.rect(cx + 5, by - 4, 2, 3, skin)
-        c.line(cx + 6, by - 4, cx + 10, by - 9, hex_rgba("8f5b34"))
-        c.rect(cx + 9, by - 11, 4, 3, hex_rgba("d0dae4"))
+        c.rect(cx + 6, by - 3, 4, 5, shirt)
+        c.rect(cx + 7, by - 6, 3, 4, skin)
+        c.line(cx + 8, by - 5, cx + 15, by - 13, hex_rgba("8f5b34"))
+        c.rect(cx + 13, by - 16, 6, 4, hex_rgba("dce6f0"))
+        c.rect(cx + 16, by - 16, 3, 4, hex_rgba("f8fcff"))
     elif swing == 2:
-        c.rect(cx + 5, by + 2, 4, 2, shirt)
-        c.rect(cx + 8, by + 2, 2, 2, skin)
-        c.line(cx + 9, by + 3, cx + 13, by + 6, hex_rgba("8f5b34"))
-        c.rect(cx + 12, by + 5, 3, 3, hex_rgba("d0dae4"))
+        c.rect(cx + 7, by + 3, 6, 3, shirt)
+        c.rect(cx + 12, by + 3, 3, 3, skin)
+        c.line(cx + 13, by + 4, cx + 19, by + 9, hex_rgba("8f5b34"))
+        c.rect(cx + 17, by + 7, 5, 5, hex_rgba("dce6f0"))
     else:
-        c.rect(cx + 5, by + 1, 2, 5, shirt)
-        c.rect(cx + 5, by + 5, 2, 2, skin)
+        c.rect(cx + 7, by + 2, 3, 7, shirt)
+        c.rect(cx + 7, by + 8, 3, 3, skin)
+        c.line(cx + 8, by + 9, cx + 14, by + 13, hex_rgba("8f5b34"))
+        c.rect(cx + 13, by + 11, 4, 4, hex_rgba("cdd8e4"))
 
     if hurt:
         for i, p in enumerate(c.px):
@@ -249,7 +249,7 @@ def draw_player_frame(walk=0, swing=0, dash=False, hurt=False):
 
 
 def make_player_sheet():
-    sheet = Canvas(128, 64)
+    sheet = Canvas(192, 96)
     frames = [
         draw_player_frame(walk=0),
         draw_player_frame(walk=1),
@@ -261,42 +261,44 @@ def make_player_sheet():
         draw_player_frame(walk=0),
     ]
     for idx, fr in enumerate(frames):
-        fr.blit(sheet, (idx % 4) * 32, (idx // 4) * 32)
+        fr.blit(sheet, (idx % 4) * 48, (idx // 4) * 48)
     sheet.save_png(os.path.join(OUT_DIR, "player.png"))
 
 
-# ------------------------------------------------------------------ 2. ROT CREATURES (4x1 of 32x32)
+# ------------------------------------------------------------------ 2. ROT CREATURES (4x1 of 48x48 -> 192x48)
 def draw_rot_frame(phase=0, hurt=False):
-    c = Canvas(32, 32)
-    bob = -1 if phase == 1 else (1 if phase == 2 else 0)
-    body_d = hex_rgba("44335c")
-    body = hex_rgba("5f487e")
-    body_l = hex_rgba("8065a6")
-    spore = hex_rgba("5ba85a")
-    eye_g = hex_rgba("9aff58")
-    eye_c = hex_rgba("eaffc4")
-    mouth = hex_rgba("221830")
+    c = Canvas(48, 48)
+    bob = -2 if phase == 1 else (1 if phase == 2 else 0)
+    body_d = hex_rgba("3c2b56")
+    body = hex_rgba("5c4480")
+    body_l = hex_rgba("8367ad")
+    rim = hex_rgba("4a8858")
+    spore = hex_rgba("6ec864")
+    eye_g = hex_rgba("9eff56")
+    eye_c = hex_rgba("f0ffd0")
+    mouth = hex_rgba("1d142b")
 
-    cy = 18 + bob
-    c.shaded_blob(16, cy, 8.2, 8.5, body, body_l, body_d, seed=phase)
-    # wispy bottom tendrils like Concept 1 purple-green slime wisps
-    c.ellipse(10, cy + 7, 2.5, 2.2, body_d)
-    c.ellipse(16, cy + 8, 2.8, 2.4, body)
-    c.ellipse(22, cy + 7, 2.3, 2.0, body_d)
-    # spore blobs on top
-    c.ellipse(12, cy - 8, 2.2, 1.6, spore)
-    c.ellipse(20, cy - 7, 1.8, 1.4, spore)
-    c.set(11, cy - 11, spore)
-    c.set(21, cy - 10, hex_rgba("88e06c"))
-    # glowing eyes
-    c.rect(11, cy - 2, 3, 3, eye_g)
-    c.set(12, cy - 1, eye_c)
-    c.rect(18, cy - 2, 3, 3, eye_g)
-    c.set(19, cy - 1, eye_c)
-    # jagged little mouth
-    c.rect(13, cy + 3, 6, 2, mouth)
-    c.set(14, cy + 3, eye_g)
-    c.set(17, cy + 3, eye_g)
+    cy = 27 + bob
+    c.shaded_blob(24, cy, 12.5, 12.0, body, body_l, body_d, seed=phase)
+    # ghostly ooze tendrils
+    c.ellipse(14, cy + 10, 4.0, 3.2, body_d)
+    c.ellipse(24, cy + 11, 4.5, 3.6, body)
+    c.ellipse(34, cy + 10, 3.8, 3.0, body_d)
+    # glowing spore wisps on crown
+    c.shaded_blob(17, cy - 11, 3.5, 2.5, rim, spore, body_d, seed=1)
+    c.shaded_blob(30, cy - 10, 3.0, 2.2, rim, spore, body_d, seed=2)
+    c.ellipse(14, cy - 16, 1.5, 1.5, spore)
+    c.ellipse(33, cy - 15, 1.2, 1.2, eye_g)
+    # intense lime eyes with inner glow
+    c.ellipse(17, cy - 3, 3.2, 3.0, eye_g)
+    c.ellipse(17, cy - 3, 1.6, 1.5, eye_c)
+    c.ellipse(30, cy - 3, 3.2, 3.0, eye_g)
+    c.ellipse(30, cy - 3, 1.6, 1.5, eye_c)
+    # jagged grin
+    c.rect(19, cy + 4, 10, 3, mouth)
+    c.set(21, cy + 4, eye_g)
+    c.set(24, cy + 6, eye_g)
+    c.set(27, cy + 4, eye_g)
 
     if hurt:
         for i, p in enumerate(c.px):
@@ -308,66 +310,70 @@ def draw_rot_frame(phase=0, hurt=False):
 
 
 def make_rot_sheet():
-    sheet = Canvas(128, 32)
+    sheet = Canvas(192, 48)
     for i in range(4):
-        draw_rot_frame(phase=i % 3, hurt=(i == 3)).blit(sheet, i * 32, 0)
+        draw_rot_frame(phase=i % 3, hurt=(i == 3)).blit(sheet, i * 48, 0)
     sheet.save_png(os.path.join(OUT_DIR, "rot.png"))
 
 
-# ------------------------------------------------------------------ 3. TREES (4x1 of 48x64)
+# ------------------------------------------------------------------ 3. TREES (4x1 of 64x80 -> 256x80)
 def draw_oak(variant=0):
-    c = Canvas(48, 64)
-    trunk = hex_rgba("6d472c")
-    trunk_d = hex_rgba("4b301d")
-    trunk_l = hex_rgba("8c5d3a")
-    g_base = hex_rgba("3c7c3e") if variant == 0 else hex_rgba("478942")
-    g_hi = hex_rgba("6bb354") if variant == 0 else hex_rgba("7bc15b")
-    g_lo = hex_rgba("28552e") if variant == 0 else hex_rgba("2f6033")
+    c = Canvas(64, 80)
+    trunk = hex_rgba("6f472c")
+    trunk_d = hex_rgba("4a2e1b")
+    trunk_l = hex_rgba("93613c")
+    g_base = hex_rgba("3c7c3e") if variant == 0 else hex_rgba("468942")
+    g_hi = hex_rgba("70b856") if variant == 0 else hex_rgba("7ec55f")
+    g_top = hex_rgba("94d66e")
+    g_lo = hex_rgba("24502b") if variant == 0 else hex_rgba("2b5a30")
 
-    # trunk + roots
-    c.rect(20, 38, 8, 21, trunk)
-    c.rect(25, 38, 3, 21, trunk_d)
-    c.rect(21, 39, 2, 18, trunk_l)
-    c.ellipse(19, 59, 3.2, 2.0, trunk_d)
-    c.ellipse(29, 59, 3.2, 2.0, trunk_d)
-    c.ellipse(24, 59, 4.0, 2.2, trunk)
+    # gnarled roots & bark
+    c.rect(27, 48, 10, 26, trunk)
+    c.rect(33, 48, 4, 26, trunk_d)
+    c.rect(28, 50, 3, 22, trunk_l)
+    c.ellipse(25, 74, 4.5, 2.5, trunk_d)
+    c.ellipse(39, 74, 4.5, 2.5, trunk_d)
+    c.ellipse(32, 74, 5.5, 3.0, trunk)
 
-    # lush rounded clusters
-    c.shaded_blob(24, 30, 16, 13, g_base, g_hi, g_lo, seed=10 + variant)
-    c.shaded_blob(14, 28, 10, 9, g_base, g_hi, g_lo, seed=20 + variant)
-    c.shaded_blob(34, 29, 10, 9, g_base, g_hi, g_lo, seed=30 + variant)
-    c.shaded_blob(24, 18, 13, 11, g_base, g_hi, g_lo, seed=40 + variant)
-    c.shaded_blob(19, 14, 8, 6, g_hi, hex_rgba("8fd16a"), g_base, seed=50 + variant)
+    # deep multi-clustered leafy canopy
+    c.shaded_blob(32, 40, 22, 16, g_lo, g_base, g_lo, seed=1 + variant)
+    c.shaded_blob(18, 36, 13, 12, g_base, g_hi, g_lo, seed=12 + variant)
+    c.shaded_blob(46, 37, 13, 12, g_base, g_hi, g_lo, seed=23 + variant)
+    c.shaded_blob(32, 32, 18, 14, g_base, g_hi, g_lo, seed=34 + variant)
+    c.shaded_blob(23, 22, 13, 11, g_base, g_hi, g_lo, seed=45 + variant)
+    c.shaded_blob(40, 24, 12, 10, g_base, g_hi, g_lo, seed=56 + variant)
+    c.shaded_blob(31, 16, 12, 9, g_hi, g_top, g_base, seed=67 + variant)
     c.outline()
     return c
 
 
 def draw_pine(variant=0):
-    c = Canvas(48, 64)
+    c = Canvas(64, 80)
     trunk = hex_rgba("613e27")
-    trunk_d = hex_rgba("422919")
-    p_base = hex_rgba("2e6844") if variant == 0 else hex_rgba("36754e")
-    p_hi = hex_rgba("4d965d") if variant == 0 else hex_rgba("58a468")
-    p_lo = hex_rgba("1d452e") if variant == 0 else hex_rgba("235238")
+    trunk_d = hex_rgba("3e2617")
+    trunk_l = hex_rgba("825536")
+    p_base = hex_rgba("2c6844") if variant == 0 else hex_rgba("34744c")
+    p_hi = hex_rgba("529b5f") if variant == 0 else hex_rgba("5ea96a")
+    p_lo = hex_rgba("1a402a") if variant == 0 else hex_rgba("204d34")
 
-    c.rect(21, 46, 6, 14, trunk)
-    c.rect(25, 46, 2, 14, trunk_d)
-    c.ellipse(24, 60, 4.5, 1.8, trunk_d)
+    c.rect(28, 58, 8, 17, trunk)
+    c.rect(33, 58, 3, 17, trunk_d)
+    c.rect(29, 59, 2, 14, trunk_l)
+    c.ellipse(32, 75, 6.2, 2.4, trunk_d)
 
-    tiers = [(42, 16.5, 9.0), (31, 13.5, 8.5), (21, 10.5, 7.5), (12, 7.0, 6.5)]
+    tiers = [(54, 22.0, 11.5), (41, 18.0, 10.5), (28, 14.0, 9.5), (17, 9.5, 8.5), (9, 5.0, 5.5)]
     for idx, (ty, rx, ry) in enumerate(tiers):
-        for y in range(int(ty - ry), int(ty + ry + 2)):
+        for y in range(int(ty - ry), int(ty + ry + 3)):
             t = max(0.0, (y - (ty - ry)) / (2.0 * ry))
-            half_w = rx * (0.25 + 0.85 * t)
-            for x in range(int(24 - half_w), int(24 + half_w + 1)):
-                # scalloped pine edge
-                dx = (x - 24) / max(1.0, half_w)
-                scallop = math.sin(dx * 7.5 + idx) * 1.1
+            half_w = rx * (0.22 + 0.85 * t)
+            for x in range(int(32 - half_w), int(32 + half_w + 1)):
+                dx = (x - 32) / max(1.0, half_w)
+                scallop = math.sin(dx * 8.5 + idx * 1.3) * 1.4
                 if y <= ty + ry + scallop:
                     hv = ((x * 73856093) ^ (y * 19349663) ^ variant) & 7
-                    if dx < -0.15 and t < 0.72 and hv > 1:
+                    if dx < -0.1 and t < 0.72 and hv > 1:
                         c.set(x, y, p_hi)
-                    elif dx > 0.35 or t > 0.82:
+                    elif dx > 0.32 or t > 0.80:
                         c.set(x, y, p_lo)
                     else:
                         c.set(x, y, p_base)
@@ -376,11 +382,11 @@ def draw_pine(variant=0):
 
 
 def make_trees_sheet():
-    sheet = Canvas(192, 64)
+    sheet = Canvas(256, 80)
     draw_oak(0).blit(sheet, 0, 0)
-    draw_oak(1).blit(sheet, 48, 0)
-    draw_pine(0).blit(sheet, 96, 0)
-    draw_pine(1).blit(sheet, 144, 0)
+    draw_oak(1).blit(sheet, 64, 0)
+    draw_pine(0).blit(sheet, 128, 0)
+    draw_pine(1).blit(sheet, 192, 0)
     sheet.save_png(os.path.join(OUT_DIR, "trees.png"))
 
 
@@ -388,54 +394,54 @@ def make_trees_sheet():
 def draw_bush(picked=False):
     c = Canvas(32, 32)
     b = hex_rgba("3c7b40")
-    hi = hex_rgba("67b052")
-    lo = hex_rgba("26522b")
-    c.shaded_blob(16, 20, 10.5, 8.2, b, hi, lo, seed=3)
-    c.shaded_blob(10, 21, 5.5, 5.2, b, hi, lo, seed=4)
-    c.shaded_blob(22, 21, 5.5, 5.2, b, hi, lo, seed=5)
-    c.shaded_blob(16, 14, 7.2, 5.5, b, hi, lo, seed=6)
+    hi = hex_rgba("6ab454")
+    lo = hex_rgba("245029")
+    c.shaded_blob(16, 20, 11.2, 8.6, b, hi, lo, seed=3)
+    c.shaded_blob(9, 21, 5.8, 5.5, b, hi, lo, seed=4)
+    c.shaded_blob(23, 21, 5.8, 5.5, b, hi, lo, seed=5)
+    c.shaded_blob(16, 13, 7.6, 5.8, b, hi, lo, seed=6)
     if not picked:
-        for bx, by in ((11, 18), (15, 13), (20, 17), (14, 22), (21, 22)):
-            c.rect(bx, by, 2, 2, hex_rgba("e84a54"))
-            c.set(bx, by, hex_rgba("ff9ea4"))
+        for bx, by in ((10, 18), (15, 12), (21, 17), (13, 22), (20, 22)):
+            c.rect(bx, by, 2, 2, hex_rgba("eb4b55"))
+            c.set(bx, by, hex_rgba("ffadb2"))
     c.outline()
     return c
 
 
 def draw_rock(variant=0):
     c = Canvas(32, 32)
-    r_base = hex_rgba("828a94")
-    r_hi = hex_rgba("adb6c2")
-    r_lo = hex_rgba("575e68")
-    moss = hex_rgba("55984b")
+    r_base = hex_rgba("7f8792")
+    r_hi = hex_rgba("aeb8c4")
+    r_lo = hex_rgba("535a64")
+    moss = hex_rgba("529448")
     if variant == 0:
-        c.shaded_blob(16, 21, 10.2, 7.2, r_base, r_hi, r_lo, seed=11)
-        c.shaded_blob(12, 16, 6.2, 5.0, r_base, r_hi, r_lo, seed=12)
-        c.shaded_blob(13, 13, 4.5, 2.0, moss, hex_rgba("78bf64"), hex_rgba("3c7036"), seed=13)
+        c.shaded_blob(16, 21, 11.0, 7.5, r_base, r_hi, r_lo, seed=11)
+        c.shaded_blob(12, 16, 6.8, 5.2, r_base, r_hi, r_lo, seed=12)
+        c.shaded_blob(13, 12, 5.0, 2.2, moss, hex_rgba("78bf64"), hex_rgba("386b32"), seed=13)
     else:
-        c.shaded_blob(14, 21, 8.5, 7.5, r_base, r_hi, r_lo, seed=14)
-        c.shaded_blob(21, 22, 6.0, 5.0, r_base, r_hi, r_lo, seed=15)
-        c.shaded_blob(12, 15, 3.8, 2.0, moss, hex_rgba("78bf64"), hex_rgba("3c7036"), seed=16)
+        c.shaded_blob(13, 21, 9.0, 7.8, r_base, r_hi, r_lo, seed=14)
+        c.shaded_blob(21, 22, 6.5, 5.2, r_base, r_hi, r_lo, seed=15)
+        c.shaded_blob(12, 14, 4.2, 2.2, moss, hex_rgba("78bf64"), hex_rgba("386b32"), seed=16)
     c.outline()
     return c
 
 
 def draw_stump():
     c = Canvas(32, 32)
-    c.ellipse(16, 25, 7.2, 3.5, hex_rgba("5c3c24"))
+    c.ellipse(16, 25, 7.8, 3.6, hex_rgba("5c3c24"))
     c.rect(11, 18, 10, 7, hex_rgba("6d472c"))
     c.rect(18, 18, 3, 7, hex_rgba("4d301c"))
-    c.ellipse(16, 18, 5.2, 2.8, hex_rgba("cfa46c"))
-    c.ellipse(16, 18, 3.0, 1.5, hex_rgba("b4844e"))
+    c.ellipse(16, 18, 5.5, 2.9, hex_rgba("cfa46c"))
+    c.ellipse(16, 18, 3.2, 1.6, hex_rgba("b4844e"))
     c.outline()
     return c
 
 
 def draw_pebbles():
     c = Canvas(32, 32)
-    c.shaded_blob(12, 23, 3.6, 2.6, hex_rgba("828a94"), hex_rgba("adb6c2"), hex_rgba("575e68"), seed=21)
-    c.shaded_blob(19, 24, 3.0, 2.2, hex_rgba("727982"), hex_rgba("9ba3ae"), hex_rgba("4d535c"), seed=22)
-    c.shaded_blob(16, 21, 2.4, 1.8, hex_rgba("949ca6"), hex_rgba("bcc4ce"), hex_rgba("626872"), seed=23)
+    c.shaded_blob(12, 23, 3.8, 2.8, hex_rgba("828a94"), hex_rgba("adb6c2"), hex_rgba("575e68"), seed=21)
+    c.shaded_blob(19, 24, 3.2, 2.4, hex_rgba("727982"), hex_rgba("9ba3ae"), hex_rgba("4d535c"), seed=22)
+    c.shaded_blob(16, 21, 2.6, 2.0, hex_rgba("949ca6"), hex_rgba("bcc4ce"), hex_rgba("626872"), seed=23)
     c.outline()
     return c
 
@@ -443,14 +449,14 @@ def draw_pebbles():
 def draw_reeds():
     c = Canvas(32, 32)
     st = hex_rgba("48843f")
-    stl = hex_rgba("6fb359")
+    stl = hex_rgba("74ba5e")
     head = hex_rgba("7c4a2d")
-    head_l = hex_rgba("9d6542")
-    for sx, top in ((11, 11), (15, 8), (19, 13), (22, 10)):
-        c.line(sx, 28, sx + (1 if sx < 16 else -1), top, st)
+    head_l = hex_rgba("a36a46")
+    for sx, top in ((9, 10), (14, 7), (18, 12), (22, 9), (25, 14)):
+        c.line(sx, 29, sx + (1 if sx < 16 else -1), top, st)
         c.set(sx, top + 6, stl)
-        if sx in (11, 15, 22):
-            c.rect(sx - 1, top, 3, 5, head)
+        if sx in (9, 14, 22):
+            c.rect(sx - 1, top, 3, 6, head)
             c.set(sx - 1, top, head_l)
     c.outline()
     return c
@@ -458,19 +464,17 @@ def draw_reeds():
 
 def draw_lily():
     c = Canvas(32, 32)
-    pad = hex_rgba("479447")
-    pad_l = hex_rgba("6dbe5c")
-    pad_d = hex_rgba("2e6a34")
-    c.ellipse(16, 20, 7.5, 4.5, pad)
-    c.ellipse(14, 19, 4.5, 2.5, pad_l)
-    c.ellipse(19, 21, 3.0, 2.0, pad_d)
-    # notch
-    c.px[20 * 32 + 22] = (0, 0, 0, 0)
-    c.px[20 * 32 + 23] = (0, 0, 0, 0)
-    # pink lotus flower
-    c.ellipse(15, 16, 3.0, 2.2, hex_rgba("f49ac1"))
-    c.ellipse(15, 15, 1.8, 1.2, hex_rgba("ffd1e6"))
-    c.set(15, 16, hex_rgba("ffe066"))
+    pad = hex_rgba("489848")
+    pad_l = hex_rgba("74c862")
+    pad_d = hex_rgba("2c6832")
+    c.ellipse(16, 20, 9.5, 5.5, pad)
+    c.ellipse(13, 19, 5.5, 3.0, pad_l)
+    c.ellipse(20, 21, 3.5, 2.2, pad_d)
+    c.px[20 * 32 + 24] = (0, 0, 0, 0)
+    c.px[20 * 32 + 25] = (0, 0, 0, 0)
+    c.ellipse(15, 15, 3.5, 2.5, hex_rgba("f69ec4"))
+    c.ellipse(15, 14, 2.0, 1.4, hex_rgba("ffd8ea"))
+    c.set(15, 15, hex_rgba("ffe46e"))
     c.outline()
     return c
 
@@ -486,157 +490,162 @@ def make_nature_sheet():
     sheet.save_png(os.path.join(OUT_DIR, "nature.png"))
 
 
-# ------------------------------------------------------------------ 5. CAMP & STRUCTURES (4x2 of 48x48)
+# ------------------------------------------------------------------ 5. CAMP & STRUCTURES (4x2 of 64x64 -> 256x128)
 def draw_tent():
-    c = Canvas(48, 48)
+    c = Canvas(64, 64)
     cl = hex_rgba("e2cfa6")
-    cl_l = hex_rgba("f4e7c8")
+    cl_l = hex_rgba("f6ebd0")
     cl_s = hex_rgba("b69c72")
-    dark = hex_rgba("2c2233")
+    dark = hex_rgba("291f30")
     wood = hex_rgba("784f30")
+    rope = hex_rgba("8c7250")
 
-    # pitched tent silhouette
-    for y in range(14, 42):
-        t = (y - 14) / 27.0
-        lx = int(20 - t * 14)
-        rx = int(31 + t * 12)
+    # wide cozy canvas tent with stitched shading & guy ropes
+    for y in range(18, 55):
+        t = (y - 18) / 36.0
+        lx = int(24 - t * 18)
+        rx = int(42 + t * 15)
         for x in range(lx, rx + 1):
-            if x < 24:
-                c.set(x, y, cl_l if (x + y) % 7 != 0 and t < 0.7 else cl)
+            seam = (x + y) % 9 == 0
+            if x < 31:
+                c.set(x, y, cl if seam else (cl_l if t < 0.72 else cl))
             else:
-                c.set(x, y, cl if t < 0.45 else cl_s)
-    # dark triangular tent doorway on front
-    for y in range(24, 42):
-        t = (y - 24) / 17.0
-        hw = int(1 + t * 6.5)
-        for x in range(18 - hw, 18 + hw + 1):
+                c.set(x, y, cl_s if seam or t > 0.42 else cl)
+    # dark open front doorway + rolled flap highlights
+    for y in range(30, 55):
+        t = (y - 30) / 24.0
+        hw = int(1 + t * 9.0)
+        for x in range(23 - hw, 23 + hw + 1):
             c.set(x, y, dark)
-    # ridge pole & pegs
-    c.rect(19, 13, 13, 2, wood)
-    c.rect(17, 13, 2, 29, wood)
-    c.rect(5, 40, 2, 3, wood)
-    c.rect(42, 40, 2, 3, wood)
+    c.line(23, 30, 14, 54, cl_l)
+    c.line(23, 30, 32, 54, cl_s)
+    # ridge pole, posts & guy-ropes
+    c.rect(23, 16, 20, 3, wood)
+    c.rect(22, 16, 2, 39, wood)
+    c.line(6, 54, 3, 57, rope)
+    c.line(57, 54, 60, 57, rope)
+    c.rect(2, 55, 2, 4, wood)
+    c.rect(59, 55, 2, 4, wood)
     c.outline()
     return c
 
 
 def draw_campfire_base():
-    c = Canvas(48, 48)
+    c = Canvas(64, 64)
     st = hex_rgba("828a94")
-    st_l = hex_rgba("acb4c0")
-    st_d = hex_rgba("545b66")
+    st_l = hex_rgba("aeb6c2")
+    st_d = hex_rgba("525964")
     log = hex_rgba("6e4429")
     ash = hex_rgba("342d3a")
-    c.ellipse(24, 34, 11.5, 6.2, ash)
-    c.line(16, 36, 32, 31, log)
-    c.line(17, 30, 31, 37, log)
-    ring = [(14, 34), (17, 30), (24, 29), (31, 30), (34, 34), (31, 38), (24, 40), (17, 38)]
+    c.ellipse(32, 46, 15.0, 8.0, ash)
+    c.line(21, 48, 43, 42, log)
+    c.line(22, 41, 42, 49, log)
+    ring = [(19, 46), (23, 40), (32, 38), (41, 40), (45, 46), (41, 51), (32, 53), (23, 51)]
     for rx, ry in ring:
-        c.shaded_blob(rx, ry, 2.8, 2.2, st, st_l, st_d, seed=rx)
+        c.shaded_blob(rx, ry, 3.6, 2.8, st, st_l, st_d, seed=rx)
     c.outline()
     return c
 
 
 def draw_workbench():
-    c = Canvas(48, 48)
-    w = hex_rgba("9a6539")
-    wl = hex_rgba("bd834f")
-    wd = hex_rgba("694022")
-    metal = hex_rgba("c5ced8")
-    # legs
-    c.rect(11, 28, 3, 14, wd)
-    c.rect(34, 28, 3, 14, wd)
-    c.rect(14, 30, 3, 11, w)
-    c.rect(31, 30, 3, 11, w)
-    # tabletop + plank lines
-    c.rect(8, 20, 32, 9, w)
-    c.rect(9, 20, 30, 4, wl)
-    c.rect(8, 28, 32, 2, wd)
-    c.line(10, 23, 38, 23, wd)
-    # hammer & planks on top
-    c.line(14, 23, 21, 18, wd)
-    c.rect(19, 16, 5, 3, metal)
-    c.rect(27, 19, 9, 4, hex_rgba("d8ba84"))
+    c = Canvas(64, 64)
+    w = hex_rgba("9b6639")
+    wl = hex_rgba("c28752")
+    wd = hex_rgba("663d1f")
+    metal = hex_rgba("cad4de")
+    c.rect(14, 37, 4, 19, wd)
+    c.rect(46, 37, 4, 19, wd)
+    c.rect(18, 40, 4, 14, w)
+    c.rect(42, 40, 4, 14, w)
+    # tabletop + plank grain
+    c.rect(10, 26, 44, 12, w)
+    c.rect(11, 26, 42, 5, wl)
+    c.rect(10, 36, 44, 3, wd)
+    c.line(12, 30, 52, 30, wd)
+    # tool rack / hammer / saw / wood planks
+    c.line(16, 30, 25, 22, wd)
+    c.rect(23, 19, 7, 4, metal)
+    c.rect(35, 23, 13, 6, hex_rgba("dfc28a"))
+    c.line(36, 26, 47, 26, hex_rgba("b69358"))
+    c.rect(49, 21, 3, 7, metal)  # chisel/saw blade
     c.outline()
     return c
 
 
 def draw_crate():
-    c = Canvas(48, 48)
+    c = Canvas(64, 64)
     w = hex_rgba("9a6539")
     wl = hex_rgba("c08652")
     wd = hex_rgba("694022")
-    c.rect(14, 22, 20, 18, w)
-    c.rect(14, 20, 20, 5, wl)
-    c.rect(16, 26, 16, 12, wd)
-    c.rect(17, 27, 14, 10, w)
-    c.line(17, 27, 30, 36, wd)
-    c.line(17, 36, 30, 27, wd)
+    c.rect(18, 28, 28, 25, w)
+    c.rect(18, 25, 28, 7, wl)
+    c.rect(21, 33, 22, 17, wd)
+    c.rect(22, 34, 20, 15, w)
+    c.line(22, 34, 41, 48, wd)
+    c.line(22, 48, 41, 34, wd)
     c.outline()
     return c
 
 
 def draw_lantern():
-    c = Canvas(48, 48)
+    c = Canvas(64, 64)
     wood = hex_rgba("694022")
     iron = hex_rgba("3c404c")
-    glow = hex_rgba("ffda6b")
-    c.rect(22, 22, 4, 20, wood)
-    c.rect(20, 40, 8, 3, iron)
-    c.rect(19, 14, 10, 9, iron)
-    c.rect(21, 16, 6, 5, glow)
-    c.rect(18, 12, 12, 2, iron)
-    c.rect(21, 10, 6, 2, iron)
+    glow = hex_rgba("ffe074")
+    c.rect(30, 28, 4, 28, wood)
+    c.rect(27, 54, 10, 4, iron)
+    c.rect(26, 17, 12, 12, iron)
+    c.rect(28, 19, 8, 8, glow)
+    c.rect(24, 14, 16, 3, iron)
+    c.rect(28, 11, 8, 3, iron)
     c.outline()
     return c
 
 
 def draw_fence():
-    c = Canvas(48, 48)
+    c = Canvas(64, 64)
     w = hex_rgba("9b663a")
-    wl = hex_rgba("bf8450")
+    wl = hex_rgba("c28752")
     wd = hex_rgba("683e20")
-    # two vertical posts + 2 horizontal rails
-    for px in (12, 32):
-        c.rect(px, 18, 5, 22, w)
-        c.rect(px, 18, 5, 3, wl)
-        c.rect(px + 3, 21, 2, 19, wd)
-    c.rect(7, 23, 34, 4, wl)
-    c.rect(7, 26, 34, 1, wd)
-    c.rect(7, 31, 34, 4, w)
-    c.rect(7, 34, 34, 1, wd)
+    for px in (10, 48):
+        c.rect(px, 24, 6, 30, w)
+        c.rect(px, 24, 6, 4, wl)
+        c.rect(px + 4, 28, 2, 26, wd)
+    c.rect(2, 31, 60, 5, wl)
+    c.rect(2, 35, 60, 2, wd)
+    c.rect(2, 42, 60, 5, w)
+    c.rect(2, 46, 60, 2, wd)
     c.outline()
     return c
 
 
 def draw_monolith(variant=0):
-    c = Canvas(48, 48)
+    c = Canvas(64, 64)
     st = hex_rgba("788088")
-    stl = hex_rgba("9ca4ae")
+    stl = hex_rgba("9fa8b2")
     std = hex_rgba("525862")
-    rune = hex_rgba("5ee6dc")
-    c.ellipse(24, 42, 10, 4, std)
-    for y in range(8, 42):
-        hw = 7 - int((42 - y) * 0.08)
-        for x in range(24 - hw, 24 + hw + 1):
-            c.set(x, y, stl if x < 22 else (std if x > 27 else st))
-    # glowing rune
-    c.rect(22, 17, 4, 8, rune)
-    c.rect(21, 20, 6, 2, rune)
+    rune = hex_rgba("64efe4")
+    c.ellipse(32, 56, 14, 5, std)
+    for y in range(10, 56):
+        hw = 10 - int((56 - y) * 0.09)
+        for x in range(32 - hw, 32 + hw + 1):
+            c.set(x, y, stl if x < 29 else (std if x > 36 else st))
+    c.rect(29, 22, 6, 11, rune)
+    c.rect(27, 26, 10, 3, rune)
     if variant == 1:
-        c.rect(22, 28, 3, 4, rune)
+        c.rect(30, 37, 4, 6, rune)
     c.outline()
     return c
 
 
 def make_camp_sheet():
-    sheet = Canvas(192, 96)
+    sheet = Canvas(256, 128)
     items = [
         draw_tent(), draw_campfire_base(), draw_workbench(), draw_crate(),
         draw_lantern(), draw_fence(), draw_monolith(0), draw_monolith(1),
     ]
     for i, it in enumerate(items):
-        it.blit(sheet, (i % 4) * 48, (i // 4) * 48)
+        it.blit(sheet, (i % 4) * 64, (i // 4) * 64)
     sheet.save_png(os.path.join(OUT_DIR, "camp.png"))
 
 
@@ -659,40 +668,40 @@ def make_flame_sheet():
     sheet.save_png(os.path.join(OUT_DIR, "flame.png"))
 
 
-# ------------------------------------------------------------------ 7. CROPS (4x1 of 24x24)
+# ------------------------------------------------------------------ 7. CROPS (4x1 of 32x32 -> 128x32)
 def make_crops_sheet():
-    sheet = Canvas(96, 24)
+    sheet = Canvas(128, 32)
     g = hex_rgba("4c9844")
-    gl = hex_rgba("78c85a")
-    gd = hex_rgba("2e642d")
+    gl = hex_rgba("7cd05e")
+    gd = hex_rgba("2c622b")
     pk = hex_rgba("ef7627")
-    pkl = hex_rgba("ffa94d")
+    pkl = hex_rgba("ffb052")
     pkd = hex_rgba("b64918")
     for stage in range(4):
-        c = Canvas(24, 24)
+        c = Canvas(32, 32)
         if stage == 0:
-            c.rect(11, 16, 2, 5, gd)
-            c.ellipse(9, 15, 2.5, 1.5, gl)
-            c.ellipse(14, 15, 2.5, 1.5, g)
+            c.rect(15, 21, 2, 7, gd)
+            c.ellipse(12, 20, 3.5, 2.0, gl)
+            c.ellipse(19, 20, 3.5, 2.0, g)
         elif stage == 1:
-            c.rect(11, 14, 2, 7, gd)
-            c.ellipse(8, 15, 3.5, 2.2, g)
-            c.ellipse(15, 14, 3.5, 2.2, gl)
-            c.ellipse(12, 11, 3.0, 2.0, gl)
+            c.rect(15, 17, 2, 10, gd)
+            c.ellipse(10, 20, 4.8, 3.0, g)
+            c.ellipse(21, 19, 4.8, 3.0, gl)
+            c.ellipse(16, 14, 4.2, 2.8, gl)
         elif stage == 2:
-            c.ellipse(8, 18, 4.0, 2.5, gd)
-            c.ellipse(16, 18, 4.0, 2.5, g)
-            c.shaded_blob(12, 16, 4.0, 3.5, hex_rgba("8eb844"), hex_rgba("c6dc5c"), hex_rgba("5e842c"))
-            c.rect(11, 11, 2, 3, gd)
+            c.ellipse(10, 23, 5.5, 3.2, gd)
+            c.ellipse(22, 23, 5.5, 3.2, g)
+            c.shaded_blob(16, 20, 5.5, 4.6, hex_rgba("94be46"), hex_rgba("c9e05e"), hex_rgba("5e842c"))
+            c.rect(15, 13, 2, 4, gd)
         else:
-            c.ellipse(6, 19, 3.5, 2.2, gd)
-            c.ellipse(18, 19, 3.5, 2.2, g)
-            c.shaded_blob(12, 16, 7.0, 5.8, pk, pkl, pkd, seed=9)
-            c.line(10, 11, 10, 21, pkd)
-            c.line(14, 11, 14, 21, pkd)
-            c.rect(11, 8, 2, 4, hex_rgba("4a7432"))
+            c.ellipse(7, 24, 5.0, 3.2, gd)
+            c.ellipse(25, 24, 5.0, 3.2, g)
+            c.shaded_blob(16, 20, 9.5, 7.8, pk, pkl, pkd, seed=9)
+            c.line(13, 13, 13, 27, pkd)
+            c.line(19, 13, 19, 27, pkd)
+            c.rect(15, 9, 3, 5, hex_rgba("4a7432"))
         c.outline()
-        c.blit(sheet, stage * 24, 0)
+        c.blit(sheet, stage * 32, 0)
     sheet.save_png(os.path.join(OUT_DIR, "crops.png"))
 
 
@@ -707,7 +716,6 @@ def make_decor_sheet():
         c.set(8, 7, hex_rgba("fff5b8"))
         c.outline()
         c.blit(sheet, i * 16, 0)
-    # red & brown mushrooms
     for idx, cap in enumerate((hex_rgba("e24844"), hex_rgba("b67a44"))):
         c = Canvas(16, 16)
         c.rect(7, 9, 3, 5, hex_rgba("ebd9bc"))
@@ -717,10 +725,9 @@ def make_decor_sheet():
             c.set(10, 7, hex_rgba("fff4df"))
         c.outline()
         c.blit(sheet, ((3 + idx) % 4) * 16, ((3 + idx) // 4) * 16)
-    # grass tufts
     for idx in range(3):
         c = Canvas(16, 16)
-        g = hex_rgba("4b9444")
+        g = hex_rgba("468c40")
         gl = hex_rgba("74c05a")
         c.line(6, 13, 4, 8 - idx, g)
         c.line(8, 13, 8, 6, gl)
@@ -730,15 +737,14 @@ def make_decor_sheet():
     sheet.save_png(os.path.join(OUT_DIR, "decor.png"))
 
 
-# ------------------------------------------------------------------ 9. SEAMLESS ORGANIC GROUND TILES (4x2 of 32x32)
+# ------------------------------------------------------------------ 9. GROUND TILES (4x2 of 32x32)
 def make_tiles_sheet():
     sheet = Canvas(128, 64)
-    # 0: Grass Meadow, 1: Pine Moss Grass, 2: Wildflower Grass, 3: Rocky Grass
     grass_pal = [
-        (hex_rgba("4b8940"), hex_rgba("569848"), hex_rgba("3e7736")),
-        (hex_rgba("37693a"), hex_rgba("427844"), hex_rgba("2c5730")),
-        (hex_rgba("599a47"), hex_rgba("68aa52"), hex_rgba("4a863c")),
-        (hex_rgba("616c56"), hex_rgba("727d64"), hex_rgba("515b48")),
+        (hex_rgba("4a883f"), hex_rgba("589a4a"), hex_rgba("3b7333")),
+        (hex_rgba("37693a"), hex_rgba("447c45"), hex_rgba("2b562f")),
+        (hex_rgba("579846"), hex_rgba("68aa52"), hex_rgba("46823a")),
+        (hex_rgba("606b54"), hex_rgba("727e64"), hex_rgba("4e5845")),
     ]
     for idx, (base, hi, lo) in enumerate(grass_pal):
         c = Canvas(32, 32)
@@ -747,15 +753,15 @@ def make_tiles_sheet():
                 r = hhash(x, y, idx + 1)
                 col = hi if r > 0.78 else (lo if r < 0.2 else base)
                 c.set(x, y, col)
-        # tiny soft grass blade marks (organic pixel painting, NOT harsh square borders!)
-        for k in range(10):
-            gx = int(hhash(k, idx, 91) * 28) + 2
-            gy = int(hhash(k, idx, 92) * 28) + 2
+        # soft painterly moss/blade clusters
+        for k in range(14):
+            gx = int(hhash(k, idx, 91) * 26) + 3
+            gy = int(hhash(k, idx, 92) * 26) + 3
             c.set(gx, gy, hi)
+            c.set(gx + 1, gy, hi)
             c.set(gx, gy + 1, lo)
         c.blit(sheet, idx * 32, 0)
 
-    # 4: Dry Tilled Soil, 5: Wet Tilled Soil
     for idx, (bg, furrow, hi) in enumerate((
         (hex_rgba("8f633a"), hex_rgba("6b4626"), hex_rgba("a6784b")),
         (hex_rgba("543624"), hex_rgba("392216"), hex_rgba("6b4630")),
@@ -763,13 +769,12 @@ def make_tiles_sheet():
         c = Canvas(32, 32)
         for y in range(32):
             for x in range(32):
-                if 2 <= x <= 29 and 2 <= y <= 29:
+                if 1 <= x <= 30 and 1 <= y <= 30:
                     row = (y % 6) in (0, 1)
                     col = furrow if row else (hi if hhash(x, y, idx + 20) > 0.72 else bg)
                     c.set(x, y, col)
         c.blit(sheet, idx * 32, 32)
 
-    # 6: Warm Dirt Path
     c = Canvas(32, 32)
     db, dhi, dlo = hex_rgba("966e46"), hex_rgba("ad8256"), hex_rgba("7b5836")
     for y in range(32):
@@ -778,9 +783,8 @@ def make_tiles_sheet():
             c.set(x, y, dhi if r > 0.8 else (dlo if r < 0.18 else db))
     c.blit(sheet, 64, 32)
 
-    # 7: Shimmering Water
     c = Canvas(32, 32)
-    wb, whi, wlo = hex_rgba("3d82b0"), hex_rgba("76bde0"), hex_rgba("2e6a94")
+    wb, whi, wlo = hex_rgba("367aa8"), hex_rgba("7ec4ea"), hex_rgba("265f88")
     for y in range(32):
         for x in range(32):
             r = hhash(x, y, 88)
@@ -788,28 +792,22 @@ def make_tiles_sheet():
     for rx, ry in ((4, 7), (18, 12), (9, 22), (21, 27)):
         c.line(rx, ry, rx + 5, ry, whi)
     c.blit(sheet, 96, 32)
-
     sheet.save_png(os.path.join(OUT_DIR, "tiles.png"))
 
 
-def make_autotile_sheet(name, fill_fn, rim_fn=None, rim_w=2.4):
-    """4x4 grid of 32x32 dual-grid tiles for 4-bit corner mask:
-    bit0=SW (-X,-Z), bit1=SE (+X,-Z), bit2=NE (+X,+Z), bit3=NW (-X,+Z).
-    Each tile is centered on a grid vertex and fills the quadrants of its 4 corner cells.
-    Exposed edges wobble periodically and corners get smooth convex/concave rounding so
-    cardinal terrain shapes read as organic curved paths and sandy ponds."""
+# ------------------------------------------------------------------ 10. DUAL-GRID AUTOTILES WITH GRASS OVERHANGS
+def make_autotile_sheet(name, fill_fn, rim_fn=None, rim_w=3.2):
     sheet = Canvas(128, 128)
-    R = 6.4
+    R = 7.4
     two_pi = math.pi * 2.0
 
-    # Periodic over 32px so neighbouring dual tiles join seamlessly in world space.
     def wob_v(v):
         t = (v + 16.0) * two_pi / 32.0
-        return 0.80 * math.sin(t + 0.7) + 0.36 * math.sin(2.0 * t + 2.1)
+        return 0.90 * math.sin(t + 0.7) + 0.42 * math.sin(2.0 * t + 2.1)
 
     def wob_h(u):
         t = (u + 16.0) * two_pi / 32.0
-        return 0.80 * math.sin(t + 2.3) + 0.36 * math.sin(2.0 * t + 0.4)
+        return 0.90 * math.sin(t + 2.3) + 0.42 * math.sin(2.0 * t + 0.4)
 
     vbit_for = {1: 2, 2: 1, 4: 8, 8: 4}
     hbit_for = {1: 8, 2: 4, 4: 2, 8: 1}
@@ -823,10 +821,7 @@ def make_autotile_sheet(name, fill_fn, rim_fn=None, rim_w=2.4):
             for x in range(32):
                 u = x + 0.5 - 16.0
                 v = 16.0 - (y + 0.5)
-                if u < 0:
-                    qbit = 1 if v < 0 else 8
-                else:
-                    qbit = 2 if v < 0 else 4
+                qbit = (1 if v < 0 else 8) if u < 0 else (2 if v < 0 else 4)
                 if not (mask & qbit):
                     continue
                 adj_v = (mask & vbit_for[qbit]) != 0
@@ -837,21 +832,18 @@ def make_autotile_sheet(name, fill_fn, rim_fn=None, rim_w=2.4):
                     continue
                 edge_d = min(in_v, in_h)
                 if not adj_v and not adj_h:
-                    # convex corner at the vertex: replace the sharp 90deg tip with a round arc
                     if in_v < R and in_h < R:
-                        dv = R - in_v
-                        dh = R - in_h
+                        dv, dh = R - in_v, R - in_h
                         if dv * dv + dh * dh > R * R:
                             continue
                         edge_d = min(edge_d, R - math.hypot(dv, dh))
                 elif cnt == 3:
-                    # concave inner corner: carve a smooth round fillet around the empty quadrant
                     rad = math.hypot(u, v)
                     if rad < R:
                         continue
                     edge_d = min(edge_d, rad - R)
                 if rim_fn is not None and edge_d < rim_w:
-                    c.set(x, y, rim_fn(x, y))
+                    c.set(x, y, rim_fn(x, y, edge_d))
                 else:
                     c.set(x, y, fill_fn(x, y))
         c.blit(sheet, (mask % 4) * 32, (mask // 4) * 32)
@@ -859,26 +851,41 @@ def make_autotile_sheet(name, fill_fn, rim_fn=None, rim_w=2.4):
 
 
 def make_auto_sheets():
-    db, dhi, dlo = hex_rgba("966e46"), hex_rgba("b08558"), hex_rgba("785534")
-    make_autotile_sheet(
-        "path_auto.png",
-        lambda x, y: dhi if hhash(x, y, 77) > 0.78 else (dlo if hhash(x, y, 77) < 0.18 else db),
-        lambda x, y: dlo if hhash(x, y, 51) > 0.35 else hex_rgba("63472b"),
-        rim_w=2.6,
-    )
+    db, dhi, dlo = hex_rgba("936a43"), hex_rgba("ae8156"), hex_rgba("74502f")
+    peb = hex_rgba("bba588")
+    grass_tuft = hex_rgba("3c7634")
+    grass_hi = hex_rgba("5ea24a")
 
-    wb, whi, wlo = hex_rgba("3c84b4"), hex_rgba("8cd2f2"), hex_rgba("2b6894")
-    sb, shi = hex_rgba("d9c58e"), hex_rgba("ead8a8")
+    def path_px(x, y):
+        r = hhash(x, y, 77)
+        if r > 0.986:
+            return peb
+        return dhi if r > 0.78 else (dlo if r < 0.18 else db)
+
+    def path_rim(x, y, d):
+        # Grass-blade overhangs poking onto the path edge!
+        if d < 1.35 and hhash(x, y // 2, 13) > 0.42:
+            return grass_hi if (x + y) % 3 == 0 else grass_tuft
+        return dlo if hhash(x, y, 51) > 0.35 else hex_rgba("5c4026")
+
+    make_autotile_sheet("path_auto.png", path_px, path_rim, rim_w=2.5)
+
+    wb, whi, wlo = hex_rgba("387bab"), hex_rgba("8cd2f4"), hex_rgba("28608a")
+    bank_d, bank_g, bank_gl = hex_rgba("34482e"), hex_rgba("486e3c"), hex_rgba("68964e")
 
     def water_px(x, y):
         if hhash(x // 2, y, 88) > 0.955:
             return whi if (x & 1) == 0 else wlo
-        return wlo if hhash(x, y, 88) < 0.26 else wb
+        return wlo if hhash(x, y, 88) < 0.28 else wb
 
-    def sand_rim(x, y):
-        return shi if hhash(x, y, 33) > 0.62 else sb
+    def water_rim(x, y, d):
+        if d < 1.55:
+            return bank_gl if hhash(x, y, 31) > 0.55 else bank_g
+        if d < 2.6:
+            return bank_d
+        return hex_rgba("275578")
 
-    make_autotile_sheet("water_auto.png", water_px, sand_rim, rim_w=5.8)
+    make_autotile_sheet("water_auto.png", water_px, water_rim, rim_w=3.8)
 
     sh = Canvas(24, 16)
     sh.ellipse(12, 8, 9.5, 5.0, (20, 18, 32, 95))
@@ -897,4 +904,4 @@ if __name__ == "__main__":
     make_decor_sheet()
     make_tiles_sheet()
     make_auto_sheets()
-    print("Generated pixel-art sheets in:", OUT_DIR)
+    print("Generated upgraded pixel-art sheets in:", OUT_DIR)

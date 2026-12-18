@@ -1,0 +1,12 @@
+{
+ "id": "critters/butterfly",
+ "fps": 10,
+ "loop": true,
+ "frames": 32,
+ "columns": 6,
+ "rows": 6,
+ "frameW": 128,
+ "frameH": 88,
+ "pivotX": 64,
+ "pivotY": 44
+}

@@ -1,0 +1,12 @@
+{
+ "id": "water/rain-splash",
+ "fps": 12,
+ "loop": true,
+ "frames": 29,
+ "columns": 5,
+ "rows": 6,
+ "frameW": 176,
+ "frameH": 80,
+ "pivotX": 88,
+ "pivotY": 50
+}
