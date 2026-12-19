@@ -62,8 +62,7 @@ namespace Filiz
             {
                 Vector3 mp = WorldBiomes.MonolithWorldPos(k);
                 mp.y = 0f;
-                GameObject go = LowPolyProps.Monolith(seed + k);
-                go.transform.SetParent(holder, false);
+                GameObject go = PixelSprites.CreateCard("Monolith" + k, holder, PixelSprites.Camp, 2 + (k & 1), 1, 4, 2, 2.6f, 2.6f, true, true, 0.72f, true);
                 go.transform.localPosition = mp;
             }
         }

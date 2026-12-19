@@ -58,25 +58,9 @@ namespace Filiz
 
         void AddTreeTarget(Chunk c, GameObject go)
         {
-            var renderers = go.GetComponentsInChildren<Renderer>(true);
-            for (int ri = 0; ri < renderers.Length; ri++)
-            {
-                Renderer r = renderers[ri];
-                Material[] mats = r.sharedMaterials;
-                for (int mi = 0; mi < mats.Length; mi++)
-                {
-                    Material m = mats[mi];
-                    if (m == null) continue;
-                    string sn = m.shader != null ? m.shader.name : "";
-                    if (sn == "Filiz/CelCutout" || r.gameObject.name == "Leaves")
-                    {
-                        Texture2D tex = m.GetTexture("_MainTex") as Texture2D;
-                        Color tint = m.HasProperty("_Tint") ? m.GetColor("_Tint") : Color.white;
-                        Material fadeMat = ModelKit.GetMat(m.name, tex, true, true, tint);
-                        c.trees.Add(new TreeFadeTarget { root = go.transform, canopy = r, matIdx = mi, opaqueMat = m, fadeMat = fadeMat });
-                    }
-                }
-            }
+            Transform lt = go.transform.Find("Leaves");
+            Renderer lr = lt != null ? lt.GetComponent<Renderer>() : null;
+            if (lr != null) c.trees.Add(new TreeFadeTarget { root = go.transform, canopy = lr });
         }
 
         void RemoveTreeTarget(Chunk c, GameObject go)
@@ -195,7 +179,7 @@ namespace Filiz
             {
                 GameObject cg = Props.CreateCrop(grid.crop[i]);
                 cg.transform.SetParent(c.root.transform, false);
-                cg.transform.localPosition = pos + new Vector3(0f, 0.012f, 0f);
+                cg.transform.localPosition = pos + new Vector3(0f, 0.068f, 0f);
                 cg.transform.localScale = Vector3.one * 1.18f;
                 c.cropViews[i] = cg;
             }

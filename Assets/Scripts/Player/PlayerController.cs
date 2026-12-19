@@ -31,7 +31,8 @@ namespace Filiz
         }
 
         Transform visual;
-        LowPolyChars.FarmerRig rig;
+        Renderer playerSpriteR;
+        bool playerFlipX;
         float swing, walkPhase, actionCd, failCd, interactCd, stepTimer;
 
         // otomatik yürüme (tıkla-git) ve yol bulma (A*)
@@ -90,8 +91,14 @@ namespace Filiz
 
         void BuildVisual()
         {
-            rig = LowPolyChars.BuildFarmer(transform);
-            visual = rig.root;
+            visual = new GameObject("Visual").transform;
+            visual.SetParent(transform, false);
+            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 0, 0, 4, 2, 1.92f, 1.92f, true, true, 0.55f, true);
+            Transform sh = card.transform.Find("Shadow");
+            if (sh != null) sh.localPosition = new Vector3(0f, 0.015f, 0.03f);
+            Transform sp = card.transform.Find("Sprite");
+            playerSpriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
+            PixelSprites.SetCell(playerSpriteR, 0, 0, 4, 2, false, Color.white);
         }
 
         void BuildFrame()
@@ -114,7 +121,7 @@ namespace Filiz
 
         void UpdateToolVisual()
         {
-            if (rig != null) rig.SetTool(SelectedTool);
+            // Concept-1 sprite uses clean pose sheet without separate 3D box tools.
         }
 
         // ------------------------------------------------------------------ döngü
@@ -1083,16 +1090,34 @@ namespace Filiz
         }
 
         // ------------------------------------------------------------------ animasyon
+        static readonly int[] walkSeq = { 0, 1, 0, 2 };
         void UpdateAnim(float dt)
         {
             swing = Mathf.Max(0f, swing - dt * 4.2f);
+            bool hurt = Flash > 0f;
             bool dashing = Game != null && Game.Combat != null && Game.Combat.Dashing;
-            if (visual != null) visual.localRotation = Quaternion.Euler(0f, Yaw, 0f);
-            if (rig != null)
+            Vector3 face = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
+            if (face.x < -0.05f) playerFlipX = true;
+            else if (face.x > 0.05f) playerFlipX = false;
+
+            int col, row;
+            float hop = 0f;
+            if (hurt) { row = 1; col = 2; }
+            else if (swing > 0f) { row = 1; col = swing > 0.55f ? 0 : 1; }
+            else if (dashing) { row = 0; col = 3; }
+            else if (moving)
             {
-                rig.SetTool(SelectedTool);
-                rig.Animate(moving, walkPhase, swing, Flash, dashing, dt);
+                row = 0;
+                int step = Mathf.FloorToInt(walkPhase * 1.15f) & 3;
+                col = walkSeq[step];
+                if (col != 0) hop = 0.025f;
             }
+            else { row = 0; col = 0; }
+
+            visual.localRotation = Quaternion.identity;
+            visual.localPosition = new Vector3(0f, hop, 0f);
+            Color em = hurt ? new Color(Flash * 0.55f, Flash * 0.2f, Flash * 0.15f, 0f) : Color.black;
+            PixelSprites.SetCell(playerSpriteR, col, row, 4, 2, playerFlipX, Color.white, em);
         }
     }
 }

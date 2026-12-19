@@ -14,7 +14,8 @@ namespace Filiz
         class Z
         {
             public Transform root, visual;
-            public Renderer[] rotRenders;
+            public Renderer spriteR;
+            public bool flipX;
             public Vector3 pos;
             public float yaw, bobPhase, hurtT, blockedT, sidestepT, sidestepDir = 1f, atkCd, dieT, dieDur, phase;
             public int hp = 3;
@@ -111,8 +112,12 @@ namespace Filiz
             z.root = new GameObject("Rot").transform;
             z.visual = new GameObject("Visual").transform;
             z.visual.SetParent(z.root, false);
-            z.rotRenders = LowPolyChars.BuildRot(z.visual);
+            GameObject card = PixelSprites.CreateCard("RotSprite", z.visual, PixelSprites.Rot, 0, 0, 4, 1, 1.48f, 1.48f, true, true, 0.62f, true);
+            Transform sp = card.transform.Find("Sprite");
+            z.spriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
+            PixelSprites.SetCell(z.spriteR, 0, 0, 4, 1, false, Color.white);
             z.root.position = p;
+            z.flipX = false;
             zs.Add(z);
         }
 
@@ -202,25 +207,18 @@ namespace Filiz
             }
             else z.blockedT = Mathf.Max(0f, z.blockedT - dt);
 
-            if (dir.sqrMagnitude > 0.001f)
-            {
-                float wantYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-                z.yaw = Mathf.LerpAngle(z.yaw, wantYaw, dt * 10f);
-            }
-            z.bobPhase += dt * 5.2f * (moved > 0.0005f ? 1f : 0.45f);
+            if (Mathf.Abs(dx) > 0.08f) z.flipX = dx < 0f;
+            z.bobPhase += dt * 3.4f * (moved > 0.0005f ? 1f : 0.4f);
             float hop = Mathf.Abs(Mathf.Sin(z.bobPhase));
-            float sq = 1f + (hop - 0.5f) * 0.14f;
             z.root.position = z.pos;
-            z.visual.localPosition = new Vector3(0f, hop * 0.14f, 0f);
-            z.visual.localRotation = Quaternion.Euler(0f, z.yaw, 0f);
-            z.visual.localScale = new Vector3(1f / Mathf.Sqrt(sq), sq, 1f / Mathf.Sqrt(sq));
+            z.visual.localPosition = new Vector3(0f, hop * 0.05f, 0f);
+            z.visual.localRotation = Quaternion.identity;
+            z.visual.localScale = new Vector3(1f + (0.5f - hop) * 0.08f, 1f + (hop - 0.5f) * 0.08f, 1f);
             bool hurt = z.hurtT > 0f;
+            int col = hurt ? 3 : ((int)(z.bobPhase * 1.6f) % 3);
             float hf = hurt ? Mathf.Clamp01(z.hurtT * 4.5f) : 0f;
-            if (z.rotRenders != null && z.rotRenders.Length > 0 && z.rotRenders[0] != null)
-            {
-                Color em = hurt ? new Color(hf * 0.55f, hf * 0.25f, hf * 0.65f, 0f) : Color.black;
-                MatLib.Set(z.rotRenders[0], Color.white, em);
-            }
+            Color em = hurt ? new Color(hf * 0.42f, hf * 0.22f, hf * 0.55f, 0f) : Color.black;
+            PixelSprites.SetCell(z.spriteR, col, 0, 4, 1, z.flipX, Color.white, em);
         }
 
         /// <summary>Canli Rot konumlarini minimap icin kopyalar.</summary>

@@ -133,7 +133,6 @@ namespace Filiz
             Cam.backgroundColor = Cfg.Hex("293d1f");
             Cam.allowMSAA = true;
             Cam.allowHDR = false;
-            camGo.AddComponent<DioramaOutline>();
             camFx = camGo.AddComponent<PixelCamFx>();
             camGo.AddComponent<AudioListener>();
             ApplyRenderMode(Settings.retroPixel);
@@ -709,16 +708,18 @@ namespace Filiz
             return false;
         }
 
-        // ------------------------------------------------------------------ diorama kamera kontrolu
+        // ------------------------------------------------------------------ HD-2D kamera kontrolu
         public float CameraPitch()
         {
             float t = Mathf.InverseLerp(Cfg.ZoomMin, Cfg.ZoomMax, camDist);
             return Mathf.Lerp(Cfg.CamPitchClose, Cfg.CamPitchFar, t);
         }
 
-        public void RotateCameraStep(float deltaDeg = 45f)
+        public void CycleCameraZoom()
         {
-            targetCamYaw = Mathf.Repeat(targetCamYaw + deltaDeg, 360f);
+            if (targetCamDist < 13.8f) targetCamDist = 15.5f;
+            else if (targetCamDist < 20.5f) targetCamDist = 24.0f;
+            else targetCamDist = 11.5f;
         }
 
         public void AdjustZoom(float wheel)
@@ -733,8 +734,8 @@ namespace Filiz
                 rmbTracking = rmbDragged = false;
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.LeftBracket)) RotateCameraStep(-45f);
-            if (Input.GetKeyDown(KeyCode.RightBracket)) RotateCameraStep(45f);
+            if (Input.GetKeyDown(KeyCode.LeftBracket)) AdjustZoom(-0.6f);
+            if (Input.GetKeyDown(KeyCode.RightBracket)) AdjustZoom(0.6f);
 
             if (Input.GetMouseButtonDown(1) && !PointerOverUI)
             {
@@ -742,20 +743,10 @@ namespace Filiz
                 rmbDragged = false;
                 rmbStart = Input.mousePosition;
             }
-            if (rmbTracking && Input.GetMouseButton(1))
-            {
-                Vector3 delta = Input.mousePosition - rmbStart;
-                if (!rmbDragged && delta.sqrMagnitude >= 36f) rmbDragged = true;
-                if (rmbDragged)
-                {
-                    targetCamYaw += Input.GetAxis("Mouse X") * 4.5f;
-                }
-            }
             if (rmbTracking && Input.GetMouseButtonUp(1))
             {
-                bool wasDrag = rmbDragged;
                 rmbTracking = rmbDragged = false;
-                if (!wasDrag && State == GameState.Playing && Player != null)
+                if (State == GameState.Playing && Player != null)
                 {
                     Player.CancelBuild();
                     Player.CancelAuto();
@@ -960,22 +951,22 @@ namespace Filiz
             Check(ref pass, ref fail, PlayerController.IsDashKey(KeyCode.Space) && !PlayerController.IsDashKey(KeyCode.Q) && !PlayerController.IsDashKey(KeyCode.LeftControl),
                 "dash bound to Space only (Q & LeftControl unbound)");
 
-            // ---- 3D Low-Poly Pixel Diorama: diagonal perspective camera + rotation
+            // ---- Yol 1: Concept-1 HD-2D perspektif kamera (yaw=0, genis zoom)
             float pitch = Mathf.DeltaAngle(0f, Cam.transform.eulerAngles.x);
             float yaw = Mathf.DeltaAngle(0f, Cam.transform.eulerAngles.y);
             Check(ref pass, ref fail, !Cam.orthographic && Mathf.Abs(Cam.fieldOfView - Cfg.CamFov) < 0.1f
-                && pitch >= 34f && pitch <= 50f && Mathf.Abs(yaw - Cfg.CamYawDefault) < 0.5f && Cfg.ZoomMax >= 34f
+                && pitch >= 40f && pitch <= 53f && Mathf.Abs(yaw - Cfg.CamYawDefault) < 0.5f && Mathf.Abs(Cfg.CamYawDefault) < 0.1f && Cfg.ZoomMax >= 29f
                 && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 240f) < 0.01f,
-                "camera diorama perspective fov=" + Cam.fieldOfView.ToString("0.0") + " pitch=" + pitch.ToString("0.0") + " yaw=" + yaw.ToString("0.0") + " zoomMax=" + Cfg.ZoomMax);
+                "camera HD-2D perspective fov=" + Cam.fieldOfView.ToString("0.0") + " pitch=" + pitch.ToString("0.0") + " yaw=" + yaw.ToString("0.0") + " zoomMax=" + Cfg.ZoomMax);
             Color bgWant = Cfg.Hex("293d1f");
             float bgDiff = Mathf.Abs(Cam.backgroundColor.r - bgWant.r) + Mathf.Abs(Cam.backgroundColor.g - bgWant.g) + Mathf.Abs(Cam.backgroundColor.b - bgWant.b);
             Check(ref pass, ref fail, !RenderSettings.fog && Sky == null && bgDiff < 0.02f && Cam.clearFlags == CameraClearFlags.SolidColor,
-                "diorama backdrop: no fog, bg=#293d1f (diff=" + bgDiff.ToString("0.000") + ")");
+                "HD-2D backdrop: no fog, bg=#293d1f (diff=" + bgDiff.ToString("0.000") + ")");
             Ray topRay = Cam.ViewportPointToRay(new Vector3(0.5f, 1f, 0f));
-            Check(ref pass, ref fail, topRay.direction.y < -0.15f && topRay.direction.y > -0.85f,
-                "diorama perspective rays aim cleanly at ground (topRayY=" + topRay.direction.y.ToString("0.000") + ")");
+            Check(ref pass, ref fail, topRay.direction.y < -0.15f && topRay.direction.y > -0.92f,
+                "HD-2D perspective rays aim cleanly at ground (topRayY=" + topRay.direction.y.ToString("0.000") + ")");
 
-            // ---- PixelSprites + PixelTextures + 3D Pixel Farmer Rig
+            // ---- PixelSprites + Concept-1 SpriteLit Player Card + PhysicsDrops
             Texture2D[] sprites = { PixelSprites.Player, PixelSprites.Rot, PixelSprites.Trees, PixelSprites.Nature, PixelSprites.Camp, PixelSprites.Flame,
                 PixelSprites.Crops, PixelSprites.Decor, PixelSprites.Tiles, PixelSprites.PathAuto, PixelSprites.WaterAuto, PixelSprites.Shadow };
             bool sprOk = PixelSprites.AllLoaded;
@@ -986,9 +977,11 @@ namespace Filiz
             }
             Check(ref pass, ref fail, sprOk && PixelTextures.FarmerFace != null && PixelTextures.FarmerFace.filterMode == FilterMode.Point,
                 "PixelSprites + PixelTextures loaded Point+Clamp");
-            bool farmer3d = Player.Visual != null && Player.Visual.Find("Body") != null && Player.Visual.Find("Body/Head/StrawHat") != null
-                && Player.Visual.Find("Body/Head/Face") != null && PhysicsDrops.I != null;
-            Check(ref pass, ref fail, farmer3d, "3D articulated pixel farmer rig + PhysicsDrops ready");
+            Transform spT = Player.Visual != null ? Player.Visual.Find("PlayerSprite/Sprite") : null;
+            Renderer spR = spT != null ? spT.GetComponent<Renderer>() : null;
+            bool spriteCardOk = spR != null && spR.sharedMaterial != null && spR.sharedMaterial.shader.name == "Filiz/SpriteLit"
+                && spR.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.TwoSided && PixelSprites.Player.width == 512 && PixelSprites.Player.height == 256 && PhysicsDrops.I != null;
+            Check(ref pass, ref fail, spriteCardOk, "Concept-1 SpriteLit player card (512x256, TwoSided shadow) + PhysicsDrops ready");
 
             // ---- TASK-04A: acik 256x256 vadi (sifir cliff/ramp engeli) + chunk akis + sprite agac fade
             int waterCount = 0, pondWater = 0;
@@ -1067,11 +1060,12 @@ namespace Filiz
             Check(ref pass, ref fail, dirOk, "W=screen-up S=down A=left D=right (W:" + wScr + " S:" + sScr + " D:" + dScr + " A:" + aScr + ") camRightGround=" + sr3 + " camUpGround=" + su3);
 
             Check(ref pass, ref fail, Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, Cfg.CamYawDefault)) < 1.0f && Mathf.Abs(Cam.transform.eulerAngles.x - CameraPitch()) < 0.5f,
-                "camera diagonal diorama yaw=" + Cam.transform.eulerAngles.y.ToString("0.0") + " pitch=" + Cam.transform.eulerAngles.x.ToString("0.0"));
-            RotateCameraStep(45f);
-            Check(ref pass, ref fail, Mathf.Abs(Mathf.DeltaAngle(targetCamYaw, Cfg.CamYawDefault + 45f)) < 0.5f,
-                "camera orbit step rotates targetCamYaw cleanly (" + targetCamYaw.ToString("0.0") + ")");
-            targetCamYaw = Cfg.CamYawDefault; camYaw = Cfg.CamYawDefault;
+                "camera HD-2D yaw=" + Cam.transform.eulerAngles.y.ToString("0.0") + " pitch=" + Cam.transform.eulerAngles.x.ToString("0.0"));
+            float prevDist = targetCamDist;
+            CycleCameraZoom();
+            Check(ref pass, ref fail, Mathf.Abs(targetCamDist - prevDist) > 1.0f && targetCamDist >= Cfg.ZoomMin && targetCamDist <= Cfg.ZoomMax,
+                "camera zoom cycle updates targetCamDist cleanly (" + prevDist.ToString("0.0") + " -> " + targetCamDist.ToString("0.0") + ")");
+            targetCamDist = camDist = Cfg.CamDistDefault;
 
             // ---- tarim
             Vector2Int camp = Cfg.CampCell;
@@ -1320,16 +1314,16 @@ namespace Filiz
             Check(ref pass, ref fail, Vfx != null && Vfx.Capacity == PixelVfxSystem.PoolSize && vActive - vBefore >= 3 && vAfter == 0,
                 "PixelVfxSystem pooled Play/PlaySlash activates + recycles to 0 (pool=" + (Vfx != null ? Vfx.Capacity : 0) + " spawned=" + (vActive - vBefore) + " after=" + vAfter + ")");
 
-            // zoom kıskaçlari (orthographicSize 4.6..11.0) + varsayılan 7.0
+            // zoom kıskaçları (perspective camDist 8.5..30.0) + varsayılan 15.5
             AdjustZoom(100f);
-            bool zMin = Mathf.Abs(targetCamDist - Cfg.ZoomMin) < 0.001f && Mathf.Abs(Cfg.ZoomMin - 4.6f) < 0.001f;
+            bool zMin = Mathf.Abs(targetCamDist - Cfg.ZoomMin) < 0.001f && Mathf.Abs(Cfg.ZoomMin - 8.5f) < 0.001f;
             AdjustZoom(-100f);
-            bool zMax = Mathf.Abs(targetCamDist - Cfg.ZoomMax) < 0.001f && Mathf.Abs(Cfg.ZoomMax - 11.0f) < 0.001f;
+            bool zMax = Mathf.Abs(targetCamDist - Cfg.ZoomMax) < 0.001f && Mathf.Abs(Cfg.ZoomMax - 30.0f) < 0.001f;
             targetCamDist = Cfg.CamDistDefault;
             camDist = Cfg.CamDistDefault;
             yield return new WaitForSecondsRealtime(0.1f);
-            Check(ref pass, ref fail, zMin && zMax && Mathf.Abs(Cam.orthographicSize - 7f) < 0.01f,
-                "AdjustZoom clamps orthographicSize 4.6..11.0 & default 7.0 (min=" + zMin + " max=" + zMax + " size=" + Cam.orthographicSize.ToString("0.0") + ")");
+            Check(ref pass, ref fail, zMin && zMax && Mathf.Abs(camDist - Cfg.CamDistDefault) < 0.05f,
+                "AdjustZoom clamps camDist 8.5..30.0 & default 15.5 (min=" + zMin + " max=" + zMax + " dist=" + camDist.ToString("0.0") + ")");
 
             // ---- kayit / ayarlar
             SaveSystem.OverrideDir = Path.Combine(Application.persistentDataPath, "filiz_selftest_tmp");

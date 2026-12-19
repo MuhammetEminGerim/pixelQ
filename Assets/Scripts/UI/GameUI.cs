@@ -480,7 +480,7 @@ namespace Filiz
             Rect map = new Rect(frame.x + 4f, frame.y + 4f, 152f, 152f);
             g.Minimap.DrawContent(map, g);
             Rect camBtn = new Rect(frame.x, frame.yMax + 8f, size, 38f);
-            if (Btn(camBtn, Loc.T("cam_btn"), 19, ColPanelLight, ColText)) g.RotateCameraStep(45f);
+            if (Btn(camBtn, Loc.T("cam_btn"), 19, ColPanelLight, ColText)) g.CycleCameraZoom();
         }
 
         string ToolIcon(int i)

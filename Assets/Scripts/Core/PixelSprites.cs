@@ -108,7 +108,7 @@ namespace Filiz
         }
 
         public static GameObject CreateCard(string name, Transform parent, Texture2D tex, int col, int row, int cols, int rows,
-            float w, float h, bool lit = true, bool addShadow = true, float shadowScale = 1f)
+            float w, float h, bool lit = true, bool addShadow = true, float shadowScale = 1f, bool castShadow = true)
         {
             Ensure();
             EnsureQuad();
@@ -123,7 +123,7 @@ namespace Filiz
             mf.sharedMesh = unitSpriteQuad;
             var mr = sp.AddComponent<MeshRenderer>();
             mr.sharedMaterial = lit ? MatLib.SpriteLit(tex) : MatLib.SpriteBlend(tex);
-            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.shadowCastingMode = (lit && castShadow) ? ShadowCastingMode.TwoSided : ShadowCastingMode.Off;
             mr.receiveShadows = lit;
             SetCell(mr, col, row, cols, rows, false, Color.white);
 
