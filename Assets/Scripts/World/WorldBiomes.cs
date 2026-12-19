@@ -61,10 +61,37 @@ namespace Filiz
             {
                 int px = Cfg.CampCell.x + Ponds[k], pz = Cfg.CampCell.y + Ponds[k + 1];
                 float dx = ix - px, dz = iz - pz, r = Ponds[k + 2];
-                float n = (Mathf.PerlinNoise(ix * 0.27f + k * 7.3f, iz * 0.27f + k * 3.1f) - 0.5f) * 2.2f;
+                float n = (Mathf.PerlinNoise(ix * 0.16f + k * 7.3f, iz * 0.16f + k * 3.1f) - 0.5f) * 1.6f;
                 if (dx * dx + dz * dz < (r + n) * (r + n)) return true;
             }
             return false;
+        }
+
+        static void SmoothWater(WorldGrid g)
+        {
+            var copy = new Terrain[Cfg.N * Cfg.N];
+            for (int pass = 0; pass < 2; pass++)
+            {
+                System.Array.Copy(g.terrain, copy, copy.Length);
+                for (int iz = Cfg.Border + 1; iz < Cfg.N - Cfg.Border - 1; iz++)
+                    for (int ix = Cfg.Border + 1; ix < Cfg.N - Cfg.Border - 1; ix++)
+                    {
+                        float dx = ix - Cfg.CampCell.x, dz = iz - Cfg.CampCell.y;
+                        if (Mathf.Abs(dx) <= 5f && dz >= -5f && dz <= 4f) continue;
+                        int gi = g.Idx(ix, iz);
+                        bool isW = copy[gi] == Terrain.Water;
+                        int nW = 0;
+                        for (int oz = -1; oz <= 1; oz++)
+                            for (int ox = -1; ox <= 1; ox++)
+                                if ((ox != 0 || oz != 0) && copy[g.Idx(ix + ox, iz + oz)] == Terrain.Water) nW++;
+                        bool ns = copy[g.Idx(ix, iz + 1)] == Terrain.Water && copy[g.Idx(ix, iz - 1)] == Terrain.Water;
+                        bool ew = copy[g.Idx(ix + 1, iz)] == Terrain.Water && copy[g.Idx(ix - 1, iz)] == Terrain.Water;
+                        if (!isW && (nW >= 5 || (ns && ew))) g.terrain[gi] = Terrain.Water;
+                        else if (isW && nW <= 2 && !ns && !ew) g.terrain[gi] = Terrain.Grass;
+                    }
+            }
+            Vector2Int pc = PondCenterCell;
+            g.terrain[g.Idx(pc.x, pc.y)] = Terrain.Water;
         }
 
         public static Biome BiomeAt(int ix, int iz)
@@ -180,6 +207,7 @@ namespace Filiz
                     if (Mathf.Sqrt(dx * dx + dz * dz) < PondRadius(ix, iz) || InExtraWater(ix, iz))
                     { g.terrain[i] = Terrain.Water; }
                 }
+            SmoothWater(g);
             // ---- akici kavisli patikalar (kampin batisindan S-egrisi + guney/guneydogu baglantisi, kesik uc yok)
             Vector2 cc = new Vector2(Cfg.CampCell.x, Cfg.CampCell.y);
             StampBezier(g, cc + new Vector2(-36f, 34f), cc + new Vector2(-11f, 10f), cc + new Vector2(-5f, -3f), 1.45f);

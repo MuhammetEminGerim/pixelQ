@@ -169,20 +169,20 @@ namespace Filiz
         {
             rippleClip = PixelFxAsset.Get("water/ripples");
             if (rippleClip == null || Grid == null) return;
-            var cells = new List<Vector2Int>(8);
+            var cells = new List<Vector2Int>(12);
             Vector2Int main = WorldBiomes.PondCenterCell;
-            for (int k = 0; k < 12 && cells.Count < 4; k++)
+            for (int k = 0; k < 14 && cells.Count < 5; k++)
             {
                 float a = k * 137f * Mathf.Deg2Rad;
                 int r = 6 + (k % 3) * 3;
                 int ix = main.x + Mathf.RoundToInt(Mathf.Cos(a) * r), iz = main.y + Mathf.RoundToInt(Mathf.Sin(a) * r);
-                if (Grid.InPlay(ix, iz) && Grid.terrain[Grid.Idx(ix, iz)] == Terrain.Water && FarFrom(cells, ix, iz, 5f)) cells.Add(new Vector2Int(ix, iz));
+                if (Grid.InPlay(ix, iz) && Grid.terrain[Grid.Idx(ix, iz)] == Terrain.Water && FarFrom(cells, ix, iz, 4.5f)) cells.Add(new Vector2Int(ix, iz));
             }
-            for (int iz = Cfg.Border + 4; iz < Cfg.N - Cfg.Border - 4 && cells.Count < 8; iz += 4)
-                for (int ix = Cfg.Border + 4; ix < Cfg.N - Cfg.Border - 4 && cells.Count < 8; ix += 4)
+            for (int iz = Cfg.Border + 4; iz < Cfg.N - Cfg.Border - 4 && cells.Count < 12; iz += 3)
+                for (int ix = Cfg.Border + 4; ix < Cfg.N - Cfg.Border - 4 && cells.Count < 12; ix += 3)
                 {
                     if (Grid.terrain[Grid.Idx(ix, iz)] != Terrain.Water) continue;
-                    if (Cfg.Hash01(ix, iz, 911) > 0.35f || !FarFrom(cells, ix, iz, 10f)) continue;
+                    if (Cfg.Hash01(ix, iz, 911) > 0.35f || !FarFrom(cells, ix, iz, 7.5f)) continue;
                     cells.Add(new Vector2Int(ix, iz));
                 }
             var rrRoot = new GameObject("PondRipples").transform;

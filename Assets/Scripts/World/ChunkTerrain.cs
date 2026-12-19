@@ -35,9 +35,16 @@ namespace Filiz
 
         static Rect CellRect(int col, int row, int cols, int rows)
         {
-            float insetU = 0.5f / (cols * 32f) + 0.001f;
-            float insetV = 0.5f / (rows * 32f) + 0.001f;
+            float insetU = 0.5f / (cols * 32f) + 0.0015f;
+            float insetV = 0.5f / (rows * 32f) + 0.0015f;
             return new Rect(col / (float)cols + insetU, 1f - (row + 1) / (float)rows + insetV, 1f / cols - insetU * 2f, 1f / rows - insetV * 2f);
+        }
+
+        static Rect DualRect(int mask)
+        {
+            const float inset = 0.5f / 256f + 0.001f;
+            int col = mask & 3, row = mask >> 2;
+            return new Rect(col / 4f + inset, 1f - (row + 1) / 4f + inset, 0.25f - inset * 2f, 0.25f - inset * 2f);
         }
 
         static Color GroundTint(WorldGrid g, int ix, int iz, int seed)
@@ -116,16 +123,6 @@ namespace Filiz
                     if (ter == Terrain.Water)
                     {
                         waterCells++;
-                        float r = Cfg.Hash01(ix, iz, seed + 411);
-                        if (r < 0.045f && shimmers.Count < 3)
-                        {
-                            Color sc = Color.Lerp(H("9fe0ff"), H("f2fbff"), Cfg.Hash01(ix, iz, seed + 517));
-                            Vector3 pos = new Vector3(x, 0.035f, z);
-                            GameObject ws = MeshKit.MeshObject("ws", surfaceRoot, MeshKit.Quad, pos, MatLib.Unlit, Color.black, sc, false);
-                            ws.transform.localScale = new Vector3(0.46f, 0.015f, 0.07f);
-                            ws.transform.localRotation = Quaternion.Euler(0f, Cfg.Hash01(ix, iz, seed + 611) * 180f, 0f);
-                            shimmers.Add(new ChunkShimmer { tr = ws.transform, r = ws.GetComponent<Renderer>(), basePos = pos, color = sc, phase = Cfg.Hash01(ix, iz, seed + 809) * 6.28f });
-                        }
                     }
                     else if (ter == Terrain.Tilled)
                     {
@@ -144,9 +141,9 @@ namespace Filiz
                 {
                     float vpx = vx - Cfg.N * 0.5f, vpz = vz - Cfg.N * 0.5f;
                     int pm = CornerMask(g, vx, vz, Terrain.Path);
-                    if (pm != 0) path.QuadY_UV(new Vector3(vpx, 0.006f, vpz), 1f, 1f, CellRect(pm & 3, pm >> 2, 4, 4), Color.white);
+                    if (pm != 0) path.QuadY_UV(new Vector3(vpx, 0.006f, vpz), 1f, 1f, DualRect(pm), Color.white);
                     int wm = CornerMask(g, vx, vz, Terrain.Water);
-                    if (wm != 0) water.QuadY_UV(new Vector3(vpx, 0.008f, vpz), 1f, 1f, CellRect(wm & 3, wm >> 2, 4, 4), Color.white);
+                    if (wm != 0) water.QuadY_UV(new Vector3(vpx, 0.008f, vpz), 1f, 1f, DualRect(wm), Color.white);
                 }
             AddMesh(surfaceRoot, "Ground", ground, MatLib.SpriteLit(PixelSprites.Tiles), meshes);
             AddMesh(surfaceRoot, "Paths", path, MatLib.SpriteBlend(PixelSprites.PathAuto), meshes);
@@ -171,6 +168,18 @@ namespace Filiz
             if (root != null) DestroyRoot(root);
             if (mesh != null) Object.Destroy(mesh);
             mesh = null;
+        }
+
+        static bool IsNearWater(WorldGrid g, int ix, int iz, int radius)
+        {
+            for (int dz = -radius; dz <= radius; dz++)
+                for (int dx = -radius; dx <= radius; dx++)
+                {
+                    if (dx == 0 && dz == 0) continue;
+                    int nx = ix + dx, nz = iz + dz;
+                    if (g.InBounds(nx, nz) && g.terrain[g.Idx(nx, nz)] == Terrain.Water) return true;
+                }
+            return false;
         }
 
         public static void BuildDecor(WorldGrid g, Transform parent, int cx, int cz, int seed, out Transform decorRoot, out Mesh mesh)
@@ -212,8 +221,8 @@ namespace Filiz
                     float rr = Cfg.Hash01(ix, iz, seed + 307);
                     float ox = (Cfg.Hash01(ix, iz, 7) - 0.5f) * 0.66f, oz = (Cfg.Hash01(ix, iz, 8) - 0.5f) * 0.66f;
                     Vector3 c = new Vector3(c0.x + ox, 0f, c0.z + oz);
-                    bool shore = bio == Biome.Pond && WorldBiomes.IsShore(ix, iz);
-                    if (shore && rr < 0.64f)
+                    bool shore = dc > 5.5f && IsNearWater(g, ix, iz, 2);
+                    if (shore && rr < 0.68f)
                     {
                         int nr = 1 + (int)(Cfg.Hash01(ix, iz, 16) * 2f);
                         for (int k = 0; k < nr; k++)
