@@ -47,12 +47,81 @@ namespace Filiz
             return IsSolid(c.x, c.y);
         }
 
-        public bool CanStand(Vector3 p, float r = 0.3f)
+        bool IsWaterTile(int ix, int iz)
         {
-            return !IsSolidAt(new Vector3(p.x - r, 0f, p.z - r))
-                && !IsSolidAt(new Vector3(p.x + r, 0f, p.z - r))
-                && !IsSolidAt(new Vector3(p.x - r, 0f, p.z + r))
-                && !IsSolidAt(new Vector3(p.x + r, 0f, p.z + r));
+            return InBounds(ix, iz) && terrain[Idx(ix, iz)] == Terrain.Water;
+        }
+
+        /// <summary>Matches the curved dual-grid water shoreline rendered by ChunkTerrain/water_auto.png.</summary>
+        public bool IsWaterAtPoint(float wx, float wz)
+        {
+            float gx = wx + N * 0.5f, gz = wz + N * 0.5f;
+            int vx = Mathf.RoundToInt(gx), vz = Mathf.RoundToInt(gz);
+            float u = gx - (vx - 0.5f), v = gz - (vz - 0.5f);
+            bool sw = IsWaterTile(vx - 1, vz - 1);
+            bool se = IsWaterTile(vx, vz - 1);
+            bool ne = IsWaterTile(vx, vz);
+            bool nw = IsWaterTile(vx - 1, vz);
+            int cnt = (sw ? 1 : 0) + (se ? 1 : 0) + (ne ? 1 : 0) + (nw ? 1 : 0);
+            if (cnt == 0) return false;
+            if (cnt == 4) return true;
+            if (cnt == 1)
+            {
+                float cx = (se || ne) ? 1f : 0f;
+                float cy = (ne || nw) ? 1f : 0f;
+                return (u - cx) * (u - cx) + (v - cy) * (v - cy) < 0.46f * 0.46f;
+            }
+            if (cnt == 3)
+            {
+                float gx0 = !sw ? 0f : (!se ? 1f : (!ne ? 1f : 0f));
+                float gy0 = !sw ? 0f : (!se ? 0f : (!ne ? 1f : 1f));
+                return (u - gx0) * (u - gx0) + (v - gy0) * (v - gy0) > 0.54f * 0.54f;
+            }
+            if (sw && se && !nw && !ne) return v < 0.50f;
+            if (nw && ne && !sw && !se) return v > 0.50f;
+            if (sw && nw && !se && !ne) return u < 0.50f;
+            if (se && ne && !sw && !nw) return u > 0.50f;
+            if (sw && ne)
+                return (u * u + v * v < 0.46f * 0.46f) || ((u - 1f) * (u - 1f) + (v - 1f) * (v - 1f) < 0.46f * 0.46f);
+            return ((u - 1f) * (u - 1f) + v * v < 0.46f * 0.46f) || (u * u + (v - 1f) * (v - 1f) < 0.46f * 0.46f);
+        }
+
+        /// <summary>Honest per-object foot-level hitbox so walking behind trees/props feels crisp and never snags.</summary>
+        public bool BlocksPoint(float wx, float wz)
+        {
+            Vector2Int c = Cfg.CellOf(new Vector3(wx, 0f, wz));
+            if (!InPlay(c.x, c.y)) return true;
+            if (IsWaterAtPoint(wx, wz)) return true;
+            if (WorldBiomes.IsMonolithCell(c.x, c.y))
+            {
+                Vector3 cc = Cfg.CellCenter(c.x, c.y);
+                return Mathf.Abs(wx - cc.x) < 0.42f && Mathf.Abs(wz - cc.z) < 0.36f;
+            }
+            ObjType o = obj[Idx(c.x, c.y)];
+            if (o == ObjType.None || o == ObjType.Stump || o == ObjType.RockSmall || o == ObjType.Bush || o == ObjType.BushPicked) return false;
+            Vector3 center = Cfg.CellCenter(c.x, c.y);
+            float lx = Mathf.Abs(wx - center.x), lz = Mathf.Abs(wz - center.z);
+            switch (o)
+            {
+                case ObjType.Tree: return lx < 0.24f && lz < 0.20f;
+                case ObjType.Lantern: return lx < 0.20f && lz < 0.18f;
+                case ObjType.Rock:
+                case ObjType.Crate:
+                case ObjType.Campfire: return lx < 0.34f && lz < 0.28f;
+                case ObjType.Fence: return lx < 0.44f && lz < 0.28f;
+                case ObjType.Tent:
+                case ObjType.Workbench: return lx < 0.46f && lz < 0.42f;
+                default: return false;
+            }
+        }
+
+        public bool CanStand(Vector3 p, float r = 0.20f)
+        {
+            return !BlocksPoint(p.x, p.z)
+                && !BlocksPoint(p.x - r, p.z - r)
+                && !BlocksPoint(p.x + r, p.z - r)
+                && !BlocksPoint(p.x - r, p.z + r)
+                && !BlocksPoint(p.x + r, p.z + r);
         }
 
         // ------------------------------------------------------------ yukseklik / rampalar (TASK-04A: flat open valley)
@@ -83,8 +152,12 @@ namespace Filiz
         public bool CanMove(Vector3 from, Vector3 to, float r)
         {
             if (!CanStand(to, r)) return false;
-            Vector2Int a = Cfg.CellOf(from), b = Cfg.CellOf(to);
-            if (a != b && !CanStep(a.x, a.y, b.x, b.y)) return false;
+            Vector3 d = to - from; d.y = 0f;
+            if (d.sqrMagnitude > 0.35f * 0.35f)
+            {
+                Vector3 mid = (from + to) * 0.5f;
+                if (!CanStand(mid, r)) return false;
+            }
             return true;
         }
 

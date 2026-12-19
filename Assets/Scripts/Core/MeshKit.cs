@@ -45,7 +45,23 @@ namespace Filiz
 
         static readonly Dictionary<Texture2D, Material> spriteLitCache = new Dictionary<Texture2D, Material>();
         static readonly Dictionary<Texture2D, Material> spriteBlendCache = new Dictionary<Texture2D, Material>();
-        static Shader spriteLitShader, spriteBlendShader;
+        static readonly Dictionary<Texture2D, Material> waterCache = new Dictionary<Texture2D, Material>();
+        static Shader spriteLitShader, spriteBlendShader, waterShader;
+
+        public static Material WaterSurface(Texture2D tex)
+        {
+            if (tex == null) return Opaque;
+            Material m;
+            if (waterCache.TryGetValue(tex, out m) && m != null) return m;
+            if (waterShader == null) waterShader = Resources.Load<Shader>("Shaders/FilizWater");
+            if (waterShader == null) return SpriteBlend(tex);
+            m = new Material(waterShader) { name = "Water_" + tex.name };
+            m.SetTexture("_MainTex", tex);
+            m.SetVector("_MainTex_ST", new Vector4(1f, 1f, 0f, 0f));
+            m.SetColor("_BaseColor", Color.white);
+            waterCache[tex] = m;
+            return m;
+        }
 
         public static Material SpriteLit(Texture2D tex)
         {

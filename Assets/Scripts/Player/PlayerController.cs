@@ -406,13 +406,35 @@ namespace Filiz
 
         void TryMove(float dx, float dz)
         {
+            const float r = 0.18f;
             Vector3 p = Pos;
             p.x += dx;
             p.z += dz;
-            if (Grid.CanMove(Pos, p, 0.3f))
+            if (Grid.CanMove(Pos, p, r))
             {
                 p.y = GroundY(p.x, p.z);
                 Pos = p;
+                return;
+            }
+            // Smooth corner-slide around narrow tree trunks and rounded pond banks
+            float mag = Mathf.Abs(dx) + Mathf.Abs(dz);
+            if (mag < 0.0005f) return;
+            float slide = mag * 0.65f;
+            if (Mathf.Abs(dx) > 0.0001f && Mathf.Abs(dz) <= 0.0001f)
+            {
+                Vector3 up = new Vector3(p.x, Pos.y, Pos.z + slide);
+                Vector3 dn = new Vector3(p.x, Pos.y, Pos.z - slide);
+                bool canUp = Grid.CanMove(Pos, up, r), canDn = Grid.CanMove(Pos, dn, r);
+                if (canUp && !canDn) { up.y = GroundY(up.x, up.z); Pos = up; }
+                else if (canDn && !canUp) { dn.y = GroundY(dn.x, dn.z); Pos = dn; }
+            }
+            else if (Mathf.Abs(dz) > 0.0001f && Mathf.Abs(dx) <= 0.0001f)
+            {
+                Vector3 rt = new Vector3(Pos.x + slide, Pos.y, p.z);
+                Vector3 lt = new Vector3(Pos.x - slide, Pos.y, p.z);
+                bool canRt = Grid.CanMove(Pos, rt, r), canLt = Grid.CanMove(Pos, lt, r);
+                if (canRt && !canLt) { rt.y = GroundY(rt.x, rt.z); Pos = rt; }
+                else if (canLt && !canRt) { lt.y = GroundY(lt.x, lt.z); Pos = lt; }
             }
         }
 

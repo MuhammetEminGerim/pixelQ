@@ -149,7 +149,7 @@ namespace Filiz
             AddMesh(surfaceRoot, "Paths", path, MatLib.SpriteBlend(PixelSprites.PathAuto), meshes);
             if (waterCells > 0)
             {
-                GameObject w = AddMesh(surfaceRoot, "Water", water, MatLib.SpriteBlend(PixelSprites.WaterAuto), meshes);
+                GameObject w = AddMesh(surfaceRoot, "Water", water, MatLib.WaterSurface(PixelSprites.WaterAuto), meshes);
                 waterR = w != null ? w.GetComponent<Renderer>() : null;
             }
             AddMesh(surfaceRoot, "TilledSoil", soil, MatLib.OpaqueSoil, meshes);

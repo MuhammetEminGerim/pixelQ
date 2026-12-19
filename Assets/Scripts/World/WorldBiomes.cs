@@ -70,7 +70,7 @@ namespace Filiz
         static void SmoothWater(WorldGrid g)
         {
             var copy = new Terrain[Cfg.N * Cfg.N];
-            for (int pass = 0; pass < 2; pass++)
+            for (int pass = 0; pass < 4; pass++)
             {
                 System.Array.Copy(g.terrain, copy, copy.Length);
                 for (int iz = Cfg.Border + 1; iz < Cfg.N - Cfg.Border - 1; iz++)
@@ -84,14 +84,29 @@ namespace Filiz
                         for (int oz = -1; oz <= 1; oz++)
                             for (int ox = -1; ox <= 1; ox++)
                                 if ((ox != 0 || oz != 0) && copy[g.Idx(ix + ox, iz + oz)] == Terrain.Water) nW++;
+                        int nCard = (copy[g.Idx(ix + 1, iz)] == Terrain.Water ? 1 : 0)
+                            + (copy[g.Idx(ix - 1, iz)] == Terrain.Water ? 1 : 0)
+                            + (copy[g.Idx(ix, iz + 1)] == Terrain.Water ? 1 : 0)
+                            + (copy[g.Idx(ix, iz - 1)] == Terrain.Water ? 1 : 0);
                         bool ns = copy[g.Idx(ix, iz + 1)] == Terrain.Water && copy[g.Idx(ix, iz - 1)] == Terrain.Water;
                         bool ew = copy[g.Idx(ix + 1, iz)] == Terrain.Water && copy[g.Idx(ix - 1, iz)] == Terrain.Water;
-                        if (!isW && (nW >= 5 || (ns && ew))) g.terrain[gi] = Terrain.Water;
-                        else if (isW && nW <= 2 && !ns && !ew) g.terrain[gi] = Terrain.Grass;
+                        if (!isW && (nCard >= 3 || nW >= 5 || (ns && ew))) g.terrain[gi] = Terrain.Water;
+                        else if (isW && nCard <= 1 && nW <= 3) g.terrain[gi] = Terrain.Grass;
                     }
             }
             Vector2Int pc = PondCenterCell;
             g.terrain[g.Idx(pc.x, pc.y)] = Terrain.Water;
+        }
+
+        static bool HasWaterNear(WorldGrid g, int ix, int iz, int r)
+        {
+            for (int dz = -r; dz <= r; dz++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    int nx = ix + dx, nz = iz + dz;
+                    if (g.InBounds(nx, nz) && g.terrain[g.Idx(nx, nz)] == Terrain.Water) return true;
+                }
+            return false;
         }
 
         public static Biome BiomeAt(int ix, int iz)
@@ -243,6 +258,7 @@ namespace Filiz
                     if (dc < 9.5f) continue;
                     float hx2 = ix - hx, hz2 = iz - hz;
                     if (hx2 * hx2 + hz2 * hz2 < 8.2f * 8.2f) continue;
+                    if (HasWaterNear(g, ix, iz, 1)) continue;
                     Biome b = BiomeAt(ix, iz);
                     if (dc < 15.0f)
                     {
@@ -251,7 +267,7 @@ namespace Filiz
                     }
                     if (b == Biome.Pond)
                     {
-                        if (IsShore(ix, iz)) { if (r < 0.018f) g.obj[i] = ObjType.Bush; continue; }
+                        if (IsShore(ix, iz)) { if (r < 0.015f && !HasWaterNear(g, ix, iz, 2)) g.obj[i] = ObjType.Bush; continue; }
                         if (r < 0.022f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.042f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } else if (r < 0.07f) g.obj[i] = ObjType.Bush;
                         continue;
                     }
