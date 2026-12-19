@@ -6,7 +6,7 @@ namespace Filiz
     public static class PixelTextures
     {
         public const int Size = 16;
-        public static Texture2D Grass, Soil, Water, Wood, Foliage, Stone, Cloth;
+        public static Texture2D Grass, Soil, Water, Wood, Foliage, Stone, Cloth, FarmerFace;
         public static bool Built { get; private set; }
 
         public static void Ensure()
@@ -20,6 +20,44 @@ namespace Filiz
             Foliage = Make("PT_Foliage", FoliageLum());
             Stone = Make("PT_Stone", StoneLum());
             Cloth = Make("PT_Cloth", ClothLum());
+            FarmerFace = MakeFarmerFace();
+        }
+
+        static Texture2D MakeFarmerFace()
+        {
+            var t = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
+            {
+                name = "PT_FarmerFace",
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            Color skin = Cfg.Hex("f5c59f"), shade = Cfg.Hex("e4ac84");
+            Color eye = Cfg.Hex("1b1828"), shine = Color.white;
+            Color cheek = Cfg.Hex("e98574"), hair = Cfg.Hex("693b24");
+            var px = new Color[Size * Size];
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                    px[y * Size + x] = (x == 0 || x == 15 || y == 0) ? shade : skin;
+            // hair bangs at top
+            for (int y = 13; y < 16; y++)
+                for (int x = 0; x < Size; x++) px[y * Size + x] = hair;
+            px[12 * Size + 2] = hair; px[12 * Size + 3] = hair; px[12 * Size + 12] = hair; px[12 * Size + 13] = hair;
+            // eyes (3x3 dark + white highlight)
+            for (int dy = 6; dy <= 9; dy++)
+            {
+                for (int dx = 3; dx <= 5; dx++) px[dy * Size + dx] = eye;
+                for (int dx = 10; dx <= 12; dx++) px[dy * Size + dx] = eye;
+            }
+            px[9 * Size + 4] = shine; px[9 * Size + 11] = shine;
+            // rosy cheeks
+            for (int dx = 2; dx <= 4; dx++) px[4 * Size + dx] = cheek;
+            for (int dx = 11; dx <= 13; dx++) px[4 * Size + dx] = cheek;
+            // gentle smile
+            px[2 * Size + 7] = Cfg.Hex("9c5b43"); px[2 * Size + 8] = Cfg.Hex("9c5b43");
+            t.SetPixels(px);
+            t.Apply(false, false);
+            return t;
         }
 
         static float H(int x, int y, int salt) { return Cfg.Hash01(x & 15, y & 15, salt); }

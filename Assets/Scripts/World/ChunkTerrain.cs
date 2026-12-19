@@ -129,8 +129,11 @@ namespace Filiz
                     }
                     else if (ter == Terrain.Tilled)
                     {
-                        int col = g.watered[gi] ? 1 : 0;
-                        soil.QuadY_UV(new Vector3(x, 0.010f, z), 1f, 1f, CellRect(col, 1, 4, 2), Color.white);
+                        Color soilCol = g.watered[gi] ? H("452b1a") : H("7d5533");
+                        Color rimCol = g.watered[gi] ? H("593a24") : H("916742");
+                        LowPolyMesh.BevelBox(soil, new Vector3(x, 0.032f, z), new Vector3(0.94f, 0.064f, 0.94f), 0.045f, soilCol);
+                        for (int fz = -1; fz <= 1; fz++)
+                            LowPolyMesh.BevelBox(soil, new Vector3(x, 0.072f, z + fz * 0.24f), new Vector3(0.80f, 0.024f, 0.13f), 0.015f, rimCol);
                     }
                 }
             // Dual-grid overlays: every chunk owns half-open vertex range so curved tiles never overlap.
@@ -152,7 +155,7 @@ namespace Filiz
                 GameObject w = AddMesh(surfaceRoot, "Water", water, MatLib.SpriteBlend(PixelSprites.WaterAuto), meshes);
                 waterR = w != null ? w.GetComponent<Renderer>() : null;
             }
-            AddMesh(surfaceRoot, "TilledSoil", soil, MatLib.SpriteLit(PixelSprites.Tiles), meshes);
+            AddMesh(surfaceRoot, "TilledSoil", soil, MatLib.OpaqueSoil, meshes);
         }
 
         static GameObject AddMesh(Transform parent, string name, MeshKit.Builder b, Material mat, List<Mesh> meshes)
@@ -175,6 +178,7 @@ namespace Filiz
             decorRoot = new GameObject("Decor").transform;
             decorRoot.SetParent(parent, false);
             mesh = null;
+            var db = new MeshKit.Builder();
             int ix0 = cx * Size, iz0 = cz * Size;
             for (int lz = 0; lz < Size; lz++)
                 for (int lx = 0; lx < Size; lx++)
@@ -189,12 +193,12 @@ namespace Filiz
                     {
                         if (Cfg.Hash01(ix, iz, seed + 703) < 0.085f)
                         {
-                            float lx2 = (Cfg.Hash01(ix, iz, seed + 701) - 0.5f) * 0.45f;
-                            float lz2 = (Cfg.Hash01(ix, iz, seed + 702) - 0.5f) * 0.45f;
-                            float sz = 0.78f;
-                            GameObject lily = PixelSprites.CreateFlatCard("Lily", decorRoot, PixelSprites.Nature, 3, 1, 4, 2, sz * 1.35f, sz * 1.15f,
-                                true, Cfg.Hash01(ix, iz, seed + 705) * 360f);
-                            lily.transform.localPosition = new Vector3(c0.x + lx2, 0.022f, c0.z + lz2);
+                            float lx2 = (Cfg.Hash01(ix, iz, seed + 701) - 0.5f) * 0.42f;
+                            float lz2 = (Cfg.Hash01(ix, iz, seed + 702) - 0.5f) * 0.42f;
+                            Vector3 lp = new Vector3(c0.x + lx2, 0.022f, c0.z + lz2);
+                            LowPolyMesh.TaperedPrism(db, lp, 0.30f, 0.30f, 0.025f, 7, H("3d7a3e"), H("549b4f"), true, false, 0.08f, ix + iz, Cfg.Hash01(ix, iz, 705) * 360f);
+                            if (Cfg.Hash01(ix, iz, 709) > 0.55f)
+                                LowPolyMesh.FacetedDome(db, lp + new Vector3(0.06f, 0.05f, 0.04f), 0.07f, 0.06f, 0.07f, 2, 5, H("e2829c"), H("ffd2df"));
                         }
                         continue;
                     }
@@ -202,61 +206,56 @@ namespace Filiz
                     Biome bio = WorldBiomes.BiomeAt(ix, iz);
                     float dxc = c0.x - Cfg.CampCenter.x, dzc = c0.z - Cfg.CampCenter.z, dc = Mathf.Sqrt(dxc * dxc + dzc * dzc);
                     float r = Cfg.Hash01(ix, iz, seed + 201);
-                    float density = dc < 4.6f ? 0.25f : bio == Biome.Wildflower ? 0.36f : bio == Biome.PineGrove ? 0.22f
-                        : bio == Biome.Highland ? 0.14f : bio == Biome.Pond ? 0.26f : 0.24f;
-                    density *= 1.25f;
+                    float density = dc < 4.6f ? 0.24f : bio == Biome.Wildflower ? 0.38f : bio == Biome.PineGrove ? 0.24f
+                        : bio == Biome.Highland ? 0.14f : bio == Biome.Pond ? 0.28f : 0.24f;
                     if (r > density) continue;
                     float rr = Cfg.Hash01(ix, iz, seed + 307);
-                    float ox = (Cfg.Hash01(ix, iz, 7) - 0.5f) * 0.66f, oz = (Cfg.Hash01(ix, iz, 8) - 0.5f) * 0.66f;
+                    float ox = (Cfg.Hash01(ix, iz, 7) - 0.5f) * 0.62f, oz = (Cfg.Hash01(ix, iz, 8) - 0.5f) * 0.62f;
                     Vector3 c = new Vector3(c0.x + ox, 0f, c0.z + oz);
                     bool shore = bio == Biome.Pond && WorldBiomes.IsShore(ix, iz);
-                    if (shore && rr < 0.64f)
+                    if (shore && rr < 0.62f)
                     {
-                        int nr = 1 + (int)(Cfg.Hash01(ix, iz, 16) * 2f);
-                        for (int k = 0; k < nr; k++)
+                        for (int k = 0; k < 2; k++)
                         {
-                            float rx = (Cfg.Hash01(ix, iz, 70 + k) - 0.5f) * 0.32f;
-                            float rz = (Cfg.Hash01(ix, iz, 76 + k) - 0.5f) * 0.22f;
-                            GameObject reeds = PixelSprites.CreateCard("Reeds", decorRoot, PixelSprites.Nature, 2, 1, 4, 2, 0.98f, 0.98f, true, false);
-                            reeds.transform.localPosition = c + new Vector3(rx, 0f, rz);
+                            float rx = (Cfg.Hash01(ix, iz, 70 + k) - 0.5f) * 0.28f, rz = (Cfg.Hash01(ix, iz, 76 + k) - 0.5f) * 0.22f;
+                            LowPolyMesh.TaperedPrism(db, c + new Vector3(rx, 0f, rz), 0.03f, 0.015f, 0.65f + k * 0.12f, 5, H("3f6e33"), H("6c9a45"), true, false);
+                            LowPolyMesh.TaperedPrism(db, c + new Vector3(rx, 0.52f + k * 0.10f, rz), 0.045f, 0.04f, 0.18f, 5, H("6e452a"), H("8b5a38"), true, false);
                         }
                     }
                     else if (dc < 2.9f)
                     {
-                        GameObject peb = PixelSprites.CreateCard("Pebbles", decorRoot, PixelSprites.Nature, 1, 1, 4, 2, 0.44f, 0.38f, true, false);
-                        peb.transform.localPosition = c + new Vector3(0f, 0.002f, 0f);
+                        LowPolyMesh.FacetedDome(db, c + new Vector3(0f, 0.03f, 0f), 0.10f, 0.06f, 0.09f, 2, 5, H("6b7178"), H("9ca3ab"), 0.12f, ix + iz, -0.35f);
                     }
                     else if (rr < (bio == Biome.PineGrove ? 0.28f : 0.09f))
                     {
-                        bool red = rr < 0.12f;
-                        GameObject mus = PixelSprites.CreateCard("Mushroom", decorRoot, PixelSprites.Decor, red ? 3 : 0, red ? 0 : 1, 4, 2, 0.44f, 0.44f, true, false);
-                        mus.transform.localPosition = c;
+                        Color cap = rr < 0.12f ? H("d9433b") : H("e2b368");
+                        LowPolyMesh.TaperedPrism(db, c, 0.04f, 0.03f, 0.10f, 5, H("dfd5c0"), H("f2ead8"), false, false);
+                        LowPolyMesh.FacetedDome(db, c + new Vector3(0f, 0.11f, 0f), 0.11f, 0.07f, 0.11f, 2, 6, LowPolyMesh.Lift(cap, 0.85f), cap, 0.06f, ix, -0.3f);
                     }
                     else if (rr < (bio == Biome.Wildflower ? 0.78f : bio == Biome.Highland ? 0.24f : 0.40f))
                     {
-                        int nf = 1 + (int)(Cfg.Hash01(ix, iz, 14) * 2f);
-                        for (int k = 0; k < nf; k++)
+                        Color fc = (int)(Cfg.Hash01(ix, iz, 30) * 3f) % 3 == 0 ? H("ffd45c") : (int)(Cfg.Hash01(ix, iz, 30) * 3f) % 3 == 1 ? H("f4f1ea") : H("8ec2ff");
+                        for (int k = 0; k < 2; k++)
                         {
-                            int fcol = (int)(Cfg.Hash01(ix, iz, 30 + k) * 3f) % 3;
-                            float fx = k == 0 ? 0f : 0.18f;
-                            float fz = k == 0 ? 0f : -0.14f;
-                            GameObject fl = PixelSprites.CreateCard("Flower", decorRoot, PixelSprites.Decor, fcol, 0, 4, 2, 0.48f, 0.48f, true, false);
-                            fl.transform.localPosition = c + new Vector3(fx, 0.001f, fz);
+                            Vector3 fp = c + (k == 0 ? Vector3.zero : new Vector3(0.14f, 0f, -0.10f));
+                            LowPolyMesh.TaperedPrism(db, fp, 0.02f, 0.015f, 0.12f, 4, H("3d7332"), H("5c9a45"), false, false);
+                            LowPolyMesh.FacetedDome(db, fp + new Vector3(0f, 0.14f, 0f), 0.07f, 0.05f, 0.07f, 2, 5, LowPolyMesh.Lift(fc, 0.88f), fc);
                         }
                     }
                     else
                     {
-                        int nb = 2 + (int)(Cfg.Hash01(ix, iz, 15) * 2f);
-                        for (int k = 0; k < nb; k++)
+                        for (int k = 0; k < 2; k++)
                         {
-                            int tcol = 1 + (k % 3);
-                            float bx = k == 0 ? 0f : (Cfg.Hash01(ix, iz, 50 + k) - 0.5f) * 0.32f;
-                            float bz = k == 0 ? 0f : (Cfg.Hash01(ix, iz, 56 + k) - 0.5f) * 0.32f;
-                            GameObject tf = PixelSprites.CreateCard("Tuft", decorRoot, PixelSprites.Decor, tcol, 1, 4, 2, 0.44f, 0.44f, true, false);
-                            tf.transform.localPosition = c + new Vector3(bx, 0f, bz);
+                            Vector3 gp = c + (k == 0 ? Vector3.zero : new Vector3(0.11f, 0f, 0.08f));
+                            LowPolyMesh.TaperedPrism(db, gp, 0.05f, 0.01f, 0.16f + k * 0.04f, 4, H("3e7a37"), H("6eb554"), true, false, 0f, 0, k * 35f);
                         }
                     }
                 }
+            if (!db.IsEmpty)
+            {
+                mesh = db.Build("Decor_" + cx + "_" + cz);
+                MeshKit.MeshObject("DecorMesh", decorRoot, mesh, Vector3.zero, MatLib.OpaqueFoliage);
+            }
         }
     }
 }

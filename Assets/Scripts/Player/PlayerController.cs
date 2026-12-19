@@ -10,7 +10,7 @@ namespace Filiz
         public GameBootstrap Game;
 
         public Vector3 Pos;
-        public float Yaw;
+        public float Yaw = -140f;
         public int SelectedTool = 0;
         public BuildKind Build = BuildKind.None;
         public Vector2Int HoverCell;
@@ -31,8 +31,7 @@ namespace Filiz
         }
 
         Transform visual;
-        Renderer playerSpriteR;
-        bool playerFlipX;
+        LowPolyChars.FarmerRig rig;
         float swing, walkPhase, actionCd, failCd, interactCd, stepTimer;
 
         // otomatik yürüme (tıkla-git) ve yol bulma (A*)
@@ -91,27 +90,23 @@ namespace Filiz
 
         void BuildVisual()
         {
-            // TASK-04A: crisp 2D pixel-art farmer sprite card (zero 3D box cubes).
-            visual = new GameObject("Visual").transform;
-            visual.SetParent(transform, false);
-            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 2, 8, 9, 10, 2.40f, 2.40f, true, true, 0.44f);
-            Transform sh = card.transform.Find("Shadow");
-            if (sh != null) sh.localPosition = new Vector3(0f, 0.014f, 0.04f);
-            Transform sp = card.transform.Find("Sprite");
-            playerSpriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
-            PixelSprites.SetCell(playerSpriteR, 2, 8, 9, 10, false, Color.white);
+            rig = LowPolyChars.BuildFarmer(transform);
+            visual = rig.root;
         }
 
         void BuildFrame()
         {
+            // White corner-bracket tile reticle [ ] like Farm to Fortune
             var fb = new MeshKit.Builder();
             Color wc = Color.white;
-            float w = 0.86f, th = 0.07f, h = 0.03f, y = 0.04f;
-            fb.Box(new Vector3(0f, y, -w * 0.5f), new Vector3(w + th, h, th), wc);
-            fb.Box(new Vector3(0f, y, w * 0.5f), new Vector3(w + th, h, th), wc);
-            fb.Box(new Vector3(-w * 0.5f, y, 0f), new Vector3(th, h, w + th), wc);
-            fb.Box(new Vector3(w * 0.5f, y, 0f), new Vector3(th, h, w + th), wc);
-            GameObject fg = MeshKit.MeshObject("SelFrame", null, fb.Build("SelFrame"), Vector3.zero, MatLib.Unlit, Color.white, null, false);
+            float e = 0.45f, arm = 0.22f, th = 0.055f, h = 0.03f, y = 0.10f;
+            int[] sx = { -1, 1, 1, -1 }, sz = { -1, -1, 1, 1 };
+            for (int k = 0; k < 4; k++)
+            {
+                fb.Box(new Vector3(sx[k] * (e - arm * 0.5f), y, sz[k] * e), new Vector3(arm, h, th), wc);
+                fb.Box(new Vector3(sx[k] * e, y, sz[k] * (e - arm * 0.5f)), new Vector3(th, h, arm), wc);
+            }
+            GameObject fg = MeshKit.MeshObject("SelFrame", null, fb.Build("SelFrame"), Vector3.zero, MatLib.Unlit, Color.white, Color.white * 0.35f, false);
             frame = fg.transform;
             frameR = fg.GetComponent<Renderer>();
             fg.SetActive(false);
@@ -119,7 +114,7 @@ namespace Filiz
 
         void UpdateToolVisual()
         {
-            // TASK-04A: tools are shown through the animated sprite sheet poses (no 3D handle cubes).
+            if (rig != null) rig.SetTool(SelectedTool);
         }
 
         // ------------------------------------------------------------------ döngü
@@ -499,9 +494,9 @@ namespace Filiz
             float bestT = new Vector3(gp.x - ray.origin.x, gp.y - ray.origin.y, gp.z - ray.origin.z).magnitude;
             // Önce zemine değil, nesnelerin gövdelerine/kütlelerine çarpan isini tercih et (ağacın tepesine tıklayınca ağaç seçilsin).
             // Egik kamerada nesnenin tepesi, zemin isinini kameraya dogru (negatif x/z) çok geride kesebilir; bu yüzden pencere genis.
-            for (int dz = -16; dz <= 2; dz++)
+            for (int dz = -8; dz <= 8; dz++)
             {
-                for (int dx = -16; dx <= 2; dx++)
+                for (int dx = -8; dx <= 8; dx++)
                 {
                     int ix = gc.x + dx, iz = gc.y + dz;
                     if (!Grid.InPlay(ix, iz)) continue;
@@ -880,6 +875,7 @@ namespace Filiz
                     Grid.crop[i] = 1;
                     Grid.watered[i] = false;
                     View.RefreshCell(ix, iz);
+                    if (View != null && View.Chunks != null) PhysicsDrops.Wobble(View.Chunks.GetCellVisual(ix, iz), Pos, 0.85f);
                     Game.Sfx("plant");
                     Particles.Emit(cc + Vector3.up * 0.1f, H("8fce5a"), 4, 0.8f, 0.4f, 0.07f, 5f, 1.8f);
                     PixelVfxSystem.Play(VfxKind.HarvestSparkle, cc + Vector3.up * 0.32f, new Color(0.85f, 1f, 0.8f, 1f), 0.85f, 0.36f);
@@ -891,6 +887,7 @@ namespace Filiz
                     if (Grid.watered[i]) { Fail("f_already_water"); return; }
                     Grid.watered[i] = true;
                     View.RefreshCell(ix, iz);
+                    if (View != null && View.Chunks != null) PhysicsDrops.Wobble(View.Chunks.GetCellVisual(ix, iz), Pos, 0.7f);
                     Game.Sfx("water");
                     Particles.Emit(cc + Vector3.up * 0.3f, H("7fc4f0"), 7, 0.7f, 0.5f, 0.075f, 9f, 1.2f);
                     PixelVfxSystem.Play(VfxKind.WaterSplash, cc + Vector3.up * 0.35f, Color.white, 1.2f, 0.42f);
@@ -908,6 +905,8 @@ namespace Filiz
                         Game.Sfx("harvest");
                         Particles.Emit(cc + Vector3.up * 0.3f, H("ffb23c"), 9, 1.8f, 0.55f, 0.085f, 6f, 2.8f);
                         PixelVfxSystem.Play(VfxKind.HarvestSparkle, cc + Vector3.up * 0.42f, Color.white, 1.25f, 0.44f);
+                        PhysicsDrops.Spawn(cc, DropKind.Crop, 2, "+2", H("ffba42"));
+                        PhysicsDrops.Spawn(cc, DropKind.Seed, 1);
                         Game.Toast(Loc.F("t_harvest", 2, 1));
                     }
                     else if (Grid.crop[i] >= 1) Fail("f_not_ready");
@@ -917,9 +916,11 @@ namespace Filiz
                         Grid.obj[i] = ObjType.BushPicked;
                         Grid.regrowDay[i] = Game.Clock.day + 2;
                         View.RefreshCell(ix, iz);
+                        if (View != null && View.Chunks != null) PhysicsDrops.Wobble(View.Chunks.GetCellVisual(ix, iz), Pos, 1.1f);
                         Game.Sfx("harvest", 0.8f);
                         Particles.Emit(cc + Vector3.up * 0.3f, H("8fce5a"), 6, 1.4f, 0.45f, 0.08f, 6f, 2.2f);
                         PixelVfxSystem.Play(VfxKind.HarvestSparkle, cc + Vector3.up * 0.35f, new Color(0.8f, 1f, 0.82f, 1f), 1.05f, 0.4f);
+                        PhysicsDrops.Spawn(cc, DropKind.Berry, 2, "+2", H("ff7078"));
                         Game.Toast(Loc.F("t_fiber", 2));
                     }
                     else if (o == ObjType.BushPicked) Fail("f_bush_wait");
@@ -935,6 +936,7 @@ namespace Filiz
                         Game.Sfx("chop");
                         Particles.Emit(cc + Vector3.up * 0.8f, H("b8834f"), 6, 1.6f, 0.45f, 0.085f, 7f, 2.4f);
                         PixelVfxSystem.Play(VfxKind.ChopBurst, cc + Vector3.up * 0.85f, new Color(1f, 0.93f, 0.8f, 1f), 1.2f, 0.34f);
+                        PhysicsDrops.Spawn(cc, DropKind.Wood, 1, "+1", H("e2b074"));
                         if (Grid.hp[i] == 0)
                         {
                             Grid.obj[i] = ObjType.Stump;
@@ -943,9 +945,14 @@ namespace Filiz
                             View.RefreshCell(ix, iz);
                             Particles.Emit(cc + Vector3.up * 1.2f, H("4a8a45"), 10, 2.2f, 0.6f, 0.09f, 6f, 2.6f);
                             PixelVfxSystem.Play(VfxKind.ChopBurst, cc + Vector3.up * 0.95f, new Color(1f, 0.96f, 0.86f, 1f), 1.45f, 0.42f);
+                            PhysicsDrops.Spawn(cc, DropKind.Wood, 2);
                             Game.Toast(Loc.T("t_tree_down"));
                         }
-                        else Game.Toast(Loc.F("t_wood", 1));
+                        else
+                        {
+                            if (View != null && View.Chunks != null) PhysicsDrops.Wobble(View.Chunks.GetCellVisual(ix, iz), Pos, 0.95f);
+                            Game.Toast(Loc.F("t_wood", 1));
+                        }
                     }
                     else if (o == ObjType.Rock)
                     {
@@ -954,15 +961,21 @@ namespace Filiz
                         Game.Sfx("chop");
                         Particles.Emit(cc + Vector3.up * 0.4f, H("a2a8b0"), 6, 1.7f, 0.45f, 0.085f, 7f, 2.4f);
                         PixelVfxSystem.Play(VfxKind.ChopBurst, cc + Vector3.up * 0.5f, new Color(0.92f, 0.96f, 1f, 1f), 1.1f, 0.34f);
+                        PhysicsDrops.Spawn(cc, DropKind.Stone, 1, "+1", H("cbd2da"));
                         if (Grid.hp[i] == 0)
                         {
                             Grid.obj[i] = ObjType.RockSmall;
                             Grid.regrowDay[i] = Game.Clock.day + 4;
                             Game.Inv.stone += 1;
                             View.RefreshCell(ix, iz);
+                            PhysicsDrops.Spawn(cc, DropKind.Stone, 2);
                             Game.Toast(Loc.T("t_rock_down"));
                         }
-                        else Game.Toast(Loc.F("t_stone", 1));
+                        else
+                        {
+                            if (View != null && View.Chunks != null) PhysicsDrops.Wobble(View.Chunks.GetCellVisual(ix, iz), Pos, 0.8f);
+                            Game.Toast(Loc.F("t_stone", 1));
+                        }
                     }
                     else Fail("f_tool_none");
                     break;
@@ -1073,45 +1086,13 @@ namespace Filiz
         void UpdateAnim(float dt)
         {
             swing = Mathf.Max(0f, swing - dt * 4.2f);
-            bool hurt = Flash > 0f;
             bool dashing = Game != null && Game.Combat != null && Game.Combat.Dashing;
-            // 4-directional LPC row mapping: 0=Up(+Z), 1=Left(-X), 2=Down(-Z), 3=Right(+X)
-            Vector3 face = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
-            int dir;
-            if (Mathf.Abs(face.x) >= Mathf.Abs(face.z)) dir = face.x < 0f ? 1 : 3;
-            else dir = face.z >= 0f ? 0 : 2;
-            playerFlipX = false;
-
-            int col, row;
-            if (hurt)
+            if (visual != null) visual.localRotation = Quaternion.Euler(0f, Yaw, 0f);
+            if (rig != null)
             {
-                row = 9;
-                col = Mathf.Clamp(Mathf.FloorToInt((1f - Flash) * 3f), 0, 2);
+                rig.SetTool(SelectedTool);
+                rig.Animate(moving, walkPhase, swing, Flash, dashing, dt);
             }
-            else if (swing > 0f)
-            {
-                row = 4 + dir;
-                col = Mathf.Clamp(Mathf.FloorToInt((1f - swing) * 6f), 0, 5);
-            }
-            else if (dashing)
-            {
-                row = dir;
-                col = 1 + (Mathf.FloorToInt(Time.time * 24f) % 8);
-            }
-            else if (moving)
-            {
-                row = dir;
-                col = 1 + (Mathf.FloorToInt(walkPhase) % 8);
-            }
-            else
-            {
-                row = 8;
-                col = dir + (((Mathf.FloorToInt(Time.time * 1.8f)) & 1) == 1 ? 4 : 0);
-            }
-
-            visual.localPosition = Vector3.zero;
-            Color em = hurt ? new Color(Flash * 0.55f, Flash * 0.2f, Flash * 0.15f, 0f) : Color.black;
-            PixelSprites.SetCell(playerSpriteR, col, row, 9, 10, false, Color.white, em);
         }
     }
 }

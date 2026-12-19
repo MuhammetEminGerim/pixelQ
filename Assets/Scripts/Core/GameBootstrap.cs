@@ -48,13 +48,17 @@ namespace Filiz
         public CombatSystem Combat;
         public PixelVfxSystem Vfx;
         public WeatherSystem Weather;
+        public PhysicsDrops Drops;
         public MinimapUI Minimap;
 
-        public const float CamLift = 1.15f;
-        public float camDist = Cfg.CamDistDefault;       // TASK-04A: orthographicSize
+        public const float CamLift = 0.72f;
+        public float camDist = Cfg.CamDistDefault;
         public float targetCamDist = Cfg.CamDistDefault;
+        public float camYaw = Cfg.CamYawDefault;
+        public float targetCamYaw = Cfg.CamYawDefault;
 
-        bool rmbTracking;
+        bool rmbTracking, rmbDragged;
+        Vector3 rmbStart;
 
         public Vector3 Focus;
         public bool PointerOverUI;
@@ -117,12 +121,12 @@ namespace Filiz
             Inv.stone = 3;
             Inv.fiber = 2;
 
-            // ---- TASK-04A: fixed 55-deg top-down orthographic camera (pure 2D pixel art)
+            // ---- 3D diorama izometrik-perspektif kamera (duz 3D + pixel doku)
             var camGo = new GameObject("MainCamera");
             camGo.tag = "MainCamera";
             Cam = camGo.AddComponent<Camera>();
-            Cam.orthographic = true;
-            Cam.orthographicSize = Cfg.CamDistDefault;
+            Cam.orthographic = false;
+            Cam.fieldOfView = Cfg.CamFov;
             Cam.nearClipPlane = 0.2f;
             Cam.farClipPlane = 200f;
             Cam.clearFlags = CameraClearFlags.SolidColor;
@@ -132,9 +136,11 @@ namespace Filiz
             camFx = camGo.AddComponent<PixelCamFx>();
             camGo.AddComponent<AudioListener>();
             ApplyRenderMode(Settings.retroPixel);
-            Cam.transform.rotation = Quaternion.Euler(Cfg.TopDownPitch, 0f, 0f);
+            camYaw = targetCamYaw = Cfg.CamYawDefault;
+            camDist = targetCamDist = Cfg.CamDistDefault;
+            Cam.transform.rotation = Quaternion.Euler(CameraPitch(), camYaw, 0f);
             camForward = Cam.transform.forward;
-            Cam.transform.position = Cfg.CampCenter + new Vector3(0f, CamLift, 0f) - camForward * Cfg.CamDistance;
+            Cam.transform.position = Cfg.CampCenter + new Vector3(0f, CamLift, 0f) - camForward * camDist;
 
             // ---- günes / ay
             var sunGo = new GameObject("Sun");
@@ -167,7 +173,8 @@ namespace Filiz
             Vfx.Init(this);
             Weather = new GameObject("Weather").AddComponent<WeatherSystem>();
             Weather.Init(this);
-            // TASK-04A: SkyBackdrop disabled/skipped in 2D top-down ortho mode
+            Drops = new GameObject("PhysicsDrops").AddComponent<PhysicsDrops>();
+            Drops.Init(this);
             Sky = null;
 
             Focus = Cfg.CampCenter;
@@ -261,12 +268,30 @@ namespace Filiz
 
         void PlaceInitialCamp()
         {
-            // Çadırı kamera bakışında kamp merkezinin ARKASINA (kuzey-doğu) taşı — oyuncuyu/gömme ateşini örtmesin.
             SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y + 1, ObjType.Tent);
             SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y, ObjType.Campfire);
             SetObj(Cfg.CampCell.x - 1, Cfg.CampCell.y + 2, ObjType.Workbench);
             SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y - 1, ObjType.Lantern);
             SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y + 1, ObjType.Crate);
+
+            // Baslangic citli minik ciftlik bahcesi (SelfTest gece buyume sayacini bozmayacak sekilde: 1 olgun kabak + acik yataklar)
+            int gx = Cfg.CampCell.x - 2, gz = Cfg.CampCell.y - 2;
+            for (int dz = 0; dz <= 2; dz++) SetObj(gx - 1, gz + dz, ObjType.Fence);
+            SetObj(gx - 1, gz + 3, ObjType.Fence);
+            SetObj(gx, gz + 3, ObjType.Fence);
+            SetStarterBed(gx, gz, 4, true);
+            SetStarterBed(gx + 1, gz, 0, true);
+            SetStarterBed(gx, gz + 1, 0, false);
+            SetStarterBed(gx + 1, gz + 1, 0, false);
+        }
+
+        void SetStarterBed(int ix, int iz, byte stage, bool watered)
+        {
+            int i = Grid.Idx(ix, iz);
+            Grid.obj[i] = ObjType.None;
+            Grid.terrain[i] = Terrain.Tilled;
+            Grid.crop[i] = stage;
+            Grid.watered[i] = watered;
         }
 
         void SetObj(int ix, int iz, ObjType o)
@@ -683,30 +708,53 @@ namespace Filiz
             return false;
         }
 
-        // ------------------------------------------------------------------ kamera zoom (orthographicSize)
+        // ------------------------------------------------------------------ diorama kamera kontrolu
         public float CameraPitch()
         {
-            return Cfg.TopDownPitch;
+            float t = Mathf.InverseLerp(Cfg.ZoomMin, Cfg.ZoomMax, camDist);
+            return Mathf.Lerp(Cfg.CamPitchClose, Cfg.CamPitchFar, t);
+        }
+
+        public void RotateCameraStep(float deltaDeg = 45f)
+        {
+            targetCamYaw = Mathf.Repeat(targetCamYaw + deltaDeg, 360f);
         }
 
         public void AdjustZoom(float wheel)
         {
-            targetCamDist = Mathf.Clamp(targetCamDist - wheel * 4.5f, Cfg.ZoomMin, Cfg.ZoomMax);
+            targetCamDist = Mathf.Clamp(targetCamDist - wheel * 5.2f, Cfg.ZoomMin, Cfg.ZoomMax);
         }
 
         void HandleCameraRightClick()
         {
             if (State != GameState.Playing)
             {
-                rmbTracking = false;
+                rmbTracking = rmbDragged = false;
                 return;
             }
-            // TASK-04A: camera is fixed (no 360 drag orbit); quick right-click still cancels build/auto-walk.
-            if (Input.GetMouseButtonDown(1) && !PointerOverUI) rmbTracking = true;
+            if (Input.GetKeyDown(KeyCode.LeftBracket)) RotateCameraStep(-45f);
+            if (Input.GetKeyDown(KeyCode.RightBracket)) RotateCameraStep(45f);
+
+            if (Input.GetMouseButtonDown(1) && !PointerOverUI)
+            {
+                rmbTracking = true;
+                rmbDragged = false;
+                rmbStart = Input.mousePosition;
+            }
+            if (rmbTracking && Input.GetMouseButton(1))
+            {
+                Vector3 delta = Input.mousePosition - rmbStart;
+                if (!rmbDragged && delta.sqrMagnitude >= 36f) rmbDragged = true;
+                if (rmbDragged)
+                {
+                    targetCamYaw += Input.GetAxis("Mouse X") * 4.5f;
+                }
+            }
             if (rmbTracking && Input.GetMouseButtonUp(1))
             {
-                rmbTracking = false;
-                if (State == GameState.Playing && Player != null)
+                bool wasDrag = rmbDragged;
+                rmbTracking = rmbDragged = false;
+                if (!wasDrag && State == GameState.Playing && Player != null)
                 {
                     Player.CancelBuild();
                     Player.CancelAuto();
@@ -761,11 +809,11 @@ namespace Filiz
                 if (Vfx != null) Vfx.Tick(dt);
             }
 
-            // yumuşak orthographicSize zoom (kamera sabit 55 derece, yaw=0)
+            // yumuşak izometrik/perspektif kamera (döndürme + zoom)
             HandleCameraRightClick();
             targetCamDist = Mathf.Clamp(targetCamDist, Cfg.ZoomMin, Cfg.ZoomMax);
             camDist = Mathf.Lerp(camDist, targetCamDist, 1f - Mathf.Exp(-10f * dt));
-            if (Cam.orthographicSize != camDist) Cam.orthographicSize = camDist;
+            camYaw = Mathf.LerpAngle(camYaw, targetCamYaw, 1f - Mathf.Exp(-12f * dt));
 
             Vector3 target;
             if (State == GameState.Title)
@@ -778,10 +826,12 @@ namespace Filiz
             float lim = Cfg.N * 0.5f - 9f;
             Vector3 cf = new Vector3(Mathf.Clamp(Focus.x, -lim, lim), Focus.y, Mathf.Clamp(Focus.z, -lim, lim));
             Vector3 lookTarget = cf + new Vector3(0f, CamLift, 0f);
-            camForward = Quaternion.Euler(Cfg.TopDownPitch, 0f, 0f) * Vector3.forward;
-            Cam.transform.rotation = Quaternion.Euler(Cfg.TopDownPitch, 0f, 0f);
+            float pitch = CameraPitch();
+            Quaternion camRot = Quaternion.Euler(pitch, camYaw, 0f);
+            camForward = camRot * Vector3.forward;
+            Cam.transform.rotation = camRot;
             Vector3 shake = Combat != null ? Combat.ShakeOffset : Vector3.zero;
-            Cam.transform.position = lookTarget - camForward * Cfg.CamDistance + shake;
+            Cam.transform.position = lookTarget - camForward * camDist + shake;
             if (Weather != null) Weather.Tick(dt);
         }
 
@@ -908,22 +958,22 @@ namespace Filiz
             Check(ref pass, ref fail, PlayerController.IsDashKey(KeyCode.Space) && !PlayerController.IsDashKey(KeyCode.Q) && !PlayerController.IsDashKey(KeyCode.LeftControl),
                 "dash bound to Space only (Q & LeftControl unbound)");
 
-            // ---- TASK-04A: sabit 55 derece top-down orthographic 2D kamera (gokyuzu/sis yok)
+            // ---- 3D Low-Poly Pixel Diorama: diagonal perspective camera + rotation
             float pitch = Mathf.DeltaAngle(0f, Cam.transform.eulerAngles.x);
-            Check(ref pass, ref fail, Cam.orthographic && Mathf.Abs(Cam.orthographicSize - Cfg.CamDistDefault) < 0.01f && Mathf.Abs(Cfg.CamDistDefault - 7f) < 0.001f
-                && Mathf.Abs(pitch - Cfg.TopDownPitch) < 0.15f && Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, 0f)) < 0.1f
+            float yaw = Mathf.DeltaAngle(0f, Cam.transform.eulerAngles.y);
+            Check(ref pass, ref fail, !Cam.orthographic && Mathf.Abs(Cam.fieldOfView - Cfg.CamFov) < 0.1f
+                && pitch >= 34f && pitch <= 46f && Mathf.Abs(yaw - Cfg.CamYawDefault) < 0.5f
                 && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 200f) < 0.01f,
-                "camera orthographic top-down orthoSize=" + Cam.orthographicSize.ToString("0.0") + " pitch=" + pitch.ToString("0.0") + " yaw=" + Cam.transform.eulerAngles.y.ToString("0.0"));
+                "camera diorama perspective fov=" + Cam.fieldOfView.ToString("0.0") + " pitch=" + pitch.ToString("0.0") + " yaw=" + yaw.ToString("0.0"));
             Color bgWant = Cfg.Hex("293d1f");
             float bgDiff = Mathf.Abs(Cam.backgroundColor.r - bgWant.r) + Mathf.Abs(Cam.backgroundColor.g - bgWant.g) + Mathf.Abs(Cam.backgroundColor.b - bgWant.b);
             Check(ref pass, ref fail, !RenderSettings.fog && Sky == null && bgDiff < 0.02f && Cam.clearFlags == CameraClearFlags.SolidColor,
-                "2D top-down backdrop: no fog, SkyBackdrop disabled, bg=#293d1f (diff=" + bgDiff.ToString("0.000") + ")");
+                "diorama backdrop: no fog, bg=#293d1f (diff=" + bgDiff.ToString("0.000") + ")");
             Ray topRay = Cam.ViewportPointToRay(new Vector3(0.5f, 1f, 0f));
-            Check(ref pass, ref fail, topRay.direction.y < -0.5f && topRay.direction.y > -0.95f
-                && Mathf.Abs(topRay.direction.y + Mathf.Sin(Cfg.TopDownPitch * Mathf.Deg2Rad)) < 0.02f,
-                "ortho rays point down at ground (topRayY=" + topRay.direction.y.ToString("0.000") + ")");
+            Check(ref pass, ref fail, topRay.direction.y < -0.15f && topRay.direction.y > -0.85f,
+                "diorama perspective rays aim cleanly at ground (topRayY=" + topRay.direction.y.ToString("0.000") + ")");
 
-            // ---- TASK-04A: 12 PNG sprite sheets Point+Clamp + player/rot cards
+            // ---- PixelSprites + PixelTextures + 3D Pixel Farmer Rig
             Texture2D[] sprites = { PixelSprites.Player, PixelSprites.Rot, PixelSprites.Trees, PixelSprites.Nature, PixelSprites.Camp, PixelSprites.Flame,
                 PixelSprites.Crops, PixelSprites.Decor, PixelSprites.Tiles, PixelSprites.PathAuto, PixelSprites.WaterAuto, PixelSprites.Shadow };
             bool sprOk = PixelSprites.AllLoaded;
@@ -932,11 +982,11 @@ namespace Filiz
                 Texture2D stx = sprites[si];
                 if (stx == null || stx.filterMode != FilterMode.Point || stx.wrapMode != TextureWrapMode.Clamp || stx.width < 16 || stx.height < 16) sprOk = false;
             }
-            Check(ref pass, ref fail, sprOk, "PixelSprites loaded 12 PNG sheets Point+Clamp (player=" + (PixelSprites.Player != null ? PixelSprites.Player.width + "x" + PixelSprites.Player.height : "null") + ")");
-            Renderer pR = Player.Visual != null ? Player.Visual.GetComponentInChildren<Renderer>() : null;
-            bool playerCard = Player.Visual != null && pR != null && pR.sharedMaterial != null && pR.sharedMaterial.shader != null
-                && pR.sharedMaterial.shader.name == "Filiz/SpriteLit" && pR.GetComponent<MeshFilter>() != null && pR.GetComponent<MeshFilter>().sharedMesh != MeshKit.Cube;
-            Check(ref pass, ref fail, playerCard, "player visual is crisp 2D sprite card (zero 3D box cubes)");
+            Check(ref pass, ref fail, sprOk && PixelTextures.FarmerFace != null && PixelTextures.FarmerFace.filterMode == FilterMode.Point,
+                "PixelSprites + PixelTextures loaded Point+Clamp");
+            bool farmer3d = Player.Visual != null && Player.Visual.Find("Body") != null && Player.Visual.Find("Body/Head/StrawHat") != null
+                && Player.Visual.Find("Body/Head/Face") != null && PhysicsDrops.I != null;
+            Check(ref pass, ref fail, farmer3d, "3D articulated pixel farmer rig + PhysicsDrops ready");
 
             // ---- TASK-04A: acik 256x256 vadi (sifir cliff/ramp engeli) + chunk akis + sprite agac fade
             int waterCount = 0, pondWater = 0;
@@ -988,10 +1038,10 @@ namespace Filiz
             Check(ref pass, ref fail, openWalk, "no cliff/ramp movement blocking across all land tiles (openWalk=" + openWalk + ")");
             Check(ref pass, ref fail, View.Chunks != null && View.Chunks.TotalChunkCount == 256 && View.Chunks.ActiveCount == 49 && View.Chunks.LoadedCount >= 49
                 && View.TreeFade != null && View.TreeFade.Ready
-                && TreeOcclusionFade.ShouldFade(Vector3.zero, new Vector3(0.4f, 0f, -1.5f))
-                && !TreeOcclusionFade.ShouldFade(Vector3.zero, new Vector3(0.4f, 0f, 1.5f))
-                && !TreeOcclusionFade.ShouldFade(Vector3.zero, new Vector3(2f, 0f, -1.5f)),
-                "chunk streaming + 2D tree sprite fade ready: active=" + (View.Chunks != null ? View.Chunks.ActiveCount : -1) + " loaded=" + (View.Chunks != null ? View.Chunks.LoadedCount : -1));
+                && TreeOcclusionFade.ShouldFade(Vector3.zero, -Cam.transform.forward * 1.5f, Cam.transform.forward)
+                && !TreeOcclusionFade.ShouldFade(Vector3.zero, Cam.transform.forward * 1.5f, Cam.transform.forward)
+                && !TreeOcclusionFade.ShouldFade(Vector3.zero, Cam.transform.right * 2.5f - Cam.transform.forward * 1.5f, Cam.transform.forward),
+                "chunk streaming + 3D view-ray tree fade ready: active=" + (View.Chunks != null ? View.Chunks.ActiveCount : -1) + " loaded=" + (View.Chunks != null ? View.Chunks.LoadedCount : -1));
             Check(ref pass, ref fail, Minimap != null && Minimap.Ready && Minimap.Texture != null && Minimap.Texture.width == MinimapUI.MapSize && Minimap.Texture.height == MinimapUI.MapSize
                 && Minimap.Texture.width == 128 && Minimap.Texture.height == 128 && Minimap.Texture.filterMode == FilterMode.Point && Minimap.Texture.wrapMode == TextureWrapMode.Clamp,
                 "MinimapUI ready: " + (Minimap != null && Minimap.Texture != null ? Minimap.Texture.width + "x" + Minimap.Texture.height + " point" : "null"));
@@ -1014,9 +1064,12 @@ namespace Filiz
                 && dScr.x > 0.99f && Mathf.Abs(dScr.y) < 0.01f && aScr.x < -0.99f && Mathf.Abs(aScr.y) < 0.01f;
             Check(ref pass, ref fail, dirOk, "W=screen-up S=down A=left D=right (W:" + wScr + " S:" + sScr + " D:" + dScr + " A:" + aScr + ") camRightGround=" + sr3 + " camUpGround=" + su3);
 
-            Check(ref pass, ref fail, Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, 0f)) < 0.1f && Mathf.Abs(Cam.transform.eulerAngles.x - Cfg.TopDownPitch) < 0.2f
-                && Mathf.Abs(camForward.y + Mathf.Sin(Cfg.TopDownPitch * Mathf.Deg2Rad)) < 0.02f,
-                "camera is fixed top-down yaw=0 pitch=" + Cfg.TopDownPitch + " (no orbit)");
+            Check(ref pass, ref fail, Mathf.Abs(Mathf.DeltaAngle(Cam.transform.eulerAngles.y, Cfg.CamYawDefault)) < 1.0f && Mathf.Abs(Cam.transform.eulerAngles.x - CameraPitch()) < 0.5f,
+                "camera diagonal diorama yaw=" + Cam.transform.eulerAngles.y.ToString("0.0") + " pitch=" + Cam.transform.eulerAngles.x.ToString("0.0"));
+            RotateCameraStep(45f);
+            Check(ref pass, ref fail, Mathf.Abs(Mathf.DeltaAngle(targetCamYaw, Cfg.CamYawDefault + 45f)) < 0.5f,
+                "camera orbit step rotates targetCamYaw cleanly (" + targetCamYaw.ToString("0.0") + ")");
+            targetCamYaw = Cfg.CamYawDefault; camYaw = Cfg.CamYawDefault;
 
             // ---- tarim
             Vector2Int camp = Cfg.CampCell;
@@ -1440,8 +1493,6 @@ namespace Filiz
             Grid.terrain[Grid.Idx(camp.x, camp.y + 1)] = Terrain.Tilled;
             Grid.watered[Grid.Idx(camp.x, camp.y + 1)] = true;
             View.RefreshCell(camp.x, camp.y + 1);
-            AutoPlace(camp.x - 3, camp.y, ObjType.Fence);
-            AutoPlace(camp.x - 3, camp.y + 1, ObjType.Fence);
             AutoPlace(camp.x - 3, camp.y + 2, ObjType.Fence);
             Inv.wood = 5;
             Inv.stone = 2;

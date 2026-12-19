@@ -18,7 +18,9 @@ namespace Filiz
         public const float LakeBedY = -0.55f;
         public const float WaterY = -0.22f;
         public const float MaxStep = 0.48f;
-        public const float TopDownPitch = 55f;
+        public const float TopDownPitch = 39f;
+        public const float CamYawDefault = 38f;
+        public const float CamFov = 34f;
         public const int RTW = 640, RTH = 360;
 
         public static float LevelY(int h) { return h <= 0 ? LakeBedY : (h - 1) * ElevStep; }
@@ -35,13 +37,13 @@ namespace Filiz
         public const float WalkSpeed = 4.1f;
         public const float SprintSpeed = 5.5f;
 
-        // ---- TASK-02 / TASK-04A: savas + 2D top-down ortho kamera (orthographicSize)
-        public const float ZoomMin = 4.6f;
-        public const float ZoomMax = 11.0f;
-        public const float CamDistDefault = 7.0f;
-        public const float CamDistance = 24f;
-        public const float CamPitchClose = 55f;
-        public const float CamPitchFar = 55f;
+        // ---- 3D diorama izometrik/perspektif kamera
+        public const float ZoomMin = 9.0f;
+        public const float ZoomMax = 24.0f;
+        public const float CamDistDefault = 14.5f;
+        public const float CamDistance = 14.5f;
+        public const float CamPitchClose = 35f;
+        public const float CamPitchFar = 45f;
         public const float DashCooldown = 0.75f;
         public const float DashInvuln = 0.22f;
         public const float DashDuration = 0.16f;
@@ -197,8 +199,9 @@ namespace Filiz
             {"f_far", new[]{"Çok uzak — biraz yaklaş", "Too far — get closer"}},
             {"f_no_path", new[]{"Oraya yürüyemem", "Can't walk there"}},
             {"click_walk", new[]{"Sol tık: yürü ve uygula · Shift+tık: sadece yürü", "LMB: walk & use · Shift+LMB: walk only"}},
-            {"hint_br_1", new[]{"Space: Atıl · Tekerlek: Zoom · Sol tık: Uygula", "Space: Dash · Wheel: Zoom · LMB: Use"}},
-            {"hint_br_2", new[]{"F: Kullan · E: Etkileşim · B: İnşa · Esc: Menü", "F: Tool · E: Interact · B: Build · Esc: Menu"}},
+            {"hint_br_1", new[]{"Space: Atıl · Sağ tık sürükle: Kamera · Tekerlek: Zoom", "Space: Dash · RMB drag: Camera · Wheel: Zoom"}},
+            {"hint_br_2", new[]{"Sol tık: Uygula · F: Kullan · E: Etkileşim · B: İnşa · Esc: Menü", "LMB: Use · F: Tool · E: Interact · B: Build · Esc: Menu"}},
+            {"cam_btn", new[]{"Kamera ↻", "Camera ↻"}},
             {"hud_dash", new[]{"Atıl", "Dash"}},
             {"hud_dash_ready", new[]{"Hazır", "Ready"}},
             {"f_seed_empty", new[]{"Tohumun kalmadı", "You're out of seeds"}},

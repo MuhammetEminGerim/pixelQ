@@ -62,7 +62,8 @@ namespace Filiz
             {
                 Vector3 mp = WorldBiomes.MonolithWorldPos(k);
                 mp.y = 0f;
-                GameObject go = PixelSprites.CreateCard("Monolith" + k, holder, PixelSprites.Camp, 2 + (k & 1), 1, 4, 2, 2.6f, 2.6f, true, true, 0.85f);
+                GameObject go = LowPolyProps.Monolith(seed + k);
+                go.transform.SetParent(holder, false);
                 go.transform.localPosition = mp;
             }
         }
@@ -229,6 +230,8 @@ namespace Filiz
                 }
                 if (fx.light != null) fx.light.intensity = Mathf.Lerp(0.7f, 3.0f, night) * (0.86f + 0.16f * Mathf.PerlinNoise(t * 3.1f, 0.5f));
                 float fl = 0.82f + 0.18f * Mathf.PerlinNoise(t * 7.3f, 0.7f);
+                if (fx.flame != null && Game != null && Game.Cam != null)
+                    fx.flame.transform.rotation = Quaternion.LookRotation(Game.Cam.transform.forward, Vector3.up);
                 if (fx.clip != null && fx.flame != null)
                 {
                     int frame = PixelFxAsset.PlaybackFrame(fx.clip, t);

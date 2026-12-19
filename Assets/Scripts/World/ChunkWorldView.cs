@@ -134,6 +134,16 @@ namespace Filiz
                 }
         }
 
+        int FenceMask(int ix, int iz)
+        {
+            int m = 0;
+            if (grid.InBounds(ix, iz + 1) && grid.obj[grid.Idx(ix, iz + 1)] == ObjType.Fence) m |= 1;
+            if (grid.InBounds(ix + 1, iz) && grid.obj[grid.Idx(ix + 1, iz)] == ObjType.Fence) m |= 2;
+            if (grid.InBounds(ix, iz - 1) && grid.obj[grid.Idx(ix, iz - 1)] == ObjType.Fence) m |= 4;
+            if (grid.InBounds(ix - 1, iz) && grid.obj[grid.Idx(ix - 1, iz)] == ObjType.Fence) m |= 8;
+            return m;
+        }
+
         void RefreshCellObjects(Chunk c, int ix, int iz)
         {
             int i = grid.Idx(ix, iz);
@@ -149,7 +159,8 @@ namespace Filiz
             ObjType o = grid.obj[i];
             if (o != ObjType.None)
             {
-                GameObject go = Props.Create(o, ix * 31 + iz * 17 + 5);
+                int mask = o == ObjType.Fence ? FenceMask(ix, iz) : 0;
+                GameObject go = Props.Create(o, ix * 31 + iz * 17 + 5, mask);
                 if (go != null)
                 {
                     go.transform.SetParent(c.root.transform, false);
@@ -222,6 +233,32 @@ namespace Filiz
                 RefreshCellObjects(c, ix, iz);
                 RebuildDecor(c);
             }
+            RefreshNeighborFences(ix, iz);
+        }
+
+        void RefreshNeighborFences(int ix, int iz)
+        {
+            int[] dx = { 0, 1, 0, -1 }, dz = { 1, 0, -1, 0 };
+            for (int k = 0; k < 4; k++)
+            {
+                int nx = ix + dx[k], nz = iz + dz[k];
+                if (!grid.InBounds(nx, nz)) continue;
+                if (grid.obj[grid.Idx(nx, nz)] != ObjType.Fence) continue;
+                Chunk nc;
+                if (chunks.TryGetValue(Key(nx / ChunkSize, nz / ChunkSize), out nc) && nc.Active) RefreshCellObjects(nc, nx, nz);
+            }
+        }
+
+        public Transform GetCellVisual(int ix, int iz)
+        {
+            if (!grid.InBounds(ix, iz)) return null;
+            Chunk c;
+            if (!chunks.TryGetValue(Key(ix / ChunkSize, iz / ChunkSize), out c) || !c.Active) return null;
+            int idx = grid.Idx(ix, iz);
+            GameObject go;
+            if (c.objViews.TryGetValue(idx, out go) && go != null) return go.transform;
+            if (c.cropViews.TryGetValue(idx, out go) && go != null) return go.transform;
+            return null;
         }
 
         public bool HasCropVisual(int ix, int iz)

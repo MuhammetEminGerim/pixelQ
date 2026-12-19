@@ -12,13 +12,13 @@ namespace Filiz
         public Color baseCol = Color.white;
     }
 
-    /// <summary>TASK-04A: gentle sprite alpha fade when the player walks north behind a tall tree (tree sits south of player, occluding them from the camera).</summary>
+    /// <summary>Smoothly fades 3D tree foliage when a tree stands between the camera and the player along the view ray.</summary>
     public class TreeOcclusionFade : MonoBehaviour
     {
-        public const float FadeAlpha = 0.4f;
-        public const float MaxDx = 1.25f;
-        public const float MinDz = -2.8f;
-        public const float MaxDz = -0.15f;
+        public const float FadeAlpha = 0.32f;
+        public const float MaxPerp = 1.45f;
+        public const float MinAlong = 0.15f;
+        public const float MaxAlong = 3.6f;
         const float FadeSpeed = 5.5f;
 
         GameBootstrap game;
@@ -32,15 +32,27 @@ namespace Filiz
         {
             game = g;
             chunks = c;
-            Ready = g != null && c != null && PixelSprites.Trees != null;
+            Ready = g != null && c != null && MatLib.OpaqueFoliage != null && MatLib.FoliageFade != null;
         }
 
-        /// <summary>True when a tall tree sits south (in front of the camera relative to the player), occluding the player behind its canopy.</summary>
         public static bool ShouldFade(Vector3 playerPos, Vector3 treePos)
         {
-            float dx = treePos.x - playerPos.x;
-            float dz = treePos.z - playerPos.z;
-            return Mathf.Abs(dx) < MaxDx && dz >= MinDz && dz <= MaxDz;
+            return ShouldFade(playerPos, treePos, Vector3.forward);
+        }
+
+        /// <summary>True when a tree stands on the camera side of the player, occluding them from view.</summary>
+        public static bool ShouldFade(Vector3 playerPos, Vector3 treePos, Vector3 camForwardXZ)
+        {
+            camForwardXZ.y = 0f;
+            if (camForwardXZ.sqrMagnitude < 0.001f) camForwardXZ = Vector3.forward;
+            else camForwardXZ.Normalize();
+            Vector3 toCam = -camForwardXZ;
+            Vector3 right = new Vector3(camForwardXZ.z, 0f, -camForwardXZ.x);
+            Vector3 d = treePos - playerPos;
+            d.y = 0f;
+            float along = Vector3.Dot(d, toCam);
+            float perp = Vector3.Dot(d, right);
+            return Mathf.Abs(perp) < MaxPerp && along >= MinAlong && along <= MaxAlong;
         }
 
         void Update()
@@ -48,10 +60,11 @@ namespace Filiz
             if (!Ready || game == null || game.Player == null || chunks == null) return;
             float dt = Time.deltaTime;
             Vector3 pp = game.Player.Pos;
+            Vector3 camFwd = game.Cam != null ? game.Cam.transform.forward : Vector3.forward;
             int faded = 0;
             var active = chunks.ActiveChunks;
-            Material blendMat = MatLib.SpriteBlend(PixelSprites.Trees);
-            Material litMat = MatLib.SpriteLit(PixelSprites.Trees);
+            Material blendMat = MatLib.FoliageFade;
+            Material litMat = MatLib.OpaqueFoliage;
             for (int ci = 0; ci < active.Count; ci++)
             {
                 var trees = active[ci].trees;
@@ -68,7 +81,7 @@ namespace Filiz
                         t.fade = bc.a;
                         t.captured = true;
                     }
-                    bool hide = ShouldFade(pp, t.root.position);
+                    bool hide = ShouldFade(pp, t.root.position, camFwd);
                     float target = hide ? FadeAlpha : 1f;
                     float prev = t.fade;
                     t.fade = Mathf.MoveTowards(t.fade, target, dt * FadeSpeed);
@@ -96,7 +109,6 @@ namespace Filiz
                         }
                         t.faded = false;
                     }
-                    if (hide) faded++;
                 }
             }
             FadedCount = faded;
@@ -105,7 +117,7 @@ namespace Filiz
         void RestoreAll()
         {
             if (chunks == null) return;
-            Material litMat = MatLib.SpriteLit(PixelSprites.Trees);
+            Material litMat = MatLib.OpaqueFoliage;
             var active = chunks.ActiveChunks;
             for (int ci = 0; ci < active.Count; ci++)
             {

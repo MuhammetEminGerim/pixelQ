@@ -7,7 +7,7 @@ namespace Filiz
     public static class MatLib
     {
         public static Material Opaque, Unlit, Ghost, Blit, FoliageFade;
-        public static Material OpaqueGrass, OpaqueSoil, OpaqueWater, OpaqueWood, OpaqueFoliage, OpaqueStone, OpaqueCloth;
+        public static Material OpaqueGrass, OpaqueSoil, OpaqueWater, OpaqueWood, OpaqueFoliage, OpaqueStone, OpaqueCloth, OpaqueFace;
         static bool inited;
         static readonly MaterialPropertyBlock mpb = new MaterialPropertyBlock();
 
@@ -32,6 +32,7 @@ namespace Filiz
             OpaqueWood = TexMat(sh, "FilizWood", PixelTextures.Wood);
             OpaqueFoliage = TexMat(sh, "FilizFoliage", PixelTextures.Foliage);
             OpaqueStone = TexMat(sh, "FilizStone", PixelTextures.Stone);
+            OpaqueFace = TexMat(sh, "FilizFace", PixelTextures.FarmerFace);
             Unlit = new Material(Resources.Load<Shader>("Shaders/FilizUnlit")) { name = "FilizUnlit" };
             Ghost = new Material(Resources.Load<Shader>("Shaders/FilizGhost")) { name = "FilizGhost" };
             FoliageFade = new Material(Ghost) { name = "FilizFoliageFade" };
@@ -209,6 +210,26 @@ namespace Filiz
                 for (int i = 0; i < 4; i++) { n.Add(normal); c.Add(color); }
                 t.Add(b); t.Add(b + 1); t.Add(b + 2);
                 t.Add(b); t.Add(b + 2); t.Add(b + 3);
+            }
+
+            public void QuadUV(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 normal, Color color,
+                Vector2 u0, Vector2 u1, Vector2 u2, Vector2 u3)
+            {
+                int b = v.Count;
+                v.Add(p0); v.Add(p1); v.Add(p2); v.Add(p3);
+                uv.Add(u0); uv.Add(u1); uv.Add(u2); uv.Add(u3);
+                for (int i = 0; i < 4; i++) { n.Add(normal); c.Add(color); }
+                t.Add(b); t.Add(b + 1); t.Add(b + 2);
+                t.Add(b); t.Add(b + 2); t.Add(b + 3);
+            }
+
+            public void Tri(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 normal, Color color, Vector2 u0, Vector2 u1, Vector2 u2)
+            {
+                int b = v.Count;
+                v.Add(p0); v.Add(p1); v.Add(p2);
+                uv.Add(u0); uv.Add(u1); uv.Add(u2);
+                for (int i = 0; i < 3; i++) { n.Add(normal); c.Add(color); }
+                t.Add(b); t.Add(b + 1); t.Add(b + 2);
             }
 
             public Mesh Build(string name, bool forceUInt32 = false)
