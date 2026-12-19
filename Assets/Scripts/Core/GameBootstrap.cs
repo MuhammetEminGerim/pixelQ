@@ -270,9 +270,9 @@ namespace Filiz
         {
             SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y + 2, ObjType.Tent);
             SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y, ObjType.Campfire);
-            SetObj(Cfg.CampCell.x - 1, Cfg.CampCell.y + 2, ObjType.Workbench);
-            SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y - 1, ObjType.Lantern);
-            SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y + 2, ObjType.Crate);
+            SetObj(Cfg.CampCell.x - 2, Cfg.CampCell.y + 2, ObjType.Workbench);
+            SetObj(Cfg.CampCell.x + 3, Cfg.CampCell.y - 1, ObjType.Lantern);
+            SetObj(Cfg.CampCell.x + 4, Cfg.CampCell.y + 1, ObjType.Crate);
 
             // Baslangic citli minik ciftlik bahcesi (SelfTest gece buyume sayacini bozmayacak sekilde: 1 olgun kabak + acik yataklar)
             int gx = Cfg.CampCell.x - 2, gz = Cfg.CampCell.y - 2;
@@ -424,9 +424,9 @@ namespace Filiz
                 Grid.watered[i] = d.watered[i];
             }
             // eski kayitlarda yeni kamp dekorlari (fener, sandik) yoksa bos yerlerine ekle
-            int li = Grid.Idx(Cfg.CampCell.x + 2, Cfg.CampCell.y - 1);
+            int li = Grid.Idx(Cfg.CampCell.x + 3, Cfg.CampCell.y - 1);
             if (Grid.obj[li] == ObjType.None && Grid.crop[li] == 0 && Grid.terrain[li] == Terrain.Grass) { Grid.obj[li] = ObjType.Lantern; Grid.hp[li] = 0; }
-            int ci = Grid.Idx(Cfg.CampCell.x + 2, Cfg.CampCell.y + 1);
+            int ci = Grid.Idx(Cfg.CampCell.x + 4, Cfg.CampCell.y + 1);
             if (Grid.obj[ci] == ObjType.None && Grid.crop[ci] == 0 && Grid.terrain[ci] == Terrain.Grass) { Grid.obj[ci] = ObjType.Crate; Grid.hp[ci] = 0; }
 
             Inv.wood = d.wood;
