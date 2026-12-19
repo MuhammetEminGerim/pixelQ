@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &777003473
+--- !u!1 &263108404
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 777003475}
-  - component: {fileID: 777003474}
+  - component: {fileID: 263108406}
+  - component: {fileID: 263108405}
   m_Layer: 0
   m_Name: Bootstrap
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &777003474
+--- !u!114 &263108405
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 777003473}
+  m_GameObject: {fileID: 263108404}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 878bd0723befa1741b6007b802a0fb4e, type: 3}
@@ -174,6 +174,7 @@ MonoBehaviour:
   Combat: {fileID: 0}
   Vfx: {fileID: 0}
   Weather: {fileID: 0}
+  PondFish: {fileID: 0}
   Drops: {fileID: 0}
   camDist: 15.5
   targetCamDist: 15.5
@@ -189,13 +190,13 @@ MonoBehaviour:
     y: 0
     width: 1280
     height: 720
---- !u!4 &777003475
+--- !u!4 &263108406
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 777003473}
+  m_GameObject: {fileID: 263108404}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -208,4 +209,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 777003475}
+  - {fileID: 263108406}

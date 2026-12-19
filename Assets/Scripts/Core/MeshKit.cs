@@ -59,6 +59,7 @@ namespace Filiz
             m.SetTexture("_MainTex", tex);
             m.SetVector("_MainTex_ST", new Vector4(1f, 1f, 0f, 0f));
             m.SetColor("_BaseColor", Color.white);
+            m.renderQueue = 2990;
             waterCache[tex] = m;
             return m;
         }

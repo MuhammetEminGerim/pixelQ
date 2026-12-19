@@ -48,6 +48,7 @@ namespace Filiz
         public CombatSystem Combat;
         public PixelVfxSystem Vfx;
         public WeatherSystem Weather;
+        public PondFishSystem PondFish;
         public PhysicsDrops Drops;
         public MinimapUI Minimap;
 
@@ -173,6 +174,8 @@ namespace Filiz
             Vfx.Init(this);
             Weather = new GameObject("Weather").AddComponent<WeatherSystem>();
             Weather.Init(this);
+            PondFish = new GameObject("PondFish").AddComponent<PondFishSystem>();
+            PondFish.Init(this);
             Drops = new GameObject("PhysicsDrops").AddComponent<PhysicsDrops>();
             Drops.Init(this);
             Sky = null;
@@ -825,6 +828,7 @@ namespace Filiz
             Vector3 shake = Combat != null ? Combat.ShakeOffset : Vector3.zero;
             Cam.transform.position = lookTarget - camForward * camDist + shake;
             if (Weather != null) Weather.Tick(dt);
+            if (PondFish != null) PondFish.Tick(dt);
         }
 
         // ------------------------------------------------------------------ kalicilik testi (kaydet -> sahneyi yeniden yükle -> devam et)
@@ -1322,6 +1326,8 @@ namespace Filiz
                 Weather.SetWeather(WeatherKind.Sunny, true);
             }
             Check(ref pass, ref fail, wOk, "WeatherSystem cycles Sunny->Breezy->Rainy(auto-water)->Stormy + deterministic roll");
+            Check(ref pass, ref fail, PondFish != null && PondFish.Ready && PondFish.Capacity == 6 && PondFish.ForceJumpNear(Cfg.CellCenter(WorldBiomes.PondCenterCell.x, WorldBiomes.PondCenterCell.y)),
+                "PondFishSystem ready & jumps/ripples on deep pond water");
             Grid.terrain[widx] = wTer; Grid.obj[widx] = wObj; Grid.crop[widx] = wCrop; Grid.watered[widx] = wWat;
             View.RefreshCell(wc.x, wc.y);
             int vBefore = Vfx != null ? Vfx.ActiveCount : -1;
@@ -1618,7 +1624,9 @@ namespace Filiz
             float saveDist = targetCamDist;
             targetCamDist = camDist = 8.5f;
             Player.Teleport(spot); Focus = Player.Pos;
-            yield return new WaitForSecondsRealtime(1.2f);
+            yield return new WaitForSecondsRealtime(0.95f);
+            if (PondFish != null) PondFish.ForceJumpNear(Cfg.CellCenter(pond.x - 1, shoreZ + 3));
+            yield return new WaitForSecondsRealtime(0.28f);
             yield return Shot("11_pond.png");
             // 12: kadim tas halkasi (2D sprite monolitler, acik duzluk)
             Vector2Int circle = WorldBiomes.CircleCenterCell;
