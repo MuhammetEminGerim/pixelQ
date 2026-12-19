@@ -52,7 +52,7 @@ namespace Filiz
             return InBounds(ix, iz) && terrain[Idx(ix, iz)] == Terrain.Water;
         }
 
-        /// <summary>Matches the curved dual-grid water shoreline rendered by ChunkTerrain/water_auto.png.</summary>
+        /// <summary>Matches the actual blue water interior inside dual-grid rounded shorelines (leaves sandy rim walkable).</summary>
         public bool IsWaterAtPoint(float wx, float wz)
         {
             float gx = wx + N * 0.5f, gz = wz + N * 0.5f;
@@ -69,29 +69,29 @@ namespace Filiz
             {
                 float cx = (se || ne) ? 1f : 0f;
                 float cy = (ne || nw) ? 1f : 0f;
-                return (u - cx) * (u - cx) + (v - cy) * (v - cy) < 0.46f * 0.46f;
+                return (u - cx) * (u - cx) + (v - cy) * (v - cy) < 0.40f * 0.40f;
             }
             if (cnt == 3)
             {
                 float gx0 = !sw ? 0f : (!se ? 1f : (!ne ? 1f : 0f));
                 float gy0 = !sw ? 0f : (!se ? 0f : (!ne ? 1f : 1f));
-                return (u - gx0) * (u - gx0) + (v - gy0) * (v - gy0) > 0.54f * 0.54f;
+                return (u - gx0) * (u - gx0) + (v - gy0) * (v - gy0) > 0.60f * 0.60f;
             }
-            if (sw && se && !nw && !ne) return v < 0.50f;
-            if (nw && ne && !sw && !se) return v > 0.50f;
-            if (sw && nw && !se && !ne) return u < 0.50f;
-            if (se && ne && !sw && !nw) return u > 0.50f;
+            if (sw && se && !nw && !ne) return v < 0.44f;
+            if (nw && ne && !sw && !se) return v > 0.56f;
+            if (sw && nw && !se && !ne) return u < 0.44f;
+            if (se && ne && !sw && !nw) return u > 0.56f;
             if (sw && ne)
-                return (u * u + v * v < 0.46f * 0.46f) || ((u - 1f) * (u - 1f) + (v - 1f) * (v - 1f) < 0.46f * 0.46f);
-            return ((u - 1f) * (u - 1f) + v * v < 0.46f * 0.46f) || (u * u + (v - 1f) * (v - 1f) < 0.46f * 0.46f);
+                return (u * u + v * v < 0.40f * 0.40f) || ((u - 1f) * (u - 1f) + (v - 1f) * (v - 1f) < 0.40f * 0.40f);
+            return ((u - 1f) * (u - 1f) + v * v < 0.40f * 0.40f) || (u * u + (v - 1f) * (v - 1f) < 0.40f * 0.40f);
         }
 
         /// <summary>Honest per-object foot-level hitbox so walking behind trees/props feels crisp and never snags.</summary>
-        public bool BlocksPoint(float wx, float wz)
+        public bool BlocksPoint(float wx, float wz, bool includeWater = true)
         {
             Vector2Int c = Cfg.CellOf(new Vector3(wx, 0f, wz));
             if (!InPlay(c.x, c.y)) return true;
-            if (IsWaterAtPoint(wx, wz)) return true;
+            if (includeWater && IsWaterAtPoint(wx, wz)) return true;
             if (WorldBiomes.IsMonolithCell(c.x, c.y))
             {
                 Vector3 cc = Cfg.CellCenter(c.x, c.y);
@@ -117,11 +117,19 @@ namespace Filiz
 
         public bool CanStand(Vector3 p, float r = 0.20f)
         {
-            return !BlocksPoint(p.x, p.z)
-                && !BlocksPoint(p.x - r, p.z - r)
-                && !BlocksPoint(p.x + r, p.z - r)
-                && !BlocksPoint(p.x - r, p.z + r)
-                && !BlocksPoint(p.x + r, p.z + r);
+            // Props use full foot box r; water uses tight boot circle rw so narrow sandy banks & 1-tile bridges are smoothly walkable
+            float rw = Mathf.Min(r, 0.06f);
+            bool propOk = !BlocksPoint(p.x, p.z, false)
+                && !BlocksPoint(p.x - r, p.z - r, false)
+                && !BlocksPoint(p.x + r, p.z - r, false)
+                && !BlocksPoint(p.x - r, p.z + r, false)
+                && !BlocksPoint(p.x + r, p.z + r, false);
+            if (!propOk) return false;
+            return !IsWaterAtPoint(p.x, p.z)
+                && !IsWaterAtPoint(p.x - rw, p.z - rw)
+                && !IsWaterAtPoint(p.x + rw, p.z - rw)
+                && !IsWaterAtPoint(p.x - rw, p.z + rw)
+                && !IsWaterAtPoint(p.x + rw, p.z + rw);
         }
 
         // ------------------------------------------------------------ yukseklik / rampalar (TASK-04A: flat open valley)

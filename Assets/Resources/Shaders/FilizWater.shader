@@ -95,14 +95,14 @@ Shader "Filiz/Water"
                     float swell = 0.5 + 0.5 * sin(p.x * 0.75 + p.y * 0.65 + t * 0.85);
                     rgb *= lerp(0.96, 1.05, swell);
 
-                    // Subtle sunlit pixel glints
-                    float2 gp = floor((wxz + float2(t * 0.06, 0.0)) * 2.5);
+                    // Tiny crisp sunlit pixel sparkles (no large flat squares)
+                    float2 gp = floor((wxz + float2(t * 0.05, 0.0)) * 14.0);
                     float gh = hash21(gp);
-                    float glint = step(0.955, gh) * step(0.72, sin(t * 3.0 + gh * 40.0));
+                    float glint = step(0.992, gh) * step(0.65, sin(t * 3.5 + gh * 80.0));
 
                     rgb += fixed3(0.09, 0.15, 0.19) * max(streak * 0.92, streak2 * 0.65);
-                    rgb += fixed3(0.18, 0.25, 0.28) * glint;
-                    em += fixed3(0.025, 0.055, 0.075) * max(streak * 0.8, streak2 * 0.5);
+                    rgb += fixed3(0.28, 0.36, 0.40) * glint;
+                    em += fixed3(0.025, 0.055, 0.075) * max(streak * 0.8, streak2 * 0.5) + fixed3(0.12, 0.16, 0.18) * glint;
                 }
             }
 

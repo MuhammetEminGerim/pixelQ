@@ -1031,6 +1031,27 @@ namespace Filiz
                 && Grid.terrain[Grid.Idx(pcell.x, pcell.y)] == Terrain.Water,
                 "open flat walkable valley: height=1/ramp=0 everywhere (h1=" + hCount[1] + ") pondY=" + pondY.ToString("0.00"));
             Check(ref pass, ref fail, openWalk, "no cliff/ramp movement blocking across all land tiles (openWalk=" + openWalk + ")");
+            // Regression test: exact 1-tile zig-zag grass bridge between two ponds + walking behind a tree trunk
+            int bx0 = Cfg.CampCell.x + 20, bz0 = Cfg.CampCell.y + 20;
+            Terrain[] svT = new Terrain[16]; ObjType[] svO = new ObjType[16];
+            for (int dz = 0; dz < 4; dz++) for (int dx = 0; dx < 4; dx++) { int bi = Grid.Idx(bx0 + dx, bz0 + dz); svT[dz * 4 + dx] = Grid.terrain[bi]; svO[dz * 4 + dx] = Grid.obj[bi]; Grid.obj[bi] = ObjType.None; Grid.terrain[bi] = Terrain.Water; }
+            Grid.terrain[Grid.Idx(bx0 + 0, bz0 + 1)] = Terrain.Grass;
+            Grid.terrain[Grid.Idx(bx0 + 1, bz0 + 1)] = Terrain.Grass;
+            Grid.terrain[Grid.Idx(bx0 + 1, bz0 + 2)] = Terrain.Grass;
+            Grid.terrain[Grid.Idx(bx0 + 2, bz0 + 2)] = Terrain.Grass;
+            Grid.terrain[Grid.Idx(bx0 + 3, bz0 + 2)] = Terrain.Grass;
+            bool bridgeOk = Grid.CanStand(Cfg.CellCenter(bx0 + 0, bz0 + 1), 0.18f)
+                && Grid.CanStand(Cfg.CellCenter(bx0 + 1, bz0 + 1), 0.18f)
+                && Grid.CanMove(Cfg.CellCenter(bx0 + 1, bz0 + 1), Cfg.CellCenter(bx0 + 1, bz0 + 2), 0.18f)
+                && Grid.CanStand(Cfg.CellCenter(bx0 + 1, bz0 + 2), 0.18f)
+                && Grid.CanStand(Cfg.CellCenter(bx0 + 2, bz0 + 2), 0.18f)
+                && Grid.CanMove(Cfg.CellCenter(bx0 + 1, bz0 + 1), (Cfg.CellCenter(bx0 + 1, bz0 + 1) + Cfg.CellCenter(bx0 + 2, bz0 + 2)) * 0.5f, 0.18f);
+            Grid.terrain[Grid.Idx(bx0 + 2, bz0 + 0)] = Terrain.Grass;
+            Grid.obj[Grid.Idx(bx0 + 2, bz0 + 0)] = ObjType.Tree;
+            Vector3 treeC = Cfg.CellCenter(bx0 + 2, bz0 + 0);
+            bool behindTreeOk = !Grid.BlocksPoint(treeC.x, treeC.z + 0.42f, false) && Grid.BlocksPoint(treeC.x, treeC.z, false);
+            for (int dz = 0; dz < 4; dz++) for (int dx = 0; dx < 4; dx++) { int bi = Grid.Idx(bx0 + dx, bz0 + dz); Grid.terrain[bi] = svT[dz * 4 + dx]; Grid.obj[bi] = svO[dz * 4 + dx]; }
+            Check(ref pass, ref fail, bridgeOk && behindTreeOk, "narrow 1-tile pond bridge & behind-tree walk ok (bridge=" + bridgeOk + " tree=" + behindTreeOk + ")");
             Check(ref pass, ref fail, View.Chunks != null && View.Chunks.TotalChunkCount == 256 && View.Chunks.ActiveCount == 49 && View.Chunks.LoadedCount >= 49
                 && View.TreeFade != null && View.TreeFade.Ready
                 && TreeOcclusionFade.ShouldFade(Vector3.zero, -Cam.transform.forward * 1.5f, Cam.transform.forward)

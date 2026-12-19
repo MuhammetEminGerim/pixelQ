@@ -305,7 +305,20 @@ namespace Filiz
                     int nx = cx + DX8[d], nz = cz + DZ8[d];
                     if (!Grid.InPlay(nx, nz) || Grid.IsSolid(nx, nz)) continue;
                     if (!Grid.CanStep(cx, cz, nx, nz)) continue; // cliff / ramp kurali
-                    if (d >= 4 && (!Grid.CanStep(cx, cz, cx + DX8[d], cz) || !Grid.CanStep(cx, cz, cx, cz + DZ8[d]))) continue; // köşe kesme yok
+                    if (d >= 4)
+                    {
+                        bool sideA = Grid.CanStep(cx, cz, cx + DX8[d], cz);
+                        bool sideB = Grid.CanStep(cx, cz, cx, cz + DZ8[d]);
+                        if (!sideA || !sideB)
+                        {
+                            // Allow diagonal squeeze across narrow rounded pond banks if neither side is a solid building/object
+                            bool blockObjA = Grid.obj[Grid.Idx(cx + DX8[d], cz)] != ObjType.None && Grid.IsSolid(cx + DX8[d], cz);
+                            bool blockObjB = Grid.obj[Grid.Idx(cx, cz + DZ8[d])] != ObjType.None && Grid.IsSolid(cx, cz + DZ8[d]);
+                            if (blockObjA || blockObjB) continue;
+                            Vector3 mid = (Cfg.CellCenter(cx, cz) + Cfg.CellCenter(nx, nz)) * 0.5f;
+                            if (Grid.IsWaterAtPoint(mid.x, mid.z)) continue;
+                        }
+                    }
                     int ni = Grid.Idx(nx, nz);
                     if (pfClosed[ni]) continue;
                     float ng = pfG[cur] + (d >= 4 ? 1.4142f : 1f);
@@ -419,7 +432,7 @@ namespace Filiz
             // Smooth corner-slide around narrow tree trunks and rounded pond banks
             float mag = Mathf.Abs(dx) + Mathf.Abs(dz);
             if (mag < 0.0005f) return;
-            float slide = mag * 0.65f;
+            float slide = mag * 1.0f;
             if (Mathf.Abs(dx) > 0.0001f && Mathf.Abs(dz) <= 0.0001f)
             {
                 Vector3 up = new Vector3(p.x, Pos.y, Pos.z + slide);
