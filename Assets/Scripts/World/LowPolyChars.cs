@@ -93,28 +93,28 @@ namespace Filiz
             LowPolyMesh.BevelBox(sb, new Vector3(0.05f, -0.09f, -0.14f), new Vector3(0.14f, 0.07f, 0.30f), 0.01f, H("e5d9bc"), Quaternion.Euler(22f, -12f, 0f));
             MeshKit.MeshObject("ScarfMesh", rig.scarf, sb.Build("FarmerScarf"), Vector3.zero, MatLib.OpaqueCloth);
 
-            // Head + crisp 16x16 pixel face + wide straw hat
+            // Head + crisp 32x32 pixel face + hair locks + wide woven straw hat
             rig.head = new GameObject("Head").transform;
             rig.head.SetParent(rig.body, false);
             rig.head.localPosition = new Vector3(0f, 0.47f, 0f);
             var hb = new MeshKit.Builder();
-            LowPolyMesh.BevelBox(hb, new Vector3(0f, 0.20f, 0f), new Vector3(0.40f, 0.38f, 0.38f), 0.025f, H("f2c29b"));
-            LowPolyMesh.BevelBox(hb, new Vector3(0f, 0.24f, -0.05f), new Vector3(0.42f, 0.32f, 0.32f), 0.02f, H("693b24")); // hair back
+            LowPolyMesh.BevelBox(hb, new Vector3(0f, 0.21f, 0f), new Vector3(0.43f, 0.40f, 0.40f), 0.03f, H("f4c49b"));
+            LowPolyMesh.BevelBox(hb, new Vector3(0f, 0.25f, -0.04f), new Vector3(0.45f, 0.34f, 0.34f), 0.025f, H("693b24")); // hair back & side locks
             MeshKit.MeshObject("HeadBase", rig.head, hb.Build("FarmerHead"), Vector3.zero, MatLib.OpaqueCloth);
 
             var fb = new MeshKit.Builder();
             fb.QuadUV(
-                new Vector3(-0.18f, 0.02f, 0.195f), new Vector3(-0.18f, 0.37f, 0.195f),
-                new Vector3(0.18f, 0.37f, 0.195f), new Vector3(0.18f, 0.02f, 0.195f),
+                new Vector3(-0.20f, 0.02f, 0.205f), new Vector3(-0.20f, 0.39f, 0.205f),
+                new Vector3(0.20f, 0.39f, 0.205f), new Vector3(0.20f, 0.02f, 0.205f),
                 Vector3.forward, Color.white,
                 new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f));
             MeshKit.MeshObject("Face", rig.head, fb.Build("FarmerFace"), Vector3.zero, MatLib.OpaqueFace);
 
             var hat = new MeshKit.Builder();
-            LowPolyMesh.TaperedPrism(hat, new Vector3(0f, 0.34f, 0f), 0.45f, 0.36f, 0.05f, 10, H("d9a646"), H("f3ca6b"), true, true); // brim
-            LowPolyMesh.TaperedPrism(hat, new Vector3(0f, 0.38f, 0f), 0.25f, 0.22f, 0.08f, 8, H("c4352c"), H("d84236"), false, false); // band
-            LowPolyMesh.TaperedPrism(hat, new Vector3(0f, 0.45f, 0f), 0.24f, 0.15f, 0.18f, 8, H("e6b858"), H("f7d77a"), true, false); // crown
-            MeshKit.MeshObject("StrawHat", rig.head, hat.Build("StrawHat"), Vector3.zero, MatLib.OpaqueCloth);
+            LowPolyMesh.TaperedPrism(hat, new Vector3(0f, 0.36f, 0f), 0.49f, 0.38f, 0.055f, 12, H("d9a646"), H("f3ca6b"), true, true); // brim
+            LowPolyMesh.TaperedPrism(hat, new Vector3(0f, 0.40f, 0f), 0.26f, 0.23f, 0.075f, 10, H("c4352c"), H("d84236"), false, false); // ribbon
+            LowPolyMesh.TaperedPrism(hat, new Vector3(0f, 0.46f, 0f), 0.25f, 0.16f, 0.19f, 10, H("e6b858"), H("f7d77a"), true, false); // crown
+            MeshKit.MeshObject("StrawHat", rig.head, hat.Build("StrawHat"), Vector3.zero, MatLib.OpaqueStraw);
 
             // Arms & Held Tool
             rig.armL = MakeArm("ArmL", rig.body, new Vector3(-0.27f, 0.39f, 0f));

@@ -38,12 +38,12 @@ namespace Filiz
         public const float SprintSpeed = 5.5f;
 
         // ---- 3D diorama izometrik/perspektif kamera
-        public const float ZoomMin = 9.0f;
-        public const float ZoomMax = 24.0f;
-        public const float CamDistDefault = 14.5f;
-        public const float CamDistance = 14.5f;
+        public const float ZoomMin = 8.5f;
+        public const float ZoomMax = 36.0f;
+        public const float CamDistDefault = 17.5f;
+        public const float CamDistance = 17.5f;
         public const float CamPitchClose = 35f;
-        public const float CamPitchFar = 45f;
+        public const float CamPitchFar = 48f;
         public const float DashCooldown = 0.75f;
         public const float DashInvuln = 0.22f;
         public const float DashDuration = 0.16f;

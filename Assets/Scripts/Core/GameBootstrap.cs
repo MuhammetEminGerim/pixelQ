@@ -107,7 +107,7 @@ namespace Filiz
             Application.targetFrameRate = 60;
             QualitySettings.vSyncCount = 1;
             QualitySettings.pixelLightCount = 6;
-            QualitySettings.shadowDistance = 80f;
+            QualitySettings.shadowDistance = 120f;
             MatLib.Init();
             PixelSprites.Init();
             RenderSettings.ambientMode = AmbientMode.Flat;
@@ -128,11 +128,12 @@ namespace Filiz
             Cam.orthographic = false;
             Cam.fieldOfView = Cfg.CamFov;
             Cam.nearClipPlane = 0.2f;
-            Cam.farClipPlane = 200f;
+            Cam.farClipPlane = 240f;
             Cam.clearFlags = CameraClearFlags.SolidColor;
             Cam.backgroundColor = Cfg.Hex("293d1f");
             Cam.allowMSAA = true;
             Cam.allowHDR = false;
+            camGo.AddComponent<DioramaOutline>();
             camFx = camGo.AddComponent<PixelCamFx>();
             camGo.AddComponent<AudioListener>();
             ApplyRenderMode(Settings.retroPixel);
@@ -268,7 +269,7 @@ namespace Filiz
 
         void PlaceInitialCamp()
         {
-            SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y + 1, ObjType.Tent);
+            SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y + 2, ObjType.Tent);
             SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y, ObjType.Campfire);
             SetObj(Cfg.CampCell.x - 1, Cfg.CampCell.y + 2, ObjType.Workbench);
             SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y - 1, ObjType.Lantern);
@@ -919,21 +920,22 @@ namespace Filiz
             yield return new WaitForSecondsRealtime(0.6f);
 
             // ---- TASK-03C: varsayilan HD-Pixel + 7 piksel doku + render modu + Space-only dash
-            Texture2D[] pts = { PixelTextures.Grass, PixelTextures.Soil, PixelTextures.Water, PixelTextures.Wood, PixelTextures.Foliage, PixelTextures.Stone, PixelTextures.Cloth };
+            Texture2D[] pts = { PixelTextures.Grass, PixelTextures.Soil, PixelTextures.Water, PixelTextures.Wood, PixelTextures.Foliage, PixelTextures.Stone, PixelTextures.Cloth, PixelTextures.Shingle, PixelTextures.Straw };
             bool pixOk = PixelTextures.Built && MatLib.Opaque != null && MatLib.OpaqueGrass != null && MatLib.OpaqueSoil != null && MatLib.OpaqueWater != null
-                && MatLib.OpaqueWood != null && MatLib.OpaqueFoliage != null && MatLib.OpaqueStone != null && MatLib.OpaqueCloth != null;
+                && MatLib.OpaqueWood != null && MatLib.OpaqueFoliage != null && MatLib.OpaqueStone != null && MatLib.OpaqueCloth != null
+                && MatLib.OpaqueShingle != null && MatLib.OpaqueStraw != null;
             for (int pi = 0; pi < pts.Length && pixOk; pi++)
             {
                 Texture2D pt = pts[pi];
-                if (pt == null || pt.width != 16 || pt.height != 16 || pt.filterMode != FilterMode.Point || pt.wrapMode != TextureWrapMode.Repeat) pixOk = false;
+                if (pt == null || pt.width != PixelTextures.Size || pt.height != PixelTextures.Size || pt.filterMode != FilterMode.Point || pt.wrapMode != TextureWrapMode.Repeat) pixOk = false;
             }
-            Material[] pms = { MatLib.OpaqueGrass, MatLib.OpaqueSoil, MatLib.OpaqueWater, MatLib.OpaqueWood, MatLib.OpaqueFoliage, MatLib.OpaqueStone, MatLib.OpaqueCloth };
+            Material[] pms = { MatLib.OpaqueGrass, MatLib.OpaqueSoil, MatLib.OpaqueWater, MatLib.OpaqueWood, MatLib.OpaqueFoliage, MatLib.OpaqueStone, MatLib.OpaqueCloth, MatLib.OpaqueShingle, MatLib.OpaqueStraw };
             for (int pi = 0; pi < pms.Length && pixOk; pi++)
             {
                 Texture tx = pms[pi] != null ? pms[pi].GetTexture("_MainTex") : null;
-                if (tx == null || tx.width != 16 || tx.height != 16 || tx.filterMode != FilterMode.Point || tx.wrapMode != TextureWrapMode.Repeat) pixOk = false;
+                if (tx == null || tx.width != PixelTextures.Size || tx.height != PixelTextures.Size || tx.filterMode != FilterMode.Point || tx.wrapMode != TextureWrapMode.Repeat) pixOk = false;
             }
-            Check(ref pass, ref fail, pixOk, "PixelTextures built 7x 16x16 Point+Repeat + MatLib textured materials");
+            Check(ref pass, ref fail, pixOk, "PixelTextures built 9x 32x32 Point+Repeat + MatLib textured materials");
             Check(ref pass, ref fail, !Settings.retroPixel && Cam.targetTexture == null && Cam.allowMSAA && QualitySettings.antiAliasing == 2
                 && (camFx == null || !camFx.enabled) && Mathf.Abs(ViewRect.width - Screen.width) < 0.5f && Mathf.Abs(ViewRect.height - Screen.height) < 0.5f,
                 "default render = crisp HD-Pixel (retro=false, RT=null, MSAA=2, PixelCamFx off, ViewRect=Screen)");
@@ -962,9 +964,9 @@ namespace Filiz
             float pitch = Mathf.DeltaAngle(0f, Cam.transform.eulerAngles.x);
             float yaw = Mathf.DeltaAngle(0f, Cam.transform.eulerAngles.y);
             Check(ref pass, ref fail, !Cam.orthographic && Mathf.Abs(Cam.fieldOfView - Cfg.CamFov) < 0.1f
-                && pitch >= 34f && pitch <= 46f && Mathf.Abs(yaw - Cfg.CamYawDefault) < 0.5f
-                && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 200f) < 0.01f,
-                "camera diorama perspective fov=" + Cam.fieldOfView.ToString("0.0") + " pitch=" + pitch.ToString("0.0") + " yaw=" + yaw.ToString("0.0"));
+                && pitch >= 34f && pitch <= 50f && Mathf.Abs(yaw - Cfg.CamYawDefault) < 0.5f && Cfg.ZoomMax >= 34f
+                && Mathf.Abs(Cam.nearClipPlane - 0.2f) < 0.001f && Mathf.Abs(Cam.farClipPlane - 240f) < 0.01f,
+                "camera diorama perspective fov=" + Cam.fieldOfView.ToString("0.0") + " pitch=" + pitch.ToString("0.0") + " yaw=" + yaw.ToString("0.0") + " zoomMax=" + Cfg.ZoomMax);
             Color bgWant = Cfg.Hex("293d1f");
             float bgDiff = Mathf.Abs(Cam.backgroundColor.r - bgWant.r) + Mathf.Abs(Cam.backgroundColor.g - bgWant.g) + Mathf.Abs(Cam.backgroundColor.b - bgWant.b);
             Check(ref pass, ref fail, !RenderSettings.fog && Sky == null && bgDiff < 0.02f && Cam.clearFlags == CameraClearFlags.SolidColor,

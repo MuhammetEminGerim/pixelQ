@@ -67,30 +67,33 @@ def build_tiles():
     W, H = S * 4, S * 2
     rows = make_canvas(W, H)
 
-    # Row 0: 4 calm painterly biome grass tiles (zero repeating polka-dot contrast!)
+    # Row 0: 4 calm painterly biome grass tiles (clean meadow without polka-dot ovals)
     grass_palettes = [
-        (hex_c("5f8037"), hex_c("65873b"), hex_c("6d9040")),  # 0: Calm Konsept-1 meadow olive
-        (hex_c("3f6035"), hex_c("45673a"), hex_c("4c6f40")),  # 1: Pine grove moss
-        (hex_c("65883c"), hex_c("6e9241"), hex_c("779b47")),  # 2: Wildflower warm sage
-        (hex_c("60763e"), hex_c("667d43"), hex_c("6f8649")),  # 3: Highland olive-stone
+        (hex_c("5a7e35"), hex_c("62873a"), hex_c("6d9241")),  # 0: Calm Konsept-1 meadow olive
+        (hex_c("3e6034"), hex_c("45683a"), hex_c("4e7342")),  # 1: Pine grove moss
+        (hex_c("62873a"), hex_c("6b9140"), hex_c("769d48")),  # 2: Wildflower warm sage
+        (hex_c("5b743a"), hex_c("637d40"), hex_c("6d8848")),  # 3: Highland olive-stone
     ]
     for col, (dark, mid, light) in enumerate(grass_palettes):
         ox = col * S
         for y in range(S):
             for x in range(S):
-                w = tile_wave(x, y * 1.15, S, col * 1.9)
-                if w < 0.22:
-                    c = dark
-                elif w < 0.78:
-                    c = mid
+                # Subtle horizontal meadow breeze bands (very gentle contrast so zero grid/spots)
+                w = tile_wave(x * 0.5, y * 1.5, S, col * 1.9)
+                if w < 0.16:
+                    c = lerp_c(dark, mid, 0.55)
+                elif w > 0.84:
+                    c = lerp_c(mid, light, 0.55)
                 else:
-                    c = light
+                    c = mid
                 put(rows, ox + x, y, c)
-        # Tiny 2px blade whisper (low contrast so tile never creates a grid pattern)
-        for tx, ty in [(13, 16), (45, 22), (27, 46), (52, 53)]:
-            px, py = ox + (tx + col * 9) % (S - 6) + 3, (ty + col * 13) % (S - 6) + 3
-            put(rows, px, py, light)
+        # Delicate 3px pixel grass blade tufts
+        for tx, ty in [(9, 14), (42, 18), (24, 42), (51, 50), (16, 56)]:
+            px, py = ox + (tx + col * 11) % (S - 8) + 4, (ty + col * 13) % (S - 8) + 4
+            put(rows, px, py, dark)
+            put(rows, px, py - 1, light)
             put(rows, px + 1, py - 1, light)
+            put(rows, px - 1, py, mid)
 
     # Row 1 Col 0 & 1: Tilled Dry & Wet soil (clean warm furrows with rounded ends)
     for col, wet in [(0, False), (1, True)]:

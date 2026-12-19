@@ -7,7 +7,7 @@ namespace Filiz
     public static class MatLib
     {
         public static Material Opaque, Unlit, Ghost, Blit, FoliageFade;
-        public static Material OpaqueGrass, OpaqueSoil, OpaqueWater, OpaqueWood, OpaqueFoliage, OpaqueStone, OpaqueCloth, OpaqueFace;
+        public static Material OpaqueGrass, OpaqueSoil, OpaqueWater, OpaqueWood, OpaqueFoliage, OpaqueStone, OpaqueCloth, OpaqueShingle, OpaqueStraw, OpaqueFace;
         static bool inited;
         static readonly MaterialPropertyBlock mpb = new MaterialPropertyBlock();
 
@@ -32,6 +32,8 @@ namespace Filiz
             OpaqueWood = TexMat(sh, "FilizWood", PixelTextures.Wood);
             OpaqueFoliage = TexMat(sh, "FilizFoliage", PixelTextures.Foliage);
             OpaqueStone = TexMat(sh, "FilizStone", PixelTextures.Stone);
+            OpaqueShingle = TexMat(sh, "FilizShingle", PixelTextures.Shingle);
+            OpaqueStraw = TexMat(sh, "FilizStraw", PixelTextures.Straw);
             OpaqueFace = TexMat(sh, "FilizFace", PixelTextures.FarmerFace);
             Unlit = new Material(Resources.Load<Shader>("Shaders/FilizUnlit")) { name = "FilizUnlit" };
             Ghost = new Material(Resources.Load<Shader>("Shaders/FilizGhost")) { name = "FilizGhost" };

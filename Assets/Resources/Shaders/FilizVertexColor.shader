@@ -22,12 +22,16 @@ Shader "Filiz/VertexColor"
         half4 LightingCelPixel (SurfaceOutput s, half3 lightDir, half atten)
         {
             half NdotL = dot(s.Normal, lightDir);
-            half step1 = smoothstep(-0.06, 0.16, NdotL);
-            half step2 = smoothstep(0.54, 0.72, NdotL);
-            half shade = lerp(0.56, 1.0, step1 * 0.74 + step2 * 0.26);
-            half sh = lerp(0.48, 1.0, atten);
+            half step1 = smoothstep(-0.08, 0.14, NdotL);
+            half step2 = smoothstep(0.50, 0.72, NdotL);
+            half litBand = step1 * 0.72 + step2 * 0.28;
+            half sh = lerp(0.52, 1.0, atten);
+            half lightAmt = litBand * sh;
+            half3 coolShadow = half3(0.46, 0.48, 0.62);
+            half3 warmLight = _LightColor0.rgb * half3(1.04, 1.02, 0.96);
+            half3 totalLight = lerp(coolShadow, warmLight, lightAmt);
             half4 c;
-            c.rgb = s.Albedo * _LightColor0.rgb * (shade * sh);
+            c.rgb = s.Albedo * totalLight;
             c.a = s.Alpha;
             return c;
         }
