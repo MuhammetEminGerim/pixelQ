@@ -270,10 +270,10 @@ namespace Filiz
         void PlaceInitialCamp()
         {
             SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y + 2, ObjType.Tent);
-            SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y, ObjType.Campfire);
+            SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y, ObjType.Campfire);
             SetObj(Cfg.CampCell.x - 1, Cfg.CampCell.y + 2, ObjType.Workbench);
             SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y - 1, ObjType.Lantern);
-            SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y + 1, ObjType.Crate);
+            SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y + 2, ObjType.Crate);
 
             // Baslangic citli minik ciftlik bahcesi (SelfTest gece buyume sayacini bozmayacak sekilde: 1 olgun kabak + acik yataklar)
             int gx = Cfg.CampCell.x - 2, gz = Cfg.CampCell.y - 2;

@@ -58,9 +58,25 @@ namespace Filiz
 
         void AddTreeTarget(Chunk c, GameObject go)
         {
-            Transform lt = go.transform.Find("Leaves");
-            Renderer lr = lt != null ? lt.GetComponent<Renderer>() : null;
-            if (lr != null) c.trees.Add(new TreeFadeTarget { root = go.transform, canopy = lr });
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int ri = 0; ri < renderers.Length; ri++)
+            {
+                Renderer r = renderers[ri];
+                Material[] mats = r.sharedMaterials;
+                for (int mi = 0; mi < mats.Length; mi++)
+                {
+                    Material m = mats[mi];
+                    if (m == null) continue;
+                    string sn = m.shader != null ? m.shader.name : "";
+                    if (sn == "Filiz/CelCutout" || r.gameObject.name == "Leaves")
+                    {
+                        Texture2D tex = m.GetTexture("_MainTex") as Texture2D;
+                        Color tint = m.HasProperty("_Tint") ? m.GetColor("_Tint") : Color.white;
+                        Material fadeMat = ModelKit.GetMat(m.name, tex, true, true, tint);
+                        c.trees.Add(new TreeFadeTarget { root = go.transform, canopy = r, matIdx = mi, opaqueMat = m, fadeMat = fadeMat });
+                    }
+                }
+            }
         }
 
         void RemoveTreeTarget(Chunk c, GameObject go)

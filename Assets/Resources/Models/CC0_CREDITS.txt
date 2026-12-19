@@ -1,0 +1,3 @@
+CC0 1.0 Universal (Public Domain) 3D Models used in Assets/Resources/Models/:
+- Quaternius: Ultimate Stylized Nature (PineTree, NormalTree, MapleTree, BirchTree, Bush, Rock, Grass, Flowers)
+- KayKit (Kay Lousberg): Medieval Hexagon Pack (building_home_A_red, building_well_red, fence_wood_straight, tree_single_A_cut, barrel, crate_A_big, waterlily_A), Halloween Bits (pumpkin_orange, pumpkin_orange_small, post_lantern), Dungeon Remastered (table_medium_decorated_A), Adventurers Character Pack (Rogue, axe_1handed)

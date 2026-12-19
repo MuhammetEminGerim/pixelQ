@@ -45,11 +45,11 @@ Shader "Filiz/Outline"
                 float dMax = max(max(dL - d0, dR - d0), max(dU - d0, dD - d0));
                 float sil = smoothstep(0.0018, 0.0042, dMax);
 
-                // Crisp normal crease jump (cabin walls, fence rails, hat rim, pumpkin ribs)
+                // Crisp normal crease jump (cabin walls, fence rails, pumpkin ribs) without darkening fluffy leaf cards
                 float nMin = min(min(dot(n0, nL), dot(n0, nR)), min(dot(n0, nU), dot(n0, nD)));
-                float crease = smoothstep(0.76, 0.45, nMin) * 0.42;
+                float crease = smoothstep(0.60, 0.28, nMin) * 0.32;
 
-                float distFade = 1.0 - smoothstep(0.06, 0.22, d0);
+                float distFade = 1.0 - smoothstep(0.08, 0.26, d0);
                 float edge = saturate(max(sil * 0.72, crease)) * distFade;
                 col.rgb = lerp(col.rgb, _OutlineCol.rgb, edge);
                 return col;
