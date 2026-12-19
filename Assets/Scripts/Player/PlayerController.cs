@@ -93,12 +93,12 @@ namespace Filiz
         {
             visual = new GameObject("Visual").transform;
             visual.SetParent(transform, false);
-            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 0, 0, 4, 2, 1.92f, 1.92f, true, true, 0.55f, true);
+            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 0, 1, 4, 3, 1.92f, 1.92f, true, true, 0.55f, true);
             Transform sh = card.transform.Find("Shadow");
             if (sh != null) sh.localPosition = new Vector3(0f, 0.015f, 0.03f);
             Transform sp = card.transform.Find("Sprite");
             playerSpriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
-            PixelSprites.SetCell(playerSpriteR, 0, 0, 4, 2, false, Color.white);
+            PixelSprites.SetCell(playerSpriteR, 0, 1, 4, 3, false, Color.white);
         }
 
         void BuildFrame()
@@ -220,16 +220,16 @@ namespace Filiz
         void WalkAnim(float dt, float speed, Vector3 dir)
         {
             moving = true;
-            walkPhase += dt * speed * 3.1f;
+            walkPhase += dt * speed * 2.15f;
             float targetYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
             Yaw = Mathf.MoveTowardsAngle(Yaw, targetYaw, 760f * dt);
-            // ayak tozu
+            // ayak tozu (adim frekansina senkron)
             stepTimer -= dt * (speed / Cfg.WalkSpeed);
             if (stepTimer <= 0f)
             {
-                stepTimer = 0.16f;
+                stepTimer = 0.23f;
                 Vector3 back = Quaternion.Euler(0f, Yaw, 0f) * Vector3.back * 0.12f;
-                Particles.Emit(Pos + back + new Vector3(0f, 0.03f, 0f), H("b89c72"), 2, 0.30f, 0.32f, 0.065f, 1.0f, 0.85f);
+                Particles.Emit(Pos + back + new Vector3(0f, 0.03f, 0f), H("b89c72"), 2, 0.26f, 0.28f, 0.06f, 0.9f, 0.8f);
             }
         }
 
@@ -1090,7 +1090,6 @@ namespace Filiz
         }
 
         // ------------------------------------------------------------------ animasyon
-        static readonly int[] walkSeq = { 0, 1, 0, 2 };
         void UpdateAnim(float dt)
         {
             swing = Mathf.Max(0f, swing - dt * 4.2f);
@@ -1101,23 +1100,24 @@ namespace Filiz
             else if (face.x > 0.05f) playerFlipX = false;
 
             int col, row;
-            float hop = 0f;
-            if (hurt) { row = 1; col = 2; }
-            else if (swing > 0f) { row = 1; col = swing > 0.55f ? 0 : 1; }
-            else if (dashing) { row = 0; col = 3; }
+            if (hurt) { row = 2; col = 0; }
+            else if (swing > 0f) { row = 1; col = swing > 0.55f ? 2 : 3; }
+            else if (dashing) { row = 1; col = 1; }
             else if (moving)
             {
                 row = 0;
-                int step = Mathf.FloorToInt(walkPhase * 1.15f) & 3;
-                col = walkSeq[step];
-                if (col != 0) hop = 0.025f;
+                col = Mathf.FloorToInt(walkPhase) & 3;
             }
-            else { row = 0; col = 0; }
+            else
+            {
+                walkPhase = 0f;
+                row = 1; col = 0;
+            }
 
             visual.localRotation = Quaternion.identity;
-            visual.localPosition = new Vector3(0f, hop, 0f);
+            visual.localPosition = Vector3.zero;
             Color em = hurt ? new Color(Flash * 0.55f, Flash * 0.2f, Flash * 0.15f, 0f) : Color.black;
-            PixelSprites.SetCell(playerSpriteR, col, row, 4, 2, playerFlipX, Color.white, em);
+            PixelSprites.SetCell(playerSpriteR, col, row, 4, 3, playerFlipX, Color.white, em);
         }
     }
 }

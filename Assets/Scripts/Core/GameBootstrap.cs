@@ -980,8 +980,8 @@ namespace Filiz
             Transform spT = Player.Visual != null ? Player.Visual.Find("PlayerSprite/Sprite") : null;
             Renderer spR = spT != null ? spT.GetComponent<Renderer>() : null;
             bool spriteCardOk = spR != null && spR.sharedMaterial != null && spR.sharedMaterial.shader.name == "Filiz/SpriteLit"
-                && spR.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.TwoSided && PixelSprites.Player.width == 512 && PixelSprites.Player.height == 256 && PhysicsDrops.I != null;
-            Check(ref pass, ref fail, spriteCardOk, "Concept-1 SpriteLit player card (512x256, TwoSided shadow) + PhysicsDrops ready");
+                && spR.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.TwoSided && PixelSprites.Player.width == 512 && PixelSprites.Player.height == 384 && PhysicsDrops.I != null;
+            Check(ref pass, ref fail, spriteCardOk, "Concept-1 SpriteLit player card (512x384 4x3, TwoSided shadow) + PhysicsDrops ready");
 
             // ---- TASK-04A: acik 256x256 vadi (sifir cliff/ramp engeli) + chunk akis + sprite agac fade
             int waterCount = 0, pondWater = 0;
