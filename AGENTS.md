@@ -7,17 +7,16 @@ Follow every rule in this document strictly. A technical director reviews your `
 
 ## 1. Product Vision (North Star)
 
-- **Core Identity:** *Stardew Valley* (Living World + Collection by day) ↔ *Hades / Brotato / UBERMOSH* (juicy, flow-state, zero-punishment action waves by night).
+- **Core Identity:** Pure Chill Cozy Life-Sim & Exploration (*Stardew Valley × Minecraft* vibe — zero zombies, zero combat stress, zero swords).
 - **Chill, Music-Friendly, Zero Frustration:**
-  - Never add harsh game-over penalties or lost items. Fainting wakes the player at camp at dawn keeping everything collected.
-  - Keep both **Huzurlu (Peaceful)** and **Rotlu (Action)** modes working cleanly.
-- **Anti-Repetition Dual Loop:**
-  - **Day:** Gather, farm multiple crops, discover rare forage/weather spawns, fill the **Collection Book (Doğa & Rot Defteri)** for permanent passive bonuses, craft weapons/charms/buffs at the Workbench.
-  - **Night (Rot mode):** Escalating Rot waves drop XP/Essence gems → instant **3-card roguelite level-up choices** (*Brotato / Hades* feel) + rare seeds/relics that unlock new daytime content.
+  - Peaceful homestead building, farming (from hand tools to sprinklers and a drivable tractor), relaxing pond fishing, chill underground crystal-cave mining, valley secrets, cozy NPCs, and a Collection Book.
+  - No harsh penalties, no combat/HP/Rot stress.
+- **Rewarding Life-Sim Progression:**
+  - **Homestead & Economy:** Sell crops, fish, ores, and forage via the Shipping Crate or Merchant for **Gold** → upgrade Tent into a Wooden Cabin / Farmhouse, build fences, lanterns, benches, planters, piers, and automatic 3×3 Sprinklers.
+  - **Exploration & Secrets:** Discover 3 memorable valley NPCs (Merchant/Carpenter, Fisherman, Explorer), enter the Crystal Cave to mine ores/gems, find hidden treasure spots, and fill the **Collection Book** for permanent chill bonuses.
+  - **Mid-Game Joy:** Unlock and drive the **Farm Tractor** with switchable `3×1` Plow, Seeder/Sprayer, and Harvester attachments!
 - **Visual Style:**
-  - **Pure 2D / 3/4 Top-Down Stardew-style Pixel Art** rendered natively at full resolution (`Cam.orthographic = true`, `pitch = 55°`, fixed `yaw = 0°`, smooth scroll zoom via `orthographicSize`; zero 3D Minecraft cubes, zero blocky cliff walls/ramps, zero 360p mud/Bayer dither).
-  - **Real PNG Pixel-Art Sprite Sheets** (`Assets/Resources/Sprites/*.png`, `FilterMode.Point`, `Uncompressed`, dark `#1b1828` 1px outlines) rendered as crisp sprite cards with ground drop shadows (`shadow.png`), organic auto-tiled dirt paths (`path_auto.png`) and curved sandy-shore ponds (`water_auto.png`).
-  - High-craft **pixel-art VFX** (using/importing from MIT-licensed `https://github.com/patch-gg/pixelfx`): slash arcs, hit sparks, dash bursts, harvest sparkles, weather (rain, wind, leaves, lightning).
+  - **Concept-1 HD-2D 3/4 Perspective Pixel Art** (`Cam.orthographic = false`, `FOV = 34°`, `yaw = 0°`, `pitch = 41°..52°`, smooth scroll zoom `8.5..30f`; crisp PNG sprite cards with `#1b1828` dark outlines, real sunlight cast shadows, animated `FilizWater.shader` ponds with leaping fish, and MIT `patch-gg/pixelfx` weather & action effects).
 
 ---
 

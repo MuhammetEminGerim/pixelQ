@@ -93,12 +93,12 @@ namespace Filiz
         {
             visual = new GameObject("Visual").transform;
             visual.SetParent(transform, false);
-            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 0, 1, 4, 3, 1.92f, 1.92f, true, true, 0.55f, true);
+            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 0, 1, 4, 2, 1.92f, 1.92f, true, true, 0.55f, true);
             Transform sh = card.transform.Find("Shadow");
             if (sh != null) sh.localPosition = new Vector3(0f, 0.015f, 0.03f);
             Transform sp = card.transform.Find("Sprite");
             playerSpriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
-            PixelSprites.SetCell(playerSpriteR, 0, 1, 4, 3, false, Color.white);
+            PixelSprites.SetCell(playerSpriteR, 0, 1, 4, 2, false, Color.white);
         }
 
         void BuildFrame()
@@ -129,12 +129,8 @@ namespace Filiz
         {
             float dt = Time.deltaTime;
             bool playing = Game != null && Game.State == GameState.Playing;
-            if (playing && Game.Combat != null && Game.Combat.HitStop > 0f)
-            {
-                // hit-stop: dünyayı 0.035s dondur (UI/coroutine'ler etkilenmez)
-                return;
-            }
-            if (!playing)
+            bool modalOpen = playing && Game.Modal != null && Game.Modal.IsOpen;
+            if (!playing || modalOpen)
             {
                 moving = false;
                 if (frame != null && frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
@@ -498,6 +494,13 @@ namespace Filiz
                 case ObjType.Workbench: half = new Vector3(0.64f, 0.5f, 0.42f); return true;
                 case ObjType.Lantern: half = new Vector3(0.24f, 0.62f, 0.24f); return true;
                 case ObjType.Crate: half = new Vector3(0.4f, 0.48f, 0.4f); return true;
+                case ObjType.Cabin: half = new Vector3(1.15f, 1.15f, 0.95f); return true;
+                case ObjType.Farmhouse: half = new Vector3(1.30f, 1.25f, 1.05f); return true;
+                case ObjType.Sprinkler: half = new Vector3(0.32f, 0.45f, 0.32f); return true;
+                case ObjType.Planter: half = new Vector3(0.50f, 0.36f, 0.38f); return true;
+                case ObjType.Bench: half = new Vector3(0.58f, 0.42f, 0.38f); return true;
+                case ObjType.Well: half = new Vector3(0.60f, 0.85f, 0.56f); return true;
+                case ObjType.CaveEntrance: half = new Vector3(1.10f, 1.15f, 0.95f); return true;
             }
             half = Vector3.zero;
             return false;
@@ -602,7 +605,7 @@ namespace Filiz
             }
             else
             {
-                for (int k = 0; k < 4; k++)
+                for (int k = 0; k < Cfg.BuildMenuCount; k++)
                     if (Input.GetKeyDown(KeyCode.Alpha1 + k)) SetBuild(Cfg.BuildAt(k));
                 if (Input.GetKeyDown(KeyCode.B)) { CancelBuild(); return; }
             }
@@ -635,46 +638,20 @@ namespace Filiz
                 bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                 if (Input.GetMouseButtonDown(0))
                 {
-                    bool onZombie = Game.Zombies != null && Game.Zombies.IsZombieNear(HoverPoint);
-                    if (onZombie && WithinReach(HoverCell, Cfg.Reach))
-                    {
-                        CancelAuto();
-                        swing = 1f;
-                        actionCd = 0.3f;
-                        if (Game.Combat != null) Game.Combat.CleaveAttack(HoverPoint);
-                        return;
-                    }
                     bool reach = WithinReach(HoverCell, Cfg.Reach);
-                    // Shift + tık: sadece oraya yürü. Uzaktaki kareye tık: yürü ve aleti uygula (zombide: vur).
+                    // Shift + tık: sadece oraya yürü. Uzaktaki kareye tık: yürü ve aleti uygula.
                     if (shift || !reach)
                     {
-                        StartAuto(HoverCell, onZombie, shift);
+                        StartAuto(HoverCell, false, shift);
                         return;
                     }
                     CancelAuto();
-                    int hi = Grid.Idx(HoverCell.x, HoverCell.y);
-                    bool openGrass = Grid.obj[hi] == ObjType.None && Grid.crop[hi] == 0;
-                    if (Game.RotMode && SelectedTool == (int)Tool.Axe && openGrass)
-                    {
-                        swing = 1f; actionCd = 0.3f;
-                        if (Game.Combat != null) Game.Combat.CleaveAttack(HoverPoint);
-                        return;
-                    }
                     UseToolOn(HoverCell);
                     return;
                 }
-                if (Input.GetMouseButton(0) && !HoverIsZombie())
+                if (Input.GetMouseButton(0))
                 {
-                    int hi = Grid.Idx(HoverCell.x, HoverCell.y);
-                    bool openGrass = Grid.obj[hi] == ObjType.None && Grid.crop[hi] == 0;
-                    if (Game.RotMode && SelectedTool == (int)Tool.Axe && openGrass)
-                    {
-                        if (Game.Combat != null) { swing = 1f; Game.Combat.CleaveAttack(HoverPoint); }
-                    }
-                    else if (WithinReach(HoverCell, Cfg.Reach))
-                    {
-                        UseToolOn(HoverCell);
-                    }
+                    if (WithinReach(HoverCell, Cfg.Reach)) UseToolOn(HoverCell);
                 }
             }
             else
@@ -765,7 +742,11 @@ namespace Filiz
             if (k == BuildKind.None || !Grid.InPlay(c.x, c.y)) return false;
             if (WorldBiomes.IsMonolithCell(c.x, c.y)) return false;
             int i = Grid.Idx(c.x, c.y);
-            if (Grid.obj[i] != ObjType.None || Grid.crop[i] > 0 || Grid.terrain[i] != Terrain.Grass) return false;
+            if (Grid.obj[i] != ObjType.None || Grid.crop[i] > 0) return false;
+            Terrain ter = Grid.terrain[i];
+            if (k == BuildKind.Pier) { if (ter != Terrain.Water) return false; }
+            else if (k == BuildKind.Sprinkler) { if (ter != Terrain.Grass && ter != Terrain.Tilled) return false; }
+            else if (ter != Terrain.Grass) return false;
             if (Cfg.CellOf(Pos) == c) return false;
             if (!WithinReach(c, Cfg.BuildReach)) return false;
             return Game.Inv.wood >= Cfg.WoodCost(k) && Game.Inv.stone >= Cfg.StoneCost(k) && Game.Inv.fiber >= Cfg.FiberCost(k);
@@ -1049,7 +1030,7 @@ namespace Filiz
             ObjType o = Grid.obj[i];
             Vector3 cc = Cfg.CellCenter(cell.x, cell.y);
             cc.y = GroundY(cc.x, cc.z);
-            if (o == ObjType.Tent)
+            if (o == ObjType.Tent || o == ObjType.Cabin || o == ObjType.Farmhouse)
             {
                 SwingAt(cc);
                 Game.BeginSleep();
@@ -1059,12 +1040,20 @@ namespace Filiz
                 Game.Toast(Loc.T("m_campfire"));
                 Game.Sfx("place", 0.6f);
                 Particles.Emit(cc + Vector3.up * 0.5f, H("ffb23c"), 5, 0.6f, 0.8f, 0.07f, -1.5f, 1.8f);
-                if (Game.RotMode && Hp < Cfg.MaxHp) Hp = Mathf.Min(Cfg.MaxHp, Hp + 1);
+            }
+            else if (o == ObjType.Well)
+            {
+                Game.Toast(Loc.T("m_well"));
+                Game.Sfx("water", 0.7f);
+                PixelVfxSystem.Play(VfxKind.WaterSplash, cc + Vector3.up * 0.5f, Color.white, 1.0f, 0.36f);
             }
             else if (o == ObjType.Workbench)
             {
-                Game.Toast(Loc.T("m_workbench"));
-                Game.Sfx("click", 0.6f);
+                if (Game.Modal != null) Game.Modal.Open(ModalKind.Workbench);
+            }
+            else if (o == ObjType.Crate)
+            {
+                if (Game.Modal != null) Game.Modal.Open(ModalKind.Crate);
             }
         }
 
@@ -1124,19 +1113,21 @@ namespace Filiz
             if (View != null) View.EnsureChunksAround(p);
         }
 
-        // ------------------------------------------------------------------ animasyon
+        // ------------------------------------------------------------------ animasyon (512x256 4x2 sword-free cozy farmer)
         void UpdateAnim(float dt)
         {
             swing = Mathf.Max(0f, swing - dt * 4.2f);
-            bool hurt = Flash > 0f;
             bool dashing = Game != null && Game.Combat != null && Game.Combat.Dashing;
             Vector3 face = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
             if (face.x < -0.05f) playerFlipX = true;
             else if (face.x > 0.05f) playerFlipX = false;
 
             int col, row;
-            if (hurt) { row = 2; col = 0; }
-            else if (swing > 0f) { row = 1; col = swing > 0.55f ? 2 : 3; }
+            if (swing > 0f)
+            {
+                row = 1;
+                col = SelectedTool == (int)Tool.Gather ? 3 : 2;
+            }
             else if (dashing) { row = 1; col = 1; }
             else if (moving)
             {
@@ -1151,8 +1142,7 @@ namespace Filiz
 
             visual.localRotation = Quaternion.identity;
             visual.localPosition = Vector3.zero;
-            Color em = hurt ? new Color(Flash * 0.55f, Flash * 0.2f, Flash * 0.15f, 0f) : Color.black;
-            PixelSprites.SetCell(playerSpriteR, col, row, 4, 3, playerFlipX, Color.white, em);
+            PixelSprites.SetCell(playerSpriteR, col, row, 4, 2, playerFlipX, Color.white, Color.black);
         }
     }
 }

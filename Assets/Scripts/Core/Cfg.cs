@@ -5,10 +5,10 @@ namespace Filiz
 {
     public enum GameState { Title, Playing, Sleeping, Summary, Paused }
     public enum Lang { TR = 0, EN = 1 }
-    public enum ObjType : byte { None, Tree, Stump, Rock, RockSmall, Bush, BushPicked, Fence, Campfire, Tent, Workbench, Lantern, Crate }
+    public enum ObjType : byte { None, Tree, Stump, Rock, RockSmall, Bush, BushPicked, Fence, Campfire, Tent, Workbench, Lantern, Crate, Sprinkler, Cabin, Farmhouse, Planter, Bench, Well, Pier, CaveEntrance }
     public enum Terrain : byte { Grass, Tilled, Water, Path }
     public enum Tool : byte { Hoe, Seed, Water, Gather, Axe }
-    public enum BuildKind : byte { None, Fence, Campfire, Tent, Workbench }
+    public enum BuildKind : byte { None, Fence, Campfire, Tent, Workbench, Sprinkler, Lantern, Planter, Bench, Well, Crate, Pier }
 
     public static class Cfg
     {
@@ -100,39 +100,97 @@ namespace Filiz
             return new Vector2Int(Mathf.FloorToInt(p.x + N * 0.5f), Mathf.FloorToInt(p.z + N * 0.5f));
         }
 
+        public const int BuildMenuCount = 8;
+
         public static BuildKind BuildAt(int i)
         {
-            switch (i) { case 0: return BuildKind.Fence; case 1: return BuildKind.Campfire; case 2: return BuildKind.Tent; default: return BuildKind.Workbench; }
+            switch (i)
+            {
+                case 0: return BuildKind.Fence;
+                case 1: return BuildKind.Campfire;
+                case 2: return BuildKind.Lantern;
+                case 3: return BuildKind.Planter;
+                case 4: return BuildKind.Bench;
+                case 5: return BuildKind.Sprinkler;
+                case 6: return BuildKind.Well;
+                case 7: return BuildKind.Pier;
+                default: return BuildKind.Workbench;
+            }
         }
 
         public static int BuildIndex(BuildKind k)
         {
-            switch (k) { case BuildKind.Fence: return 0; case BuildKind.Campfire: return 1; case BuildKind.Tent: return 2; case BuildKind.Workbench: return 3; default: return -1; }
+            switch (k)
+            {
+                case BuildKind.Fence: return 0;
+                case BuildKind.Campfire: return 1;
+                case BuildKind.Lantern: return 2;
+                case BuildKind.Planter: return 3;
+                case BuildKind.Bench: return 4;
+                case BuildKind.Sprinkler: return 5;
+                case BuildKind.Well: return 6;
+                case BuildKind.Pier: return 7;
+                case BuildKind.Tent: return 8;
+                case BuildKind.Workbench: return 9;
+                case BuildKind.Crate: return 10;
+                default: return -1;
+            }
         }
 
         public static int WoodCost(BuildKind k)
         {
-            switch (k) { case BuildKind.Fence: return 2; case BuildKind.Campfire: return 4; case BuildKind.Tent: return 6; case BuildKind.Workbench: return 6; default: return 0; }
+            switch (k)
+            {
+                case BuildKind.Fence: return 2;
+                case BuildKind.Campfire: return 4;
+                case BuildKind.Tent: return 6;
+                case BuildKind.Workbench: return 6;
+                case BuildKind.Sprinkler: return 4;
+                case BuildKind.Lantern: return 3;
+                case BuildKind.Planter: return 3;
+                case BuildKind.Bench: return 4;
+                case BuildKind.Well: return 4;
+                case BuildKind.Crate: return 6;
+                case BuildKind.Pier: return 4;
+                default: return 0;
+            }
         }
 
         public static int StoneCost(BuildKind k)
         {
-            switch (k) { case BuildKind.Campfire: return 2; case BuildKind.Workbench: return 4; default: return 0; }
+            switch (k)
+            {
+                case BuildKind.Campfire: return 2;
+                case BuildKind.Workbench: return 4;
+                case BuildKind.Sprinkler: return 4;
+                case BuildKind.Lantern: return 2;
+                case BuildKind.Well: return 6;
+                case BuildKind.Crate: return 2;
+                default: return 0;
+            }
         }
 
         public static int FiberCost(BuildKind k)
         {
-            switch (k) { case BuildKind.Tent: return 4; default: return 0; }
+            switch (k)
+            {
+                case BuildKind.Tent: return 4;
+                case BuildKind.Planter: return 2;
+                default: return 0;
+            }
         }
 
         public static bool IsStructure(ObjType o)
         {
-            return o == ObjType.Fence || o == ObjType.Campfire || o == ObjType.Tent || o == ObjType.Workbench;
+            return o == ObjType.Fence || o == ObjType.Campfire || o == ObjType.Tent || o == ObjType.Workbench
+                || o == ObjType.Lantern || o == ObjType.Crate || o == ObjType.Sprinkler || o == ObjType.Cabin
+                || o == ObjType.Farmhouse || o == ObjType.Planter || o == ObjType.Bench || o == ObjType.Well || o == ObjType.Pier;
         }
 
         public static bool IsInteractable(ObjType o)
         {
-            return o == ObjType.Campfire || o == ObjType.Tent || o == ObjType.Workbench;
+            return o == ObjType.Campfire || o == ObjType.Tent || o == ObjType.Workbench || o == ObjType.Crate
+                || o == ObjType.Cabin || o == ObjType.Farmhouse || o == ObjType.Well || o == ObjType.CaveEntrance;
         }
     }
 
@@ -143,16 +201,22 @@ namespace Filiz
         static readonly Dictionary<string, string[]> S = new Dictionary<string, string[]>
         {
             {"title", new[]{"FİLİZ", "FILIZ"}},
-            {"subtitle", new[]{"sakin bir hayat simülasyonu", "a cozy little life sim"}},
+            {"subtitle", new[]{"sakin bir keşif ve yaşam simülasyonu", "a cozy valley life & exploration sim"}},
+            {"title_card_1", new[]{"Ev & Çiftlik", "Home & Farm"}},
+            {"title_card_1_d", new[]{"Çadırdan ahşap eve yüksel, fıskiye ve bahçe dekorlarıyla kendi yerini kur.", "Upgrade from tent to farmhouse, build sprinklers, lanterns, piers and gardens."}},
+            {"title_card_2", new[]{"Balık & Maden", "Fish & Mine"}},
+            {"title_card_2_d", new[]{"Gölette balık tut, kristal mağarada maden kaz, gizli hazineler bul.", "Fish shimmering ponds, mine glowing crystal caves, uncover valley secrets."}},
+            {"title_card_3", new[]{"Vadi & Dostlar", "Valley & Friends"}},
+            {"title_card_3_d", new[]{"Gezgin tüccar, balıkçı ve kaşifle tanış; koleksiyon defterini doldur.", "Meet cozy locals, earn gold, unlock the tractor and fill your collection book."}},
             {"mode_chill", new[]{"Huzurlu", "Peaceful"}},
-            {"mode_chill_desc", new[]{"Sadece sen, toprak ve mevsimler. Gece huzurla iner; kimse kapını çalmaz.", "Just you, the soil and the seasons. Night falls gently; nobody knocks on your door."}},
-            {"mode_rot", new[]{"Rotlu", "The Rot"}},
-            {"mode_rot_desc", new[]{"Gece karanlıkta bir şeyler kıpırdar. Çit çek, ateşi yak, kampını koru — ama merak etme, ölmek yok.", "Something stirs in the dark. Build fences, light fires, protect your camp — but don't worry, you can't really die."}},
-            {"start", new[]{"Başla", "Start"}},
+            {"mode_chill_desc", new[]{"Sadece sen, vadi ve keşif. Dövüş yok, stres yok.", "Just you, the valley and discovery. No combat, no stress."}},
+            {"mode_rot", new[]{"Huzurlu", "Peaceful"}},
+            {"mode_rot_desc", new[]{"Sakin vadi yaşamı.", "Peaceful valley life."}},
+            {"start", new[]{"Vadiye Başla", "Start Valley"}},
             {"controls_title", new[]{"Kontroller", "Controls"}},
             {"ctrl_line1", new[]{"WASD: Yürü (Shift: koş) · Sol tık: aleti uygula, uzaktaysa yürü · Tekerlek: Zoom", "WASD: Move (Shift: sprint) · LMB: use tool, walk if far · Wheel: Zoom"}},
-            {"ctrl_line2", new[]{"Boşluk: Atıl · F: Önündeki hücreye uygula · E: Etkileşim · 1-5 / Shift+tekerlek: Alet · B: İnşa · Esc: Menü", "Space: Dash · F: Use on facing tile · E: Interact · 1-5 / Shift+wheel: Tool · B: Build · Esc: Menu"}},
-            {"title_hint", new[]{"Bir mod seç ve Enter'a bas", "Pick a mode and press Enter"}},
+            {"ctrl_line2", new[]{"Boşluk: Hızlı adım · F: Önündeki hücre · E: Etkileşim · 1-5: Alet · B: İnşa · Esc: Menü", "Space: Dash · F: Facing tile · E: Interact · 1-5: Tool · B: Build · Esc: Menu"}},
+            {"title_hint", new[]{"Başlamak için Enter'a bas", "Press Enter to begin"}},
 
             {"day", new[]{"Gün {0}", "Day {0}"}},
             {"phase_day", new[]{"Gündüz", "Day"}},
@@ -162,6 +226,7 @@ namespace Filiz
             {"res_fiber", new[]{"Lif", "Fiber"}},
             {"res_seed", new[]{"Tohum", "Seed"}},
             {"res_crop", new[]{"Kabak", "Pumpkin"}},
+            {"res_gold", new[]{"Altın", "Gold"}},
 
             {"tool_0", new[]{"Çapa", "Hoe"}},
             {"tool_1", new[]{"Tohum", "Seed"}},
@@ -171,15 +236,22 @@ namespace Filiz
             {"tool_0_desc", new[]{"Çayırı sürer, toprağı ekime hazırlar", "Tills grass into farm soil"}},
             {"tool_1_desc", new[]{"Sürülmüş toprağa tohum eker", "Plants seeds on tilled soil"}},
             {"tool_2_desc", new[]{"Ekinleri sular; sulanan ekin sabaha büyür", "Waters crops; watered crops grow overnight"}},
-            {"tool_3_desc", new[]{"Olgun kabağı ve çalıları toplar", "Harvests ripe pumpkins and bushes"}},
-            {"tool_4_desc", new[]{"Ağaç keser, taş kırar, Rot'a vurur", "Chops trees, breaks rocks, hits the Rot"}},
-            {"build_title", new[]{"İNŞA", "BUILD"}},
+            {"tool_3_desc", new[]{"Olgun ekinleri ve çalıları toplar", "Harvests ripe crops and bushes"}},
+            {"tool_4_desc", new[]{"Ağaç keser, kaya ve maden kırar", "Chops trees, breaks rocks and ore"}},
+            {"build_title", new[]{"İNŞA & DEKOR", "BUILD & DECOR"}},
             {"build_sub", new[]{"Kapat: B veya sağ tık", "Close: B or right click"}},
             {"build_place", new[]{"Sol tık: yerleştir", "Left click: place"}},
             {"b_0", new[]{"Çit", "Fence"}},
             {"b_1", new[]{"Şenlik Ateşi", "Campfire"}},
-            {"b_2", new[]{"Çadır", "Tent"}},
-            {"b_3", new[]{"Tezgâh", "Workbench"}},
+            {"b_2", new[]{"Bahçe Feneri", "Lantern"}},
+            {"b_3", new[]{"Çiçek Saksısı", "Flower Box"}},
+            {"b_4", new[]{"Ahşap Bank", "Bench"}},
+            {"b_5", new[]{"Fıskiye (3×3)", "Sprinkler (3×3)"}},
+            {"b_6", new[]{"Taş Kuyu", "Stone Well"}},
+            {"b_7", new[]{"Ahşap İskele", "Wooden Pier"}},
+            {"b_8", new[]{"Çadır", "Tent"}},
+            {"b_9", new[]{"Tezgâh", "Workbench"}},
+            {"b_10", new[]{"Satış Sandığı", "Shipping Crate"}},
 
             {"t_wood", new[]{"+{0} Odun", "+{0} Wood"}},
             {"t_stone", new[]{"+{0} Taş", "+{0} Stone"}},
@@ -219,7 +291,7 @@ namespace Filiz
 
             {"continue_day", new[]{"Devam Et · Gün {0}", "Continue · Day {0}"}},
             {"new_game", new[]{"Yeni Oyun", "New Game"}},
-            {"title_hint_save", new[]{"Enter: devam et · Yeni oyun için bir mod kartı seçip Yeni Oyun'a bas", "Enter: continue · To start over pick a mode card and press New Game"}},
+            {"title_hint_save", new[]{"Enter: devam et · Sıfırdan başlamak için Yeni Oyun'a bas", "Enter: continue · Press New Game to start fresh"}},
             {"save_btn", new[]{"Kaydet", "Save"}},
             {"saved_toast", new[]{"Kaydedildi · Gün {0}", "Saved · Day {0}"}},
             {"loaded_toast", new[]{"Kayıt yüklendi · Gün {0}", "Save loaded · Day {0}"}},
@@ -246,12 +318,63 @@ namespace Filiz
             {"h_stump", new[]{"Kütük · birkaç güne yeniden yeşerir", "Stump · will regrow in a few days"}},
             {"h_pebble", new[]{"Çakıl · birkaç güne kaya olur", "Pebble · will become a rock in a few days"}},
             {"h_tent", new[]{"Çadır · Uyu (E)", "Tent · Sleep (E)"}},
+            {"h_cabin", new[]{"Ahşap Kulübe · Uyu (E)", "Wooden Cabin · Sleep (E)"}},
+            {"h_farmhouse", new[]{"Çiftlik Evi · Uyu (E)", "Farmhouse · Sleep (E)"}},
             {"h_campfire", new[]{"Şenlik Ateşi · Isın (E)", "Campfire · Warm up (E)"}},
-            {"h_workbench", new[]{"Tezgâh · İncele (E)", "Workbench · Inspect (E)"}},
+            {"h_workbench", new[]{"Tezgâh · Üretim Menüsü (E)", "Workbench · Crafting (E)"}},
+            {"h_crate", new[]{"Satış Sandığı · Ürün Sat (E)", "Shipping Crate · Sell Goods (E)"}},
+            {"h_sprinkler", new[]{"Fıskiye · Her sabah 3×3 alanı sular", "Sprinkler · Waters 3×3 every morning"}},
+            {"h_lantern", new[]{"Bahçe Feneri · Geceyi aydınlatır", "Garden Lantern · Lights up the night"}},
+            {"h_planter", new[]{"Çiçek Saksısı · Dekorasyon", "Flower Box · Decoration"}},
+            {"h_bench", new[]{"Ahşap Bank · Dekorasyon", "Wooden Bench · Decoration"}},
+            {"h_well", new[]{"Taş Kuyu · Serin su (E)", "Stone Well · Cool water (E)"}},
+            {"h_pier", new[]{"Ahşap İskele · Göl kenarı", "Wooden Pier · Lakeside deck"}},
+            {"h_cave", new[]{"Kristal Mağara · İçeri Gir (E)", "Crystal Cave · Enter (E)"}},
 
             {"m_campfire", new[]{"Ateşin başı sıcacık.", "Nice and warm by the fire."}},
-            {"m_workbench", new[]{"Tezgâh: yeni tarifler yakında eklenecek.", "Workbench: new recipes coming soon."}},
-            {"m_ko", new[]{"Bayıldın... ama kamp seni geri getirdi. Hiçbir şey kaybolmadı.", "You collapsed... but camp brought you back. Nothing was lost."}},
+            {"m_well", new[]{"Kuyudan buz gibi taze su çektin.", "Drew cool fresh water from the well."}},
+            {"m_workbench", new[]{"Tezgâh açıldı.", "Workbench opened."}},
+            {"m_ko", new[]{"Kampına döndün.", "Returned to camp."}},
+
+            {"crate_title", new[]{"SATIŞ SANDIĞI", "SHIPPING CRATE"}},
+            {"crate_sub", new[]{"Gece uyuduğunda satılır · veya hemen nakde çevir", "Ships overnight on sleep · or sell right away"}},
+            {"crate_pending", new[]{"Sabah gelecek ödeme: +{0} Altın", "Pending morning payout: +{0} Gold"}},
+            {"crate_empty", new[]{"Satılacak ürün yok — hasat, odun, taş veya balık topla.", "Nothing to sell yet — gather crops, wood, stone or fish."}},
+            {"btn_ship1", new[]{"+1 Koy", "Ship 1"}},
+            {"btn_shipall", new[]{"Hepsi", "All"}},
+            {"btn_sellnow", new[]{"Hemen Sat", "Sell Now"}},
+            {"btn_close", new[]{"Kapat (Esc)", "Close (Esc)"}},
+            {"t_shipped", new[]{"Sandığa kondu · +{0} Altın (sabah)", "Placed in crate · +{0} Gold (morning)"}},
+            {"t_sold_now", new[]{"Satıldı · +{0} Altın", "Sold · +{0} Gold"}},
+
+            {"wb_title", new[]{"TEZGÂH · ÜRETİM & YÜKSELTME", "WORKBENCH · CRAFT & UPGRADE"}},
+            {"wb_sub", new[]{"Eşya üret, evini büyüt veya bahçeni donat", "Craft tools, upgrade your home, automate your farm"}},
+            {"btn_craft", new[]{"Üret", "Craft"}},
+            {"btn_upgrade", new[]{"Yükselt", "Upgrade"}},
+            {"btn_owned", new[]{"Kurulu", "Done"}},
+            {"r_sprinkler", new[]{"Fıskiye (3×3)", "Sprinkler (3×3)"}},
+            {"r_sprinkler_d", new[]{"Kurulduğu yerin etrafındaki 3×3 tarlayı her sabah otomatik sular.", "Automatically waters a 3×3 farm area around it every morning."}},
+            {"r_cabin", new[]{"Ahşap Kulübe", "Wooden Cabin"}},
+            {"r_cabin_d", new[]{"Kamp çadırını sıcak, bacalı ahşap bir kulübeye yükseltir.", "Upgrades your camp tent into a warm timber cabin."}},
+            {"r_farmhouse", new[]{"Geniş Çiftlik Evi", "Cozy Farmhouse"}},
+            {"r_farmhouse_d", new[]{"Kulübeni kiremit çatılı, çiçekli büyük çiftlik evine yükseltir.", "Upgrades your cabin into a tiled-roof cozy farmhouse."}},
+            {"r_seedpack", new[]{"Tohum Paketi (×4)", "Seed Pack (×4)"}},
+            {"r_seedpack_d", new[]{"20 Altın karşılığında 4 adet tohum hazırlar.", "Prepares 4 farm seeds for 20 Gold."}},
+            {"r_lantern", new[]{"Bahçe Feneri", "Garden Lantern"}},
+            {"r_lantern_d", new[]{"Gece bahçeni sıcak ışıkla aydınlatan fener yerleştirir.", "Place a glowing lantern post to light your paths at night."}},
+            {"r_planter", new[]{"Çiçek Saksısı", "Flower Planter"}},
+            {"r_planter_d", new[]{"Renkli kır çiçekleriyle dolu ahşap bahçe saksısı.", "Wooden planter box overflowing with bright wildflowers."}},
+            {"r_bench", new[]{"Ahşap Bank", "Wooden Bench"}},
+            {"r_bench_d", new[]{"Göl veya ateş kenarına koyabileceğin rahat ahşap bank.", "Cozy timber bench for lakeside or camp corners."}},
+            {"r_well", new[]{"Taş Kuyu", "Stone Well"}},
+            {"r_well_d", new[]{"Avluna estetik ve huzurlu bir taş kuyu kurar.", "Builds a mossy cobblestone wishing well for your yard."}},
+            {"r_pier", new[]{"Ahşap İskele", "Wooden Pier"}},
+            {"r_pier_d", new[]{"Gölün kıyısındaki suya kurulan yürünebilir ahşap iskele.", "Walkable timber dock placed on shallow pond shore water."}},
+            {"t_crafted", new[]{"Üretildi: {0}", "Crafted: {0}"}},
+            {"t_cabin_up", new[]{"Evin yükseltildi: {0}!", "Home upgraded: {0}!"}},
+            {"t_no_gold", new[]{"Altın yetmiyor", "Not enough gold"}},
+            {"summary_shipped", new[]{"Satış Sandığı geliri: +{0} Altın", "Shipping Crate earnings: +{0} Gold"}},
+            {"summary_sprinkled", new[]{"Fıskiyeler {0} kareyi otomatik suladı.", "Sprinklers auto-watered {0} tiles."}},
 
             {"paused", new[]{"Duraklatıldı", "Paused"}},
             {"resume", new[]{"Devam", "Resume"}},

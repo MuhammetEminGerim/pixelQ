@@ -33,6 +33,13 @@ namespace Filiz
         public int gridSize;
         public CellDelta[] deltas;
         public int wood, stone, fiber, seedCount, cropCount;
+        public int gold, pendingGold, cabinLevel;
+        public bool hasRod, hasTractor;
+        public ItemCount[] extraItems;
+        public ItemCount[] pendingShip;
+        public string[] discoveredIds;
+        public string[] completedQuests;
+        public string[] openedChests;
         public int harvested, built, killed, chopped;
         public float px, pz, yaw;
         public int hpPlayer;
@@ -171,6 +178,8 @@ namespace Filiz
             {
                 version = SaveData.Version, seed = src.seed, day = src.day, hour = src.hour, rotMode = src.rotMode, weather = src.weather,
                 gridSize = Cfg.N, wood = src.wood, stone = src.stone, fiber = src.fiber, seedCount = src.seedCount, cropCount = src.cropCount,
+                gold = src.gold, pendingGold = src.pendingGold, cabinLevel = src.cabinLevel, hasRod = src.hasRod, hasTractor = src.hasTractor,
+                extraItems = src.extraItems, pendingShip = src.pendingShip, discoveredIds = src.discoveredIds, completedQuests = src.completedQuests, openedChests = src.openedChests,
                 harvested = src.harvested, built = src.built, killed = src.killed, chopped = src.chopped,
                 px = src.px, pz = src.pz, yaw = src.yaw, hpPlayer = src.hpPlayer,
                 terrain = new int[n], obj = new int[n], crop = new int[n], hp = new int[n], regrowDay = new int[n], watered = new bool[n]
@@ -201,6 +210,8 @@ namespace Filiz
             {
                 version = SaveData.Version, seed = old.seed, day = old.day, hour = old.hour, rotMode = old.rotMode, weather = old.weather,
                 wood = old.wood, stone = old.stone, fiber = old.fiber, seedCount = old.seedCount, cropCount = old.cropCount,
+                gold = old.gold, pendingGold = old.pendingGold, cabinLevel = old.cabinLevel, hasRod = old.hasRod, hasTractor = old.hasTractor,
+                extraItems = old.extraItems, pendingShip = old.pendingShip, discoveredIds = old.discoveredIds, completedQuests = old.completedQuests, openedChests = old.openedChests,
                 harvested = old.harvested, built = old.built, killed = old.killed, chopped = old.chopped,
                 px = old.px, pz = old.pz, yaw = old.yaw, hpPlayer = old.hpPlayer,
                 terrain = new int[n], obj = new int[n], crop = new int[n], hp = new int[n], regrowDay = new int[n], watered = new bool[n]

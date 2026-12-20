@@ -200,6 +200,33 @@ namespace Filiz
             return clicked;
         }
 
+        public void DrawModalBackdrop(float w, float h, Color c)
+        {
+            Rect r = new Rect(0f, 0f, w, h);
+            DrawTex(r, c);
+            Block(r);
+        }
+
+        public void DrawBox(Rect r, Color bg, Color outlineCol, float outlineW = 2f)
+        {
+            Panel(r, bg);
+            if (outlineW > 0f) Outline(r, outlineCol, outlineW);
+        }
+
+        public void DrawLabel(Rect r, string text, int size, Color col, TextAnchor anchor = TextAnchor.MiddleLeft, bool bold = false)
+        {
+            Lbl(r, text, size, col, anchor, bold);
+        }
+
+        public void DrawIcon(string name, Rect r) { Icon(name, r); }
+
+        public bool DrawBtn(Rect r, string label, int fontSize, Color bg, Color textCol, bool selected = false)
+        {
+            return Btn(r, label, fontSize, bg, textCol, selected);
+        }
+
+        public float MeasureText(string text, int size, bool bold = false) { return TextW(text, size, bold); }
+
         public void ShowToast(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
@@ -267,7 +294,10 @@ namespace Filiz
             switch (g.State)
             {
                 case GameState.Title: DrawTitle(); break;
-                case GameState.Playing: DrawHud(); break;
+                case GameState.Playing:
+                    DrawHud();
+                    if (g.Modal != null && g.Modal.IsOpen) g.Modal.Draw(this, vw, vh);
+                    break;
                 case GameState.Paused: DrawHud(); DrawPause(); break;
                 case GameState.Sleeping: DrawHud(); Lbl(new Rect(0, vh - 220, vw, 50), Loc.T("sleeping"), 28, new Color(1, 0.96f, 0.88f, 0.85f), TextAnchor.MiddleCenter, false, true); break;
                 case GameState.Summary: DrawSummary(); break;
@@ -295,44 +325,34 @@ namespace Filiz
             Lbl(new Rect(0, 84, vw, 176), Loc.T("title"), 150, new Color(1f, 0.93f, 0.74f, 1f), TextAnchor.MiddleCenter, true, true);
             Lbl(new Rect(0, 262, vw, 50), Loc.T("subtitle"), 32, new Color(1f, 0.96f, 0.88f, 0.86f), TextAnchor.MiddleCenter, false, true);
 
-            float cw = 540f, ch = 300f, gap = 40f;
-            float x0 = (vw - (cw * 2f + gap)) * 0.5f;
-            float y0 = 356f;
-            for (int k = 0; k < 2; k++)
+            float cw = 360f, ch = 220f, gap = 28f;
+            float x0 = (vw - (cw * 3f + gap * 2f)) * 0.5f;
+            float y0 = 366f;
+            string[] icons = { "cabin", "fish", "book" };
+            Color[] accs = { ColGreen, ColBlue, ColAccent };
+            for (int k = 0; k < 3; k++)
             {
                 Rect r = new Rect(x0 + k * (cw + gap), y0, cw, ch);
-                bool sel = ModeSel == k;
-                bool hover = r.Contains(VirtualMouse());
-                Color baseBg = k == 0 ? new Color(0.13f, 0.22f, 0.15f, 0.92f) : new Color(0.24f, 0.12f, 0.12f, 0.92f);
-                Color bg = hover ? Color.Lerp(baseBg, Color.white, 0.1f) : baseBg;
-                if (sel) bg = Color.Lerp(baseBg, Color.white, 0.16f);
-                Panel(r, bg);
-                Color acc = k == 0 ? ColGreen : ColRed;
-                if (sel) Outline(r, acc, 4f);
-                bool clicked = GUI.Button(r, GUIContent.none, GUIStyle.none);
-                DrawTex(new Rect(r.x + 36, r.y + 34, 10, 54), acc);
-                Lbl(new Rect(r.x + 62, r.y + 26, cw - 90, 64), Loc.T(k == 0 ? "mode_chill" : "mode_rot"), 46, ColText, TextAnchor.MiddleLeft, true);
-                LblWrap(new Rect(r.x + 38, r.y + 110, cw - 76, 160), Loc.T(k == 0 ? "mode_chill_desc" : "mode_rot_desc"), 25, new Color(1f, 0.96f, 0.88f, 0.86f));
-                // secim noktasi
-                float bx = r.xMax - 54f, by = r.y + 46f;
-                DrawTex(new Rect(bx, by, 26, 26), new Color(0, 0, 0, 0.45f));
-                if (sel) DrawTex(new Rect(bx + 5, by + 5, 16, 16), acc);
-                if (clicked) ModeSel = k;
+                Panel(r, new Color(0.11f, 0.14f, 0.13f, 0.90f));
+                Outline(r, new Color(accs[k].r, accs[k].g, accs[k].b, 0.45f), 2f);
+                Icon(icons[k], new Rect(r.x + 24f, r.y + 24f, 44f, 44f));
+                Lbl(new Rect(r.x + 80f, r.y + 22f, cw - 96f, 48f), Loc.T("title_card_" + (k + 1)), 30, accs[k], TextAnchor.MiddleLeft, true);
+                LblWrap(new Rect(r.x + 24f, r.y + 84f, cw - 48f, 120f), Loc.T("title_card_" + (k + 1) + "_d"), 21, new Color(1f, 0.96f, 0.88f, 0.86f));
             }
 
             if (g.HasSave)
             {
-                Rect sr = new Rect(vw * 0.5f - 230f, 684f, 460f, 86f);
+                Rect sr = new Rect(vw * 0.5f - 230f, 646f, 460f, 86f);
                 if (Btn(sr, Loc.F("continue_day", g.SaveDay), 36, new Color(0.9f, 0.68f, 0.32f, 1f), new Color(0.16f, 0.11f, 0.07f, 1f))) RequestContinue();
-                Rect nr = new Rect(vw * 0.5f - 170f, 784f, 340f, 60f);
+                Rect nr = new Rect(vw * 0.5f - 170f, 748f, 340f, 60f);
                 if (Btn(nr, Loc.T("new_game"), 27, ColPanelLight, ColText)) RequestStart();
-                Lbl(new Rect(0, 856, vw, 34), Loc.T("title_hint_save"), 21, new Color(1f, 0.96f, 0.88f, 0.62f), TextAnchor.MiddleCenter);
+                Lbl(new Rect(0, 822, vw, 34), Loc.T("title_hint_save"), 21, new Color(1f, 0.96f, 0.88f, 0.62f), TextAnchor.MiddleCenter);
             }
             else
             {
-                Rect sr = new Rect(vw * 0.5f - 200f, 706f, 400f, 88f);
+                Rect sr = new Rect(vw * 0.5f - 210f, 666f, 420f, 88f);
                 if (Btn(sr, Loc.T("start"), 38, new Color(0.9f, 0.68f, 0.32f, 1f), new Color(0.16f, 0.11f, 0.07f, 1f))) RequestStart();
-                Lbl(new Rect(0, 806, vw, 36), Loc.T("title_hint"), 22, new Color(1f, 0.96f, 0.88f, 0.62f), TextAnchor.MiddleCenter);
+                Lbl(new Rect(0, 770, vw, 36), Loc.T("title_hint"), 22, new Color(1f, 0.96f, 0.88f, 0.62f), TextAnchor.MiddleCenter);
             }
 
             Lbl(new Rect(0, vh - 134, vw, 34), Loc.T("ctrl_line1"), 22, new Color(1f, 0.96f, 0.88f, 0.72f), TextAnchor.MiddleCenter, false, true);
@@ -351,7 +371,7 @@ namespace Filiz
         public void RequestStart()
         {
             if (g.State != GameState.Title) return;
-            g.NewGame(ModeSel == 1);
+            g.NewGame(false);
         }
 
         public void RequestContinue()
@@ -372,58 +392,33 @@ namespace Filiz
             if (g.Player == null || g.Clock == null) return;
             float m = 26f;
 
-            // sol üst: zaman + hava durumu
-            Rect clock = new Rect(m, m, 350f, 122f);
+            // sol üst: zaman + hava durumu (saf chill HUD — kalp/rot yok)
+            Rect clock = new Rect(m, m, 310f, 118f);
             Panel(clock, ColPanel);
-            Lbl(new Rect(clock.x + 22f, clock.y + 10f, 200f, 44f), Loc.F("day", g.Clock.day), 34, ColText, TextAnchor.MiddleLeft, true);
+            Lbl(new Rect(clock.x + 22f, clock.y + 10f, 200f, 42f), Loc.F("day", g.Clock.day), 34, ColText, TextAnchor.MiddleLeft, true);
             int hh = Mathf.FloorToInt(g.Clock.hour);
             int mm = Mathf.FloorToInt((g.Clock.hour - hh) * 60f);
             string phase = g.Clock.IsNight ? Loc.T("phase_night") : Loc.T("phase_day");
-            string mode = Loc.T(g.RotMode ? "mode_rot" : "mode_chill");
-            Lbl(new Rect(clock.x + 22f, clock.y + 54f, 320f, 28f), string.Format("{0:00}:{1:00}  ·  {2}  ·  {3}", hh, mm, phase, mode), 22, ColDim);
+            Lbl(new Rect(clock.x + 22f, clock.y + 52f, 260f, 28f), string.Format("{0:00}:{1:00}  ·  {2}", hh, mm, phase), 22, ColDim);
             WeatherKind wk = g.Weather != null ? g.Weather.Current : WeatherKind.Sunny;
             string wkey = wk == WeatherKind.Breezy ? "w_breezy" : wk == WeatherKind.Rainy ? "w_rainy" : wk == WeatherKind.Stormy ? "w_stormy" : "w_sunny";
-            Lbl(new Rect(clock.x + 22f, clock.y + 84f, 300f, 30f), Loc.T(wkey), 20, wk == WeatherKind.Stormy ? ColRed : wk == WeatherKind.Rainy ? ColBlue : ColDim);
-            // gün/gece noktasi
+            Lbl(new Rect(clock.x + 22f, clock.y + 82f, 260f, 28f), Loc.T(wkey), 20, wk == WeatherKind.Stormy ? ColRed : wk == WeatherKind.Rainy ? ColBlue : ColDim);
             Color sunCol = g.Clock.IsNight ? new Color(0.6f, 0.72f, 1f, 1f) : new Color(1f, 0.84f, 0.42f, 1f);
-            DrawTex(new Rect(clock.xMax - 44f, clock.y + 24f, 20f, 20f), sunCol);
+            DrawTex(new Rect(clock.xMax - 42f, clock.y + 22f, 20f, 20f), sunCol);
 
-            // kalpler (Rotlu mod)
-            if (g.RotMode)
-            {
-                for (int i = 0; i < Cfg.MaxHp; i++)
-                {
-                    Rect hr = new Rect(m + 4f + i * 36f, clock.yMax + 12f, 30f, 30f);
-                    DrawTex(new Rect(hr.x - 2f, hr.y - 2f, hr.width + 4f, hr.height + 4f), new Color(0.05f, 0.04f, 0.06f, 0.8f));
-                    DrawTex(new Rect(hr.x + 2f, hr.y + 2f, hr.width - 4f, hr.height - 4f), i < g.Player.Hp ? new Color(0.9f, 0.34f, 0.34f, 1f) : new Color(0.28f, 0.2f, 0.22f, 0.9f));
-                }
-            }
-
-            // Dash hazır/bekleme pip'i (kalplerin yanında)
-            if (g.RotMode && g.Combat != null)
-            {
-                float dx = m + 4f + Cfg.MaxHp * 36f + 8f;
-                Rect dp = new Rect(dx, clock.yMax + 14f, 28f, 28f);
-                float ready = g.Combat.DashReady01;
-                DrawTex(new Rect(dp.x - 2f, dp.y - 2f, dp.width + 4f, dp.height + 4f), new Color(0.05f, 0.04f, 0.06f, 0.8f));
-                Color dc = ready > 0.999f ? new Color(0.45f, 0.85f, 1f, 1f) : Color.Lerp(new Color(0.25f, 0.42f, 0.55f, 0.9f), new Color(0.45f, 0.85f, 1f, 1f), ready);
-                DrawTex(new Rect(dp.x + 3f, dp.y + 3f, (dp.width - 6f) * Mathf.Clamp01(ready), dp.height - 6f), dc);
-                Lbl(new Rect(dp.xMax + 8f, clock.yMax + 12f, 96f, 30f), Loc.T("hud_dash"), 16, ready > 0.999f ? ColText : ColDim, TextAnchor.MiddleLeft, false);
-            }
-
-            // sag ust: kaynaklar (pixel ikonlar)
-            string[] resText = { g.Inv.wood.ToString(), g.Inv.stone.ToString(), g.Inv.fiber.ToString(), g.Inv.seed.ToString(), g.Inv.crop.ToString() };
-            string[] resIcons = { "wood", "stone", "fiber", "seed", "crop" };
+            // sag ust: altin + kaynaklar (pixel ikonlar)
+            string[] resText = { g.Inv.gold.ToString(), g.Inv.wood.ToString(), g.Inv.stone.ToString(), g.Inv.fiber.ToString(), g.Inv.seed.ToString(), g.Inv.crop.ToString() };
+            string[] resIcons = { "gold", "wood", "stone", "fiber", "seed", "crop" };
             float totalW = 26f;
-            float[] cw = new float[5];
-            for (int i = 0; i < 5; i++) { cw[i] = 66f + Mathf.Max(24f, resText[i].Length * 19f); totalW += cw[i]; }
+            float[] cw = new float[6];
+            for (int i = 0; i < 6; i++) { cw[i] = 62f + Mathf.Max(26f, resText[i].Length * 18f); totalW += cw[i]; }
             Rect rp = new Rect(vw - m - totalW, m, totalW, 68f);
             Panel(rp, ColPanel);
             float cx = rp.x + 14f;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 6; i++)
             {
-                Icon(resIcons[i], new Rect(cx, rp.y + 13f, 42f, 42f));
-                Lbl(new Rect(cx + 46f, rp.y + 14f, cw[i] - 50f, 40f), resText[i], 28, ColText, TextAnchor.MiddleLeft, true);
+                Icon(resIcons[i], new Rect(cx, rp.y + 13f, 40f, 40f));
+                Lbl(new Rect(cx + 44f, rp.y + 14f, cw[i] - 48f, 40f), resText[i], 27, i == 0 ? ColAccent : ColText, TextAnchor.MiddleLeft, true);
                 cx += cw[i];
             }
 
@@ -529,8 +524,18 @@ namespace Filiz
                 case ObjType.Stump: return Loc.T("h_stump");
                 case ObjType.RockSmall: return Loc.T("h_pebble");
                 case ObjType.Tent: return Loc.T("h_tent");
+                case ObjType.Cabin: return Loc.T("h_cabin");
+                case ObjType.Farmhouse: return Loc.T("h_farmhouse");
                 case ObjType.Campfire: return Loc.T("h_campfire");
                 case ObjType.Workbench: return Loc.T("h_workbench");
+                case ObjType.Crate: return Loc.T("h_crate");
+                case ObjType.Sprinkler: return Loc.T("h_sprinkler");
+                case ObjType.Lantern: return Loc.T("h_lantern");
+                case ObjType.Planter: return Loc.T("h_planter");
+                case ObjType.Bench: return Loc.T("h_bench");
+                case ObjType.Well: return Loc.T("h_well");
+                case ObjType.Pier: return Loc.T("h_pier");
+                case ObjType.CaveEntrance: return Loc.T("h_cave");
                 case ObjType.Fence: return Loc.T("b_0");
             }
             if (grid.crop[i] == 4) return Loc.T("h_crop_ready");
@@ -543,17 +548,18 @@ namespace Filiz
 
         void DrawBuildPanel()
         {
-            float w = 430f, x = vw - 26f - w, y = 250f;
-            float rowH = 84f, rowGap = 10f;
-            float h = 76f + 4f * rowH + 3f * rowGap + 22f;
-            Panel(new Rect(x, y, w, h), new Color(0.07f, 0.065f, 0.09f, 0.9f));
-            Lbl(new Rect(x + 22f, y + 14f, 200f, 44f), Loc.T("build_title"), 32, ColAccent, TextAnchor.MiddleLeft, true);
-            Lbl(new Rect(x + 160f, y + 20f, w - 182f, 36f), Loc.T("build_sub"), 19, ColDim, TextAnchor.MiddleRight);
+            float w = 470f, x = vw - 26f - w, y = 114f;
+            float rowH = 70f, rowGap = 8f;
+            int count = Cfg.BuildMenuCount;
+            float h = 72f + count * rowH + (count - 1) * rowGap + 18f;
+            Panel(new Rect(x, y, w, h), new Color(0.07f, 0.065f, 0.09f, 0.92f));
+            Lbl(new Rect(x + 20f, y + 12f, 240f, 42f), Loc.T("build_title"), 29, ColAccent, TextAnchor.MiddleLeft, true);
+            Lbl(new Rect(x + 220f, y + 18f, w - 240f, 32f), Loc.T("build_sub"), 17, ColDim, TextAnchor.MiddleRight);
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < count; i++)
             {
                 BuildKind k = Cfg.BuildAt(i);
-                Rect r = new Rect(x + 16f, y + 72f + i * (rowH + rowGap), w - 32f, rowH);
+                Rect r = new Rect(x + 14f, y + 66f + i * (rowH + rowGap), w - 28f, rowH);
                 bool sel = g.Player.Build == k;
                 bool hover = r.Contains(VirtualMouse());
                 bool afford = g.Inv.wood >= Cfg.WoodCost(k) && g.Inv.stone >= Cfg.StoneCost(k) && g.Inv.fiber >= Cfg.FiberCost(k);
@@ -561,11 +567,11 @@ namespace Filiz
                 Panel(r, bg);
                 if (sel) Outline(r, ColAccent, 3f);
                 if (GUI.Button(r, GUIContent.none, GUIStyle.none)) g.Player.SetBuild(k);
-                DrawTex(new Rect(r.x + 14f, r.y + 24f, 34f, 34f), new Color(0.04f, 0.04f, 0.06f, 0.5f));
-                Lbl(new Rect(r.x + 14f, r.y + 24f, 34f, 34f), (i + 1).ToString(), 22, ColText, TextAnchor.MiddleCenter, true);
-                Lbl(new Rect(r.x + 62f, r.y + 8f, r.width - 70f, 38f), Loc.T("b_" + i), 28, afford ? ColText : ColDim, TextAnchor.MiddleLeft, true);
-                float cx = r.x + 62f;
-                DrawCostParts(r.y + 46f, ref cx, k);
+                DrawTex(new Rect(r.x + 12f, r.y + 18f, 32f, 32f), new Color(0.04f, 0.04f, 0.06f, 0.5f));
+                Lbl(new Rect(r.x + 12f, r.y + 18f, 32f, 32f), (i + 1).ToString(), 20, ColText, TextAnchor.MiddleCenter, true);
+                Lbl(new Rect(r.x + 56f, r.y + 6f, r.width - 64f, 32f), Loc.T("b_" + i), 23, afford ? ColText : ColDim, TextAnchor.MiddleLeft, true);
+                float cx = r.x + 56f;
+                DrawCostParts(r.y + 38f, ref cx, k);
             }
         }
 
@@ -668,9 +674,14 @@ namespace Filiz
                 Lbl(new Rect(x + 80f, ly, w - 160f, 40f), "•  " + Loc.T("res_crop") + ": +" + g.LastHarvest, 26, ColCrop);
                 ly += 46f;
             }
-            if (g.RotMode)
+            if (g.Economy != null && g.Economy.LastShippedGold > 0)
             {
-                Lbl(new Rect(x + 80f, ly, w - 160f, 40f), "•  " + Loc.F("summary_rot", g.LastKilled), 26, st.killed > 0 ? ColGreen : new Color(1f, 0.96f, 0.88f, 0.75f));
+                Lbl(new Rect(x + 80f, ly, w - 160f, 40f), "•  " + Loc.F("summary_shipped", g.Economy.LastShippedGold), 26, ColAccent, TextAnchor.MiddleLeft, true);
+                ly += 46f;
+            }
+            if (g.LastSprinkled > 0)
+            {
+                Lbl(new Rect(x + 80f, ly, w - 160f, 40f), "•  " + Loc.F("summary_sprinkled", g.LastSprinkled), 25, ColBlue);
                 ly += 46f;
             }
             if (st.grown + st.matured > 0)

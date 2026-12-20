@@ -227,6 +227,7 @@ namespace Filiz
                 c.terrainSnap[si] = now;
                 c.wateredSnap[si] = waterNow;
                 RebuildSurface(c);
+                RefreshCellObjects(c, ix, iz);
             }
             else
             {

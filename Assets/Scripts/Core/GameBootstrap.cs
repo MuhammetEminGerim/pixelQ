@@ -10,7 +10,7 @@ namespace Filiz
     [System.Serializable]
     public class Inventory
     {
-        public int wood, stone, fiber, seed, crop;
+        public int wood, stone, fiber, seed, crop, gold;
     }
 
     public class DayStats
@@ -33,7 +33,9 @@ namespace Filiz
         public bool RotMode;
         public Inventory Inv = new Inventory();
         public DayStats Stats = new DayStats();
-        public int LastHarvest, LastKilled, LastDry;
+        public int LastHarvest, LastKilled, LastDry, LastSprinkled;
+        public int CabinLevel;
+        public bool HasRod, HasTractor;
 
         public Camera Cam;
         public RenderTexture RT;
@@ -51,6 +53,9 @@ namespace Filiz
         public PondFishSystem PondFish;
         public PhysicsDrops Drops;
         public MinimapUI Minimap;
+        public EconomySystem Economy;
+        public CraftingSystem Crafting;
+        public ModalUI Modal;
 
         public const float CamLift = 0.72f;
         public float camDist = Cfg.CamDistDefault;
@@ -121,6 +126,7 @@ namespace Filiz
             Inv.wood = 6;
             Inv.stone = 3;
             Inv.fiber = 2;
+            Inv.gold = 35;
 
             // ---- 3D diorama izometrik-perspektif kamera (duz 3D + pixel doku)
             var camGo = new GameObject("MainCamera");
@@ -178,6 +184,12 @@ namespace Filiz
             PondFish.Init(this);
             Drops = new GameObject("PhysicsDrops").AddComponent<PhysicsDrops>();
             Drops.Init(this);
+            Economy = new EconomySystem();
+            Economy.Init(this);
+            Crafting = new CraftingSystem();
+            Crafting.Init(this);
+            Modal = new ModalUI();
+            Modal.Init(this);
             Sky = null;
 
             Focus = Cfg.CampCenter;
@@ -311,7 +323,7 @@ namespace Filiz
         // ------------------------------------------------------------------ durum geçisleri
         public void StartGame(bool rot)
         {
-            RotMode = rot;
+            RotMode = false; // Pure chill life-sim (zero zombies/Rot)
             State = GameState.Playing;
             Player.inputLock = 0.35f;
             Focus = Player.Pos;
@@ -319,6 +331,29 @@ namespace Filiz
             Audio.Sfx("click");
             Toast(Loc.F("t_day", Clock.day));
             SaveGame(); // yeni oyun eski kaydin üzerine yazar
+        }
+
+        public void UpgradeHome(int level)
+        {
+            if (level <= CabinLevel || Grid == null) return;
+            CabinLevel = level;
+            ObjType target = level >= 2 ? ObjType.Farmhouse : ObjType.Cabin;
+            int hx = Cfg.CampCell.x + 1, hz = Cfg.CampCell.y + 2;
+            for (int iz = Cfg.Border; iz < Cfg.N - Cfg.Border; iz++)
+                for (int ix = Cfg.Border; ix < Cfg.N - Cfg.Border; ix++)
+                {
+                    ObjType o = Grid.obj[Grid.Idx(ix, iz)];
+                    if (o == ObjType.Tent || o == ObjType.Cabin) { hx = ix; hz = iz; goto FoundHome; }
+                }
+            FoundHome:
+            Grid.obj[Grid.Idx(hx, hz)] = target;
+            if (View != null) View.RefreshCell(hx, hz);
+            Vector3 hc = Cfg.CellCenter(hx, hz);
+            Particles.Emit(hc + Vector3.up * 1.1f, Cfg.Hex("ffd868"), 16, 2.2f, 0.7f, 0.09f, 4f, 2.8f);
+            PixelVfxSystem.Play(VfxKind.HarvestSparkle, hc + Vector3.up * 0.9f, Color.white, 1.8f, 0.55f);
+            Sfx("place", 0.95f);
+            Toast(Loc.F("t_cabin_up", Loc.T(level >= 2 ? "r_farmhouse" : "r_cabin")));
+            SaveGame();
         }
 
         public void ResumeGame()
@@ -385,6 +420,13 @@ namespace Filiz
             d.fiber = Inv.fiber;
             d.seedCount = Inv.seed;
             d.cropCount = Inv.crop;
+            d.gold = Inv.gold;
+            d.pendingGold = Economy != null ? Economy.PendingGold : 0;
+            d.cabinLevel = CabinLevel;
+            d.hasRod = HasRod;
+            d.hasTractor = HasTractor;
+            d.extraItems = Economy != null ? Economy.ExportExtra() : null;
+            d.pendingShip = Economy != null ? Economy.ExportCrate() : null;
             d.harvested = Stats.harvested;
             d.built = Stats.built;
             d.killed = Stats.killed;
@@ -437,6 +479,11 @@ namespace Filiz
             Inv.fiber = d.fiber;
             Inv.seed = d.seedCount;
             Inv.crop = d.cropCount;
+            Inv.gold = d.gold;
+            CabinLevel = d.cabinLevel;
+            HasRod = d.hasRod;
+            HasTractor = d.hasTractor;
+            if (Economy != null) Economy.ImportState(d.extraItems, d.pendingShip, d.pendingGold);
             Stats.harvested = d.harvested;
             Stats.built = d.built;
             Stats.killed = d.killed;
@@ -447,7 +494,8 @@ namespace Filiz
             LastDry = 0;
             LastHarvest = 0;
             LastKilled = 0;
-            RotMode = d.rotMode;
+            LastSprinkled = 0;
+            RotMode = false;
             Clock.day = Mathf.Max(1, d.day);
             Clock.SetHour(d.hour);
             View.RebuildAll();
@@ -621,6 +669,8 @@ namespace Filiz
             LastHarvest = Stats.harvested;
             LastKilled = Stats.killed;
             LastDry = r.dry;
+            LastSprinkled = r.sprinkled;
+            if (Economy != null) Economy.ProcessOvernightShipping();
             Stats.harvested = 0;
             Stats.killed = 0;
             for (int k = 0; k < changed.Count; k++)
@@ -780,7 +830,8 @@ namespace Filiz
                 Log("ESC state=" + State);
                 if (State == GameState.Playing)
                 {
-                    if (Player.Build != BuildKind.None) Player.CancelBuild();
+                    if (Modal != null && Modal.IsOpen) Modal.Close();
+                    else if (Player.Build != BuildKind.None) Player.CancelBuild();
                     else
                     {
                         State = GameState.Paused;
@@ -798,8 +849,7 @@ namespace Filiz
 
             if (State == GameState.Playing)
             {
-                Clock.Tick(dt);
-                Zombies.Tick(dt);
+                if (Modal == null || !Modal.IsOpen) Clock.Tick(dt);
                 if (Combat != null) Combat.Tick(dt);
                 if (Vfx != null) Vfx.Tick(dt);
             }
@@ -970,9 +1020,9 @@ namespace Filiz
             Check(ref pass, ref fail, topRay.direction.y < -0.15f && topRay.direction.y > -0.92f,
                 "HD-2D perspective rays aim cleanly at ground (topRayY=" + topRay.direction.y.ToString("0.000") + ")");
 
-            // ---- PixelSprites + Concept-1 SpriteLit Player Card + PhysicsDrops
-            Texture2D[] sprites = { PixelSprites.Player, PixelSprites.Rot, PixelSprites.Trees, PixelSprites.Nature, PixelSprites.Camp, PixelSprites.Flame,
-                PixelSprites.Crops, PixelSprites.Decor, PixelSprites.Tiles, PixelSprites.PathAuto, PixelSprites.WaterAuto, PixelSprites.Shadow };
+            // ---- PixelSprites + Sword-Free Cozy Farmer Card + Homestead Sheet + PhysicsDrops
+            Texture2D[] sprites = { PixelSprites.Player, PixelSprites.Trees, PixelSprites.Nature, PixelSprites.Camp, PixelSprites.Flame,
+                PixelSprites.Crops, PixelSprites.Decor, PixelSprites.Tiles, PixelSprites.PathAuto, PixelSprites.WaterAuto, PixelSprites.Shadow, PixelSprites.Homestead };
             bool sprOk = PixelSprites.AllLoaded;
             for (int si = 0; si < sprites.Length && sprOk; si++)
             {
@@ -980,12 +1030,13 @@ namespace Filiz
                 if (stx == null || stx.filterMode != FilterMode.Point || stx.wrapMode != TextureWrapMode.Clamp || stx.width < 16 || stx.height < 16) sprOk = false;
             }
             Check(ref pass, ref fail, sprOk && PixelTextures.FarmerFace != null && PixelTextures.FarmerFace.filterMode == FilterMode.Point,
-                "PixelSprites + PixelTextures loaded Point+Clamp");
+                "PixelSprites (incl. homestead.png) + PixelTextures loaded Point+Clamp");
             Transform spT = Player.Visual != null ? Player.Visual.Find("PlayerSprite/Sprite") : null;
             Renderer spR = spT != null ? spT.GetComponent<Renderer>() : null;
             bool spriteCardOk = spR != null && spR.sharedMaterial != null && spR.sharedMaterial.shader.name == "Filiz/SpriteLit"
-                && spR.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.TwoSided && PixelSprites.Player.width == 512 && PixelSprites.Player.height == 384 && PhysicsDrops.I != null;
-            Check(ref pass, ref fail, spriteCardOk, "Concept-1 SpriteLit player card (512x384 4x3, TwoSided shadow) + PhysicsDrops ready");
+                && spR.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.TwoSided && PixelSprites.Player.width == 512 && PixelSprites.Player.height == 256
+                && PixelSprites.Homestead != null && PixelSprites.Homestead.width == 512 && PixelSprites.Homestead.height == 256 && PhysicsDrops.I != null;
+            Check(ref pass, ref fail, spriteCardOk, "Sword-free farmer card (512x256 4x2) + homestead sheet + PhysicsDrops ready");
 
             // ---- TASK-04A: acik 256x256 vadi (sifir cliff/ramp engeli) + chunk akis + sprite agac fade
             int waterCount = 0, pondWater = 0;
@@ -1205,35 +1256,44 @@ namespace Filiz
             Check(ref pass, ref fail, Grid.obj[Grid.Idx(pc2.x, pc2.y)] == ObjType.Campfire && Inv.wood == 16 && Inv.stone == 18, "place campfire: costs 4 wood 2 stone");
             Player.CancelBuild();
 
-            // ---- zombi
-            RotMode = true;
-            Clock.SetHour(22f);
-            yield return new WaitForSecondsRealtime(0.15f);
-            int k0 = Stats.killed;
-            Player.SelectTool((int)Tool.Axe);
-            Vector3 zp = Player.Pos + new Vector3(-1.4f, 0f, 0f);
-            Zombies.DebugSpawn(zp);
-            yield return new WaitForSecondsRealtime(0.12f);
-            Vector3[] zpos = new Vector3[4];
-            int zn = Zombies.CopyAlivePositions(zpos);
-            bool hit1 = Zombies.TryHitAt(zn > 0 ? zpos[0] : zp, Player.Pos);
-            yield return new WaitForSecondsRealtime(0.06f);
-            zn = Zombies.CopyAlivePositions(zpos);
-            bool hit2 = Zombies.TryHitAt(zn > 0 ? zpos[0] : zp, Player.Pos);
-            Check(ref pass, ref fail, hit1 && hit2 && Stats.killed == k0 + 1, "axe kills a Rot in 2 hits (h1=" + hit1 + " h2=" + hit2 + " kills=" + (Stats.killed - k0) + ")");
+            // ---- LIFE-01: Pure Chill Mode + Gold Economy + Shipping Crate + Workbench + Sprinkler + Cabin Upgrade
+            Check(ref pass, ref fail, !RotMode && Economy != null && Crafting != null && Modal != null,
+                "Pure chill life-sim active (RotMode=false) + Economy/Crafting/Modal ready");
+            int gold0 = Inv.gold;
+            Inv.crop += 3;
+            int shipEarn = Economy.ShipItem("crop", 2);
+            int sellEarn = Economy.SellNow("crop", 1);
+            bool econShipOk = shipEarn == 32 && Economy.PendingGold == 32 && sellEarn == 16 && Inv.gold == gold0 + 16;
+            Check(ref pass, ref fail, econShipOk, "Shipping Crate queues overnight gold & SellNow pays immediately (ship=" + shipEarn + " sell=" + sellEarn + ")");
 
-            yield return new WaitForSecondsRealtime(0.8f);
-            Player.Hp = Cfg.MaxHp;
-            Player.Invuln = 0f;
-            int hp0 = Player.Hp;
-            Zombies.DebugSpawn(Player.Pos + new Vector3(0f, 0f, -2.4f));
-            yield return new WaitForSecondsRealtime(3.4f);
-            Check(ref pass, ref fail, Player.Hp < hp0, "Rot reaches and hits player (hp " + hp0 + " -> " + Player.Hp + ")");
+            // Sprinkler 3x3 overnight auto-watering + overnight crate payout
+            Vector2Int spC = new Vector2Int(camp.x + 3, camp.y + 3);
+            Vector2Int spCrop = new Vector2Int(camp.x + 4, camp.y + 3);
+            int spIdx = Grid.Idx(spC.x, spC.y), spCropIdx = Grid.Idx(spCrop.x, spCrop.y);
+            Grid.obj[spIdx] = ObjType.Sprinkler; Grid.terrain[spIdx] = Terrain.Grass;
+            Grid.obj[spCropIdx] = ObjType.None; Grid.terrain[spCropIdx] = Terrain.Tilled; Grid.crop[spCropIdx] = 1; Grid.watered[spCropIdx] = false;
+            int gBeforeSleep = Inv.gold;
+            Clock.SleepToMorning();
+            Check(ref pass, ref fail, Inv.gold == gBeforeSleep + 32 && Economy.LastShippedGold == 32 && Economy.PendingGold == 0,
+                "Overnight sleep pays out Shipping Crate gold (" + Economy.LastShippedGold + ")");
+            Check(ref pass, ref fail, Grid.watered[spCropIdx] && LastSprinkled >= 1,
+                "Sprinkler automatically waters surrounding 3x3 tilled tile overnight (sprinkled=" + LastSprinkled + ")");
+            Grid.obj[spIdx] = ObjType.None; Grid.terrain[spCropIdx] = Terrain.Grass; Grid.crop[spCropIdx] = 0; Grid.watered[spCropIdx] = false;
+            View.RefreshCell(spC.x, spC.y); View.RefreshCell(spCrop.x, spCrop.y);
 
-            // ---- TASK-02: savas çekirdeği (dash, cleave, hit-stop, shake, zoom)
-            Check(ref pass, ref fail, Combat != null && Combat.Numbers != null, "CombatSystem + DamageNumbers initialized");
+            // Workbench Crafting: SeedPack + Cabin Upgrade (Tent -> Cabin)
+            Inv.wood = 40; Inv.stone = 30; Inv.fiber = 20; Inv.gold = 100;
+            int sdBefore = Inv.seed;
+            bool seedCraft = Crafting.Craft(CraftingSystem.Recipes[3]);
+            bool cabinCraft = Crafting.Craft(CraftingSystem.Recipes[0]);
+            bool foundCabin = false;
+            for (int iz = Cfg.Border; iz < Cfg.N - Cfg.Border && !foundCabin; iz++)
+                for (int ix = Cfg.Border; ix < Cfg.N - Cfg.Border && !foundCabin; ix++)
+                    if (Grid.obj[Grid.Idx(ix, iz)] == ObjType.Cabin) foundCabin = true;
+            Check(ref pass, ref fail, seedCraft && Inv.seed == sdBefore + 4 && cabinCraft && CabinLevel == 1 && foundCabin,
+                "Workbench crafts SeedPack (+4) & upgrades Tent -> Wooden Cabin (lvl=" + CabinLevel + ")");
 
-            // dash: koridoru temizle, -z yönünde güvenli atılma
+            // dash: koridoru temizle, -z yönünde güvenli hızlı adım (Space)
             Player.Teleport(CampSpawnPoint());
             for (int dz = 1; dz <= 4; dz++)
             {
@@ -1245,32 +1305,20 @@ namespace Filiz
             Player.Yaw = 180f;
             Vector3 dashFrom = Player.Pos;
             bool dashed = Combat.TryDash(Quaternion.Euler(0f, Player.Yaw, 0f) * Vector3.forward);
-            bool dashInvuln = Player.Invuln > 0f;
             bool dashCd = Combat.DashCooldown > 0f;
             float dashWait = 0f;
             while (dashWait < 0.25f) { dashWait += Time.deltaTime; yield return null; }
             float dashMoved = Vector3.Distance(Player.Pos, dashFrom);
-            Check(ref pass, ref fail, dashed && dashInvuln && dashCd && dashMoved > 2.2f,
-                "TryDash moves player safely + invuln + cooldown (moved=" + dashMoved.ToString("0.0") + " invuln=" + dashInvuln + " cd=" + dashCd + ")");
+            Check(ref pass, ref fail, dashed && dashCd && dashMoved > 2.2f,
+                "TryDash moves player safely + cooldown (moved=" + dashMoved.ToString("0.0") + " cd=" + dashCd + ")");
 
-            // cleave: 3 Rot, tek yay vuruşu çoğuna vurur + hasar sayilari
-            Player.Teleport(CampSpawnPoint());
-            Player.Hp = Cfg.MaxHp;
-            Player.Invuln = 0f;
-            Player.Yaw = 45f;
-            Vector3 fwd = Quaternion.Euler(0f, Player.Yaw, 0f) * Vector3.forward;
-            for (int zi = 0; zi < 3; zi++)
-            {
-                Vector3 off = Quaternion.Euler(0f, (zi - 1) * 40f, 0f) * fwd * 1.5f;
-                Zombies.DebugSpawn(Player.Pos + off);
-            }
-            yield return new WaitForSecondsRealtime(0.12f);
-            Player.SelectTool((int)Tool.Axe);
-            int dn0 = Combat.Numbers.Count;
-            int cleaveHits = Combat.CleaveAttack(Player.Pos + fwd * 1.5f);
-            yield return new WaitForSecondsRealtime(0.05f);
-            Check(ref pass, ref fail, cleaveHits >= 2 && Combat.Numbers.Count > dn0,
-                "CleaveAttack hits multiple Rots + spawns damage numbers (hits=" + cleaveHits + " numbers=" + (Combat.Numbers.Count - dn0) + ")");
+            // ModalUI open/close roundtrip check
+            Modal.Open(ModalKind.Workbench);
+            bool mOpen = Modal.IsOpen && Modal.Active == ModalKind.Workbench;
+            Modal.Open(ModalKind.Crate);
+            bool mSwitch = Modal.IsOpen && Modal.Active == ModalKind.Crate;
+            Modal.Close();
+            Check(ref pass, ref fail, mOpen && mSwitch && !Modal.IsOpen, "ModalUI opens Workbench/Crate & closes cleanly");
 
             // hit-stop + shake sıfıra sönümlenmeli
             Combat.TriggerHitStop();
@@ -1359,11 +1407,10 @@ namespace Filiz
             int ui = Grid.Idx(uc.x, uc.y);
             Grid.obj[ui] = ObjType.None; Grid.terrain[ui] = Terrain.Tilled; Grid.crop[ui] = 2; Grid.watered[ui] = true; Grid.regrowDay[ui] = 0;
             View.RefreshCell(uc.x, uc.y);
-            Inv.wood = 7; Inv.seed = 3; Inv.stone = 4; Inv.fiber = 5; Inv.crop = 6;
-            Stats.built = 2; Stats.harvested = 3; Stats.killed = 1; Stats.chopped = 4;
+            Inv.wood = 7; Inv.seed = 3; Inv.stone = 4; Inv.fiber = 5; Inv.crop = 6; Inv.gold = 245; CabinLevel = 1;
+            Stats.built = 2; Stats.harvested = 3; Stats.killed = 0; Stats.chopped = 4;
             Clock.day = 5; Clock.SetHour(14.25f);
-            RotMode = true;
-            Player.Hp = 3;
+            RotMode = false;
             if (Weather != null) Weather.SetWeather(WeatherKind.Rainy, true);
             bool saved = SaveGame();
             string rawSave = File.Exists(SaveSystem.SavePath) ? File.ReadAllText(SaveSystem.SavePath) : "";
@@ -1371,15 +1418,16 @@ namespace Filiz
             bool deltaSmall = rawData != null && (rawData.terrain == null || rawData.terrain.Length == 0) && rawData.deltas != null && rawData.deltas.Length > 0 && rawData.deltas.Length < 400 && rawSave.Length < 12000;
             // boz
             Grid.terrain[ui] = Terrain.Grass; Grid.crop[ui] = 0; Grid.watered[ui] = false; View.RefreshCell(uc.x, uc.y);
-            Inv.wood = 0; Inv.seed = 0; Inv.crop = 0; Clock.day = 1; Clock.SetHour(9f); RotMode = false; Player.Hp = 5;
+            Inv.wood = 0; Inv.seed = 0; Inv.crop = 0; Inv.gold = 0; CabinLevel = 0; Clock.day = 1; Clock.SetHour(9f);
             SaveData ld = SaveSystem.Load();
             LoadFromSave(ld);
             Check(ref pass, ref fail, saved && ld != null && Grid.terrain[ui] == Terrain.Tilled && Grid.crop[ui] == 2 && Grid.watered[ui]
-                && Inv.wood == 7 && Inv.seed == 3 && Inv.stone == 4 && Inv.fiber == 5 && Inv.crop == 6, "save/load restores grid & inventory");
+                && Inv.wood == 7 && Inv.seed == 3 && Inv.stone == 4 && Inv.fiber == 5 && Inv.crop == 6 && Inv.gold == 245 && CabinLevel == 1,
+                "save/load restores grid, inventory, gold & cabinLevel");
             Check(ref pass, ref fail, ld != null && ld.weather == (int)WeatherKind.Rainy && Weather != null && Weather.Current == WeatherKind.Rainy, "save/load preserves weather");
             if (Weather != null) Weather.SetWeather(WeatherKind.Sunny, true);
             Check(ref pass, ref fail, deltaSmall, "v2 save is delta-only & compact (bytes=" + rawSave.Length + " deltas=" + (rawData != null && rawData.deltas != null ? rawData.deltas.Length : -1) + ")");
-            Check(ref pass, ref fail, Clock.day == 5 && Mathf.Abs(Clock.hour - 14.25f) < 0.01f && RotMode && Player.Hp == 3 && Stats.built == 2 && Stats.harvested == 3 && State == GameState.Playing, "save/load restores clock, mode, hp, stats");
+            Check(ref pass, ref fail, Clock.day == 5 && Mathf.Abs(Clock.hour - 14.25f) < 0.01f && !RotMode && Stats.built == 2 && Stats.harvested == 3 && State == GameState.Playing, "save/load restores clock, chill mode & stats");
             Check(ref pass, ref fail, View.HasCropVisual(uc.x, uc.y), "save/load rebuilds crop visuals");
             Settings.music = 0.33f; Settings.sfx = 0.44f; Settings.fullscreen = true; Settings.retroPixel = true; Loc.Cur = Lang.EN;
             SaveSettings();
@@ -1540,53 +1588,30 @@ namespace Filiz
             yield return new WaitForSecondsRealtime(1.2f);
             yield return Shot("05_night.png");
 
-            // Rotlu mod: gece zombileri + aktif savas anı (slash arc + hasar sayilari)
-            RotMode = true;
-            Player.Hp = Cfg.MaxHp;
-            Player.SelectTool(4);
-            Clock.SetHour(22f);
-            Vector3 battlePos = CampSpawnPoint();
-            bool foundBattle = false;
-            for (int rr = 4; rr <= 9 && !foundBattle; rr++)
-            {
-                for (int k = 0; k < 8 && !foundBattle; k++)
-                {
-                    int dx = rr, dz = -rr;
-                    if (k == 1) { dx = rr; dz = 0; }
-                    else if (k == 2) { dx = 0; dz = -rr; }
-                    else if (k == 3) { dx = rr; dz = rr; }
-                    else if (k == 4) { dx = -rr; dz = -rr; }
-                    else if (k == 5) { dx = -rr; dz = 0; }
-                    else if (k == 6) { dx = 0; dz = rr; }
-                    else if (k == 7) { dx = -rr; dz = rr; }
-                    int bx = Cfg.CampCell.x + dx, bz = Cfg.CampCell.y + dz;
-                    if (!Grid.InPlay(bx, bz)) continue;
-                    Vector3 cand = Cfg.CellCenter(bx, bz);
-                    if (!Grid.CanStand(cand) || Grid.obj[Grid.Idx(bx, bz)] != ObjType.None) continue;
-                    bool clear = true;
-                    for (int q = 0; q < 4 && clear; q++)
-                    {
-                        int cx = bx + (q == 0 ? 1 : q == 1 ? -1 : 0), cz = bz + (q == 2 ? 1 : q == 3 ? -1 : 0);
-                        if (!Grid.InPlay(cx, cz) || Grid.obj[Grid.Idx(cx, cz)] != ObjType.None || !Grid.CanStand(Cfg.CellCenter(cx, cz))) clear = false;
-                    }
-                    if (!clear) continue;
-                    battlePos = cand;
-                    foundBattle = true;
-                }
-            }
-            Player.Teleport(battlePos);
-            Player.Yaw = 45f;
-            Vector3 fwd = Quaternion.Euler(0f, Player.Yaw, 0f) * Vector3.forward;
-            Zombies.DebugSpawn(Player.Pos + fwd * 1.5f + new Vector3(0.7f, 0f, -0.4f));
-            Zombies.DebugSpawn(Player.Pos + fwd * 1.7f + new Vector3(-0.7f, 0f, 0.4f));
-            Zombies.DebugSpawn(Player.Pos + fwd * 2.0f);
-            yield return new WaitForSecondsRealtime(0.7f);
-            if (Combat != null) Combat.CleaveAttack(Player.Pos + fwd * 1.7f);
-            yield return new WaitForSecondsRealtime(0.06f);
-            yield return Shot("06_rot.png");
+            // LIFE-01: Gelismis huzurlu ciftlik (Ahsap Kulube + Fiskiye + Cicek Saksisi + Bank + Kuyu + Tezgah/Sandik menuleri)
+            Clock.SetHour(16.2f);
+            UpgradeHome(1);
+            AutoPlace(camp.x - 1, camp.y - 1, ObjType.Sprinkler);
+            AutoPlace(camp.x + 1, camp.y - 2, ObjType.Planter);
+            AutoPlace(camp.x + 3, camp.y + 2, ObjType.Bench);
+            AutoPlace(camp.x + 5, camp.y - 1, ObjType.Well);
+            Inv.gold = 125;
+            Player.Teleport(CampSpawnPoint());
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("06_homestead.png");
+
+            // Tezgah & Satis Sandigi modallari
+            Modal.Open(ModalKind.Workbench);
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return Shot("15_workbench.png");
+            Economy.ShipItem("crop", 2);
+            Modal.Open(ModalKind.Crate);
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return Shot("16_crate.png");
+            Modal.Close();
 
             // insa modu
-            Player.SetBuild(BuildKind.Fence);
+            Player.SetBuild(BuildKind.Sprinkler);
             Player.AutoHover = true;
             Player.AutoHoverCell = new Vector2Int(camp.x - 2, camp.y + 2);
             yield return new WaitForSecondsRealtime(0.7f);
@@ -1594,9 +1619,7 @@ namespace Filiz
 
             Player.CancelBuild();
             Player.AutoHover = false;
-            RotMode = false;
             Stats.harvested = 4;
-            Stats.killed = 2;
             BeginSleep();
             yield return new WaitForSecondsRealtime(1.6f);
             yield return Shot("08_summary.png");

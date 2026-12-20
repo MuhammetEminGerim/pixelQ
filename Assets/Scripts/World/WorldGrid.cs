@@ -5,7 +5,7 @@ namespace Filiz
 {
     public struct DayResult
     {
-        public int grown, matured, dry, regrown;
+        public int grown, matured, dry, regrown, sprinkled;
     }
 
     public class WorldGrid
@@ -35,10 +35,13 @@ namespace Filiz
             if (!InPlay(ix, iz)) return true;
             if (WorldBiomes.IsMonolithCell(ix, iz)) return true;
             int i = Idx(ix, iz);
+            if (obj[i] == ObjType.Pier) return false;
             if (terrain[i] == Terrain.Water) return true;
             ObjType o = obj[i];
             return o == ObjType.Tree || o == ObjType.Rock || o == ObjType.Fence || o == ObjType.Campfire || o == ObjType.Tent
-                || o == ObjType.Workbench || o == ObjType.Lantern || o == ObjType.Crate;
+                || o == ObjType.Workbench || o == ObjType.Lantern || o == ObjType.Crate || o == ObjType.Sprinkler
+                || o == ObjType.Cabin || o == ObjType.Farmhouse || o == ObjType.Planter || o == ObjType.Bench
+                || o == ObjType.Well || o == ObjType.CaveEntrance;
         }
 
         public bool IsSolidAt(Vector3 p)
@@ -49,7 +52,9 @@ namespace Filiz
 
         bool IsWaterTile(int ix, int iz)
         {
-            return InBounds(ix, iz) && terrain[Idx(ix, iz)] == Terrain.Water;
+            if (!InBounds(ix, iz)) return false;
+            int idx = Idx(ix, iz);
+            return terrain[idx] == Terrain.Water && obj[idx] != ObjType.Pier;
         }
 
         /// <summary>Matches the actual blue water interior inside dual-grid rounded shorelines (leaves sandy rim walkable).</summary>
@@ -104,12 +109,19 @@ namespace Filiz
             switch (o)
             {
                 case ObjType.Tree: return lx < 0.24f && lz < 0.20f;
-                case ObjType.Lantern: return lx < 0.20f && lz < 0.18f;
+                case ObjType.Lantern:
+                case ObjType.Sprinkler: return lx < 0.20f && lz < 0.18f;
                 case ObjType.Rock:
                 case ObjType.Crate:
-                case ObjType.Campfire: return lx < 0.34f && lz < 0.28f;
+                case ObjType.Campfire:
+                case ObjType.Planter:
+                case ObjType.Bench: return lx < 0.34f && lz < 0.28f;
                 case ObjType.Fence: return lx < 0.44f && lz < 0.28f;
+                case ObjType.Well: return lx < 0.40f && lz < 0.34f;
                 case ObjType.Tent:
+                case ObjType.Cabin:
+                case ObjType.Farmhouse:
+                case ObjType.CaveEntrance:
                 case ObjType.Workbench: return lx < 0.46f && lz < 0.42f;
                 default: return false;
             }
@@ -203,6 +215,25 @@ namespace Filiz
                 }
                 if (ch) changed.Add(i);
             }
+            // LIFE-01: Sprinklers automatically water all surrounding 3x3 tilled tiles every morning!
+            for (int iz = Cfg.Border; iz < N - Cfg.Border; iz++)
+                for (int ix = Cfg.Border; ix < N - Cfg.Border; ix++)
+                {
+                    if (obj[Idx(ix, iz)] != ObjType.Sprinkler) continue;
+                    for (int dz = -1; dz <= 1; dz++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = ix + dx, nz = iz + dz;
+                            if (!InPlay(nx, nz)) continue;
+                            int ni = Idx(nx, nz);
+                            if (terrain[ni] == Terrain.Tilled && !watered[ni])
+                            {
+                                watered[ni] = true;
+                                res.sprinkled++;
+                                if (!changed.Contains(ni)) changed.Add(ni);
+                            }
+                        }
+                }
             return res;
         }
     }

@@ -13,6 +13,13 @@ namespace Filiz
                 case BuildKind.Campfire: return ObjType.Campfire;
                 case BuildKind.Tent: return ObjType.Tent;
                 case BuildKind.Workbench: return ObjType.Workbench;
+                case BuildKind.Sprinkler: return ObjType.Sprinkler;
+                case BuildKind.Lantern: return ObjType.Lantern;
+                case BuildKind.Planter: return ObjType.Planter;
+                case BuildKind.Bench: return ObjType.Bench;
+                case BuildKind.Well: return ObjType.Well;
+                case BuildKind.Crate: return ObjType.Crate;
+                case BuildKind.Pier: return ObjType.Pier;
                 default: return ObjType.None;
             }
         }
@@ -39,6 +46,14 @@ namespace Filiz
                 case ObjType.Workbench: go = Card("Workbench", PixelSprites.Camp, 2, 0, 4, 2, 2.05f, 1.90f); break;
                 case ObjType.Lantern: go = Card("Lantern", PixelSprites.Camp, 0, 1, 4, 2, 1.15f, 1.35f); break;
                 case ObjType.Crate: go = Card("Crate", PixelSprites.Camp, 3, 0, 4, 2, 1.25f, 1.20f); break;
+                case ObjType.Cabin: go = Card("Cabin", PixelSprites.Homestead, 0, 0, 4, 2, 3.15f, 3.05f); break;
+                case ObjType.Farmhouse: go = Card("Farmhouse", PixelSprites.Homestead, 1, 0, 4, 2, 3.55f, 3.35f); break;
+                case ObjType.Sprinkler: go = Card("Sprinkler", PixelSprites.Homestead, 2, 0, 4, 2, 1.12f, 1.12f); break;
+                case ObjType.Planter: go = Card("Planter", PixelSprites.Homestead, 3, 0, 4, 2, 1.28f, 1.12f); break;
+                case ObjType.Bench: go = Card("Bench", PixelSprites.Homestead, 0, 1, 4, 2, 1.48f, 1.22f); break;
+                case ObjType.Well: go = Card("Well", PixelSprites.Homestead, 1, 1, 4, 2, 1.75f, 1.95f); break;
+                case ObjType.Pier: go = PixelSprites.CreateFlatCard("Pier", null, PixelSprites.Homestead, 2, 1, 4, 2, 1.25f, 1.25f, true, 0f); break;
+                case ObjType.CaveEntrance: go = Card("CaveEntrance", PixelSprites.Homestead, 3, 1, 4, 2, 3.25f, 3.05f); break;
                 default: return null;
             }
             if (go != null) go.name = type.ToString();

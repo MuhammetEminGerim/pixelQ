@@ -357,6 +357,29 @@
 
 ## Phase 4 — Polish & Juice
 
-### [PENDING] TASK-08: Enemy Variety, Mini-Boss Moon Event & UI Visual Overhaul
-- Add 3 distinct Rot archetypes (Shambler, Leaper, Spore-Spitter) + periodic Blood/Amber Moon night challenge with big rare loot.
-- Polish HUD typography, icons, animations, and music transitions.
+---
+
+## Phase 5 — Pure Chill Life-Sim & Exploration Pivot (*Stardew Valley × Minecraft*)
+*(Rot/Combat snapshot archived on branch `backup/filiz-rot-action` and tag `v-backup-rot-action`.)*
+
+### [DONE] LIFE-01: Pure Chill Pivot, Sword-Free Farmer, Gold Economy, Shipping Crate & Workbench Crafting
+- Remove Rot/Zombie/Combat/HP clutter from live gameplay; replace sword-holding farmer sprites with calm sword-free cozy farmer sprites.
+- Add `EconomySystem.cs` (Gold currency, item price catalog, Shipping Crate overnight payout + instant sell), `CraftingSystem.cs` (Sprinklers, Cabin upgrade, Lantern, Planter, Bench, Crate, Seed Packs), and `ModalUI.cs`.
+- Add working `ObjType.Sprinkler` (3×3 auto-water each morning) and `ObjType.Cabin` (upgrades starter Tent into a cozy Wooden Cabin).
+
+### [PENDING] LIFE-02: Homestead Decoration, Build Expansion & 3 Living Valley NPCs
+- Add `homestead.png` sprite sheet (Cabin, Farmhouse, Sprinkler, Planter, Bench, Well, Pier, Cave Entrance) and expand Build menu cleanly.
+- Add `NpcSystem.cs` & `NpcDialogUI.cs` with 3 cozy NPCs (Merchant/Carpenter Kerem, Lake Fisherman Deniz, Cave Explorer Mira) with dialogue, seed/blueprint shop, and milestone requests.
+
+### [PENDING] LIFE-03: Pond Fishing Minigame, Multi-Crop Farming (5 Crops) & Collection Book
+- Add `FishingSystem.cs` & `FishingUI.cs` integrated with `PondFishSystem` ripples/fish spots, 6 weather/time fish species, and chill timing reel bar.
+- Expand farming to 5 distinct crops (Pumpkin, Carrot, Strawberry, Corn, Moonflower) with custom pixel sprites and seed selection.
+- Add `CollectionSystem.cs` & `CollectionUI.cs` (`C` key) tracking 22 discoveries with permanent chill passive bonuses.
+
+### [PENDING] LIFE-04: Explorable Crystal Cave (Mine) & Hidden Valley Secrets
+- Add `CaveSystem.cs`: enterable Crystal Cave in the Rocky Highland with glowing crystal chamber, mineable Copper/Iron/Gold/Amethyst/Fossil nodes, and exit ladder back to the valley.
+- Add 4 discoverable hidden treasure chests / relic spots across the valley biomes.
+
+### [PENDING] LIFE-05: Drivable Farm Tractor (3×1 Plow / Seeder / Harvester) & Final Polish
+- Add `TractorSystem.cs` with custom pixel-art tractor sprite, mount/dismount (`E`), smooth driving, exhaust particles, and 3 switchable `3×1` farm attachments (`1/2/3`).
+- Synthesize new chill audio SFX (coin chime, fish catch, craft hammer, discovery chime, tractor purr), verify all saves/tests/screenshots, and push to `origin`.
