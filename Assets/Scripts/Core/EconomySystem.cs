@@ -104,6 +104,19 @@ namespace Filiz
             }
         }
 
+        public static readonly string[] CropItemIds = { "crop", "carrot", "strawberry", "corn", "moonflower" };
+        public static readonly string[] SeedItemIds = { "seed", "seed_carrot", "seed_strawberry", "seed_corn", "seed_moonflower" };
+
+        public static string CropIdOf(int cropType) { return CropItemIds[Mathf.Clamp(cropType, 0, CropItemIds.Length - 1)]; }
+        public static string SeedIdOf(int cropType) { return SeedItemIds[Mathf.Clamp(cropType, 0, SeedItemIds.Length - 1)]; }
+
+        public int TotalSeedCount()
+        {
+            int sum = 0;
+            for (int i = 0; i < SeedItemIds.Length; i++) sum += GetCount(SeedItemIds[i]);
+            return sum;
+        }
+
         public void AddItem(string id, int delta)
         {
             if (g == null || string.IsNullOrEmpty(id) || delta == 0) return;
@@ -120,6 +133,7 @@ namespace Filiz
                     if (next == 0) extraBag.Remove(id); else extraBag[id] = next;
                     break;
             }
+            if (delta > 0 && g.Collection != null) g.Collection.Discover(id);
         }
 
         public void AddGold(int amount)

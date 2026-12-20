@@ -57,6 +57,7 @@ namespace Filiz
             if (Active == ModalKind.Crate) DrawCrate(ui, vw, vh);
             else if (Active == ModalKind.Workbench) DrawWorkbench(ui, vw, vh);
             else if (Active == ModalKind.Npc) NpcDialogUI.Draw(g, ui, vw, vh, ref scrollY);
+            else if (Active == ModalKind.Collection) CollectionUI.Draw(g, ui, vw, vh, ref scrollY);
         }
 
         void DrawCrate(GameUI ui, float vw, float vh)

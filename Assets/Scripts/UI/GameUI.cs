@@ -434,6 +434,15 @@ namespace Filiz
             float slot = 108f, sgap = 12f;
             float hbW = 5f * slot + 4f * sgap;
             float hbx = (vw - hbW) * 0.5f, hby = vh - m - slot;
+            if (g.Player.SelectedTool == (int)Tool.Seed && g.Player.Build == BuildKind.None && g.Economy != null)
+            {
+                int st = g.Player.SelectedSeed;
+                string cName = g.Economy.ItemName(EconomySystem.CropIdOf(st));
+                int sCnt = g.Economy.GetCount(EconomySystem.SeedIdOf(st));
+                Rect sp = new Rect(vw * 0.5f - 210f, hby - 44f, 420f, 36f);
+                if (Btn(sp, Loc.F("seed_pill", cName, sCnt), 18, ColPanelLight, ColAccent)) g.Player.CycleSeed();
+            }
+            if (g.Fishing != null && g.Fishing.IsFishing) g.Fishing.DrawUI(this, vw, vh);
             for (int i = 0; i < 5; i++)
             {
                 Rect r = new Rect(hbx + i * (slot + sgap), hby, slot, slot);
@@ -481,6 +490,9 @@ namespace Filiz
             g.Minimap.DrawContent(map, g);
             Rect camBtn = new Rect(frame.x, frame.yMax + 8f, size, 38f);
             if (Btn(camBtn, Loc.T("cam_btn"), 19, ColPanelLight, ColText)) g.CycleCameraZoom();
+            Rect colBtn = new Rect(frame.x, camBtn.yMax + 6f, size, 38f);
+            if (Btn(colBtn, Loc.T("col_btn"), 19, new Color(0.20f, 0.24f, 0.18f, 0.92f), ColAccent))
+                if (g.Modal != null) g.Modal.Open(ModalKind.Collection);
         }
 
         string ToolIcon(int i)
@@ -548,10 +560,14 @@ namespace Filiz
                 case ObjType.CaveEntrance: return Loc.T("h_cave");
                 case ObjType.Fence: return Loc.T("b_0");
             }
-            if (grid.crop[i] == 4) return Loc.T("h_crop_ready");
-            if (grid.crop[i] >= 1) return Loc.F(grid.watered[i] ? "h_crop_water" : "h_crop_dry", grid.crop[i]);
+            if (grid.crop[i] >= 1)
+            {
+                string cn = g.Economy != null ? g.Economy.ItemName(EconomySystem.CropIdOf(grid.cropType[i])) : Loc.T("res_crop");
+                if (grid.crop[i] == 4) return Loc.F("h_crop_any_ready", cn);
+                return Loc.F(grid.watered[i] ? "h_crop_any_w" : "h_crop_any_d", cn, grid.crop[i]);
+            }
             if (grid.terrain[i] == Terrain.Tilled) return Loc.T(grid.watered[i] ? "h_tilled_water" : "h_tilled");
-            if (grid.terrain[i] == Terrain.Water) return Loc.T("h_water");
+            if (grid.terrain[i] == Terrain.Water) return Loc.T(g.HasRod ? "h_water_fish" : "h_water");
             if (grid.terrain[i] == Terrain.Path) return Loc.T("h_path");
             return Loc.T("h_grass");
         }

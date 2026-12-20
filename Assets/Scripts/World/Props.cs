@@ -96,10 +96,21 @@ namespace Filiz
             return Card("Rock", PixelSprites.Nature, 2 + (s % 2), 0, 4, 2, 1.22f, 1.15f);
         }
 
-        public static GameObject CreateCrop(int stage)
+        public static GameObject CreateCrop(int stage, int cropType = 0)
         {
+            if (stage >= 4 && cropType >= 1 && cropType <= 4 && PixelSprites.CropsMulti != null)
+            {
+                float sz = cropType == 3 ? 1.32f : 1.18f; // Corn grows taller!
+                return PixelSprites.CreateCard("CropM" + cropType, null, PixelSprites.CropsMulti, cropType - 1, 0, 4, 2, sz, sz, true, true, 0.55f, true);
+            }
             int col = Mathf.Clamp(stage - 1, 0, 3);
-            return PixelSprites.CreateCard("Crop" + stage, null, PixelSprites.Crops, col, 0, 4, 1, 1.16f, 1.16f, true, true, 0.55f, true);
+            var go = PixelSprites.CreateCard("Crop" + stage, null, PixelSprites.Crops, col, 0, 4, 1, 1.16f, 1.16f, true, true, 0.55f, true);
+            if (cropType == 4 && stage >= 2)
+            {
+                Transform sp = go.transform.Find("Sprite");
+                if (sp != null) PixelSprites.SetCell(sp.GetComponent<Renderer>(), col, 0, 4, 1, false, Cfg.Hex("c4f4f8"));
+            }
+            return go;
         }
     }
 }

@@ -12,6 +12,7 @@ namespace Filiz
         public Vector3 Pos;
         public float Yaw = -140f;
         public int SelectedTool = 0;
+        public int SelectedSeed = 0;
         public BuildKind Build = BuildKind.None;
         public Vector2Int HoverCell;
         public Vector3 HoverPoint;
@@ -130,7 +131,8 @@ namespace Filiz
             float dt = Time.deltaTime;
             bool playing = Game != null && Game.State == GameState.Playing;
             bool modalOpen = playing && Game.Modal != null && Game.Modal.IsOpen;
-            if (!playing || modalOpen)
+            bool fishing = playing && Game.Fishing != null && Game.Fishing.IsFishing;
+            if (!playing || modalOpen || fishing)
             {
                 moving = false;
                 if (frame != null && frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
@@ -192,7 +194,8 @@ namespace Filiz
             if (hasInput)
             {
                 Vector3 mv = InputToWorld(inp);
-                float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? Cfg.SprintSpeed : Cfg.WalkSpeed;
+                float spdMul = Game.Collection != null ? Game.Collection.SpeedMultiplier : 1f;
+                float speed = ((Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? Cfg.SprintSpeed : Cfg.WalkSpeed) * spdMul;
                 Vector3 delta = mv * speed * dt;
                 TryMove(delta.x, 0f);
                 TryMove(0f, delta.z);
@@ -597,6 +600,8 @@ namespace Filiz
             {
                 for (int k = 0; k < 5; k++)
                     if (Input.GetKeyDown(KeyCode.Alpha1 + k)) SelectTool(k);
+                if (Input.GetKeyDown(KeyCode.R) && SelectedTool == (int)Tool.Seed) CycleSeed();
+                if (Input.GetKeyDown(KeyCode.C) && Game.Modal != null) { Game.Modal.Open(ModalKind.Collection); return; }
                 if (Input.GetKeyDown(KeyCode.B))
                 {
                     StartBuild(BuildKind.Fence);
@@ -652,6 +657,10 @@ namespace Filiz
                             StartAuto(Cfg.CellOf(clickedNpc.pos), false, true);
                             return;
                         }
+                    }
+                    if (Game.Fishing != null && Grid.InPlay(HoverCell.x, HoverCell.y) && Grid.terrain[Grid.Idx(HoverCell.x, HoverCell.y)] == Terrain.Water && Grid.obj[Grid.Idx(HoverCell.x, HoverCell.y)] != ObjType.Pier)
+                    {
+                        if (Game.Fishing.TryCastAt(HoverPoint)) return;
                     }
                     bool reach = WithinReach(HoverCell, Cfg.Reach);
                     // Shift + tık: sadece oraya yürü. Uzaktaki kareye tık: yürü ve aleti uygula.
@@ -710,6 +719,22 @@ namespace Filiz
             SelectedTool = Mathf.Clamp(k, 0, 4);
             UpdateToolVisual();
             if (Build != BuildKind.None) CancelBuild();
+        }
+
+        public void CycleSeed()
+        {
+            if (Game == null || Game.Economy == null) return;
+            for (int step = 1; step <= 5; step++)
+            {
+                int cand = (SelectedSeed + step) % 5;
+                if (Game.Economy.GetCount(EconomySystem.SeedIdOf(cand)) > 0)
+                {
+                    SelectedSeed = cand;
+                    Game.Sfx("click", 0.6f);
+                    return;
+                }
+            }
+            SelectedSeed = (SelectedSeed + 1) % 5;
         }
 
         public void StartBuild(BuildKind k)
@@ -908,9 +933,17 @@ namespace Filiz
 
                 case Tool.Seed:
                     if (Grid.terrain[i] != Terrain.Tilled || Grid.crop[i] > 0) { Fail("f_need_soil"); return; }
-                    if (Game.Inv.seed <= 0) { Fail("f_seed_empty"); return; }
-                    Game.Inv.seed--;
+                    if (Game.Economy != null && Game.Economy.GetCount(EconomySystem.SeedIdOf(SelectedSeed)) <= 0)
+                    {
+                        // Auto-fallback to any seed in bag
+                        for (int st = 0; st < 5; st++)
+                            if (Game.Economy.GetCount(EconomySystem.SeedIdOf(st)) > 0) { SelectedSeed = st; break; }
+                    }
+                    string sId = EconomySystem.SeedIdOf(SelectedSeed);
+                    if (Game.Economy == null || Game.Economy.GetCount(sId) <= 0) { Fail("f_seed_empty"); return; }
+                    Game.Economy.AddItem(sId, -1);
                     Grid.crop[i] = 1;
+                    Grid.cropType[i] = (byte)SelectedSeed;
                     Grid.watered[i] = false;
                     View.RefreshCell(ix, iz);
                     if (View != null && View.Chunks != null) PhysicsDrops.Wobble(View.Chunks.GetCellVisual(ix, iz), Pos, 0.85f);
@@ -934,10 +967,14 @@ namespace Filiz
                 case Tool.Gather:
                     if (Grid.crop[i] == 4)
                     {
-                        Game.Inv.crop += 2;
-                        Game.Inv.seed += 1;
+                        int ct = Grid.cropType[i];
+                        string cId = EconomySystem.CropIdOf(ct);
+                        string sdId = EconomySystem.SeedIdOf(ct);
+                        if (Game.Economy != null) { Game.Economy.AddItem(cId, 2); Game.Economy.AddItem(sdId, 1); }
+                        else { Game.Inv.crop += 2; Game.Inv.seed += 1; }
                         Game.Stats.harvested += 2;
                         Grid.crop[i] = 0;
+                        Grid.cropType[i] = 0;
                         Grid.watered[i] = false;
                         View.RefreshCell(ix, iz);
                         Game.Sfx("harvest");
@@ -945,7 +982,7 @@ namespace Filiz
                         PixelVfxSystem.Play(VfxKind.HarvestSparkle, cc + Vector3.up * 0.42f, Color.white, 1.25f, 0.44f);
                         PhysicsDrops.Spawn(cc, DropKind.Crop, 2, "+2", H("ffba42"));
                         PhysicsDrops.Spawn(cc, DropKind.Seed, 1);
-                        Game.Toast(Loc.F("t_harvest", 2, 1));
+                        Game.Toast(Loc.F("t_harvest_any", 2, Game.Economy != null ? Game.Economy.ItemName(cId) : Loc.T("res_crop"), 1));
                     }
                     else if (Grid.crop[i] >= 1) Fail("f_not_ready");
                     else if (o == ObjType.Bush)
@@ -1098,6 +1135,7 @@ namespace Filiz
                 }
             }
             if (found) Interact(bc);
+            else if (Game != null && Game.Fishing != null) Game.Fishing.TryCastNearestWater(Pos);
         }
 
         // ------------------------------------------------------------------ hasar

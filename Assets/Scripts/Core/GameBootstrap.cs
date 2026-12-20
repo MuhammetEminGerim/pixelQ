@@ -57,6 +57,8 @@ namespace Filiz
         public CraftingSystem Crafting;
         public ModalUI Modal;
         public NpcSystem Npcs;
+        public CollectionSystem Collection;
+        public FishingSystem Fishing;
 
         public const float CamLift = 0.72f;
         public float camDist = Cfg.CamDistDefault;
@@ -193,6 +195,10 @@ namespace Filiz
             Modal.Init(this);
             Npcs = new GameObject("Npcs").AddComponent<NpcSystem>();
             Npcs.Init(this);
+            Collection = new CollectionSystem();
+            Collection.Init(this);
+            Fishing = new GameObject("Fishing").AddComponent<FishingSystem>();
+            Fishing.Init(this);
             Sky = null;
 
             Focus = Cfg.CampCenter;
@@ -439,6 +445,7 @@ namespace Filiz
             d.extraItems = Economy != null ? Economy.ExportExtra() : null;
             d.pendingShip = Economy != null ? Economy.ExportCrate() : null;
             d.completedQuests = Npcs != null ? Npcs.ExportCompleted() : null;
+            d.discoveredIds = Collection != null ? Collection.Export() : null;
             d.harvested = Stats.harvested;
             d.built = Stats.built;
             d.killed = Stats.killed;
@@ -476,6 +483,7 @@ namespace Filiz
                 Grid.terrain[i] = (Terrain)d.terrain[i];
                 Grid.obj[i] = (ObjType)d.obj[i];
                 Grid.crop[i] = (byte)d.crop[i];
+                Grid.cropType[i] = (d.cropType != null && i < d.cropType.Length) ? (byte)d.cropType[i] : (byte)0;
                 Grid.hp[i] = (byte)d.hp[i];
                 Grid.regrowDay[i] = d.regrowDay[i];
                 Grid.watered[i] = d.watered[i];
@@ -497,6 +505,7 @@ namespace Filiz
             HasTractor = d.hasTractor;
             if (Economy != null) Economy.ImportState(d.extraItems, d.pendingShip, d.pendingGold);
             if (Npcs != null) Npcs.ImportCompleted(d.completedQuests);
+            if (Collection != null) Collection.Import(d.discoveredIds);
             Stats.harvested = d.harvested;
             Stats.built = d.built;
             Stats.killed = d.killed;
@@ -843,7 +852,8 @@ namespace Filiz
                 Log("ESC state=" + State);
                 if (State == GameState.Playing)
                 {
-                    if (Modal != null && Modal.IsOpen) Modal.Close();
+                    if (Fishing != null && Fishing.IsFishing) Fishing.Cancel();
+                    else if (Modal != null && Modal.IsOpen) Modal.Close();
                     else if (Player.Build != BuildKind.None) Player.CancelBuild();
                     else
                     {
@@ -893,6 +903,7 @@ namespace Filiz
             if (Weather != null) Weather.Tick(dt);
             if (PondFish != null) PondFish.Tick(dt);
             if (Npcs != null) Npcs.Tick(dt);
+            if (Fishing != null) Fishing.Tick(dt);
         }
 
         // ------------------------------------------------------------------ kalicilik testi (kaydet -> sahneyi yeniden yükle -> devam et)
@@ -1347,6 +1358,35 @@ namespace Filiz
             Check(ref pass, ref fail, npcOk && gotRod && boughtSeed && Economy.GetCount("seed_carrot") >= 3 && qDone,
                 "LIFE-02: 3 NPCs + Deniz Rod gift + Kerem Shop + Quest reward ok");
 
+            // LIFE-03: Multi-Crop (5 crops), Pond Fishing, and Collection Book + Passive Bonus
+            Vector2Int mc1 = new Vector2Int(camp.x + 1, camp.y - 3);
+            int mci = Grid.Idx(mc1.x, mc1.y);
+            Grid.obj[mci] = ObjType.None; Grid.terrain[mci] = Terrain.Tilled; Grid.crop[mci] = 0; Grid.cropType[mci] = 0; Grid.watered[mci] = false;
+            Player.Teleport(Cfg.CellCenter(camp.x + 1, camp.y - 2));
+            Player.SelectTool((int)Tool.Seed);
+            Player.SelectedSeed = 1; // Carrot
+            Player.UseToolOn(mc1);
+            bool plantedCarrot = Grid.crop[mci] == 1 && Grid.cropType[mci] == 1;
+            Grid.crop[mci] = 4; View.RefreshCell(mc1.x, mc1.y);
+            Player.SelectTool((int)Tool.Gather);
+            yield return new WaitForSecondsRealtime(0.28f);
+            Player.UseToolOn(mc1);
+            bool harvCarrot = Economy.GetCount("carrot") >= 2 && Collection.IsDiscovered("carrot");
+            Grid.terrain[mci] = Terrain.Grass; Grid.crop[mci] = 0; Grid.cropType[mci] = 0; View.RefreshCell(mc1.x, mc1.y);
+            Player.SelectedSeed = 0;
+            // Fishing cast + catch + Collection bonus check
+            Vector3 pondPt = Cfg.CellCenter(WorldBiomes.PondCenterCell.x, WorldBiomes.PondCenterCell.y);
+            Fishing.DebugEnterReel(pondPt, "fish_koi");
+            bool reelActive = Fishing.IsFishing && Fishing.Phase == FishPhase.Reeling;
+            string caughtId = Fishing.DebugCompleteCatch();
+            Collection.Discover("strawberry", true);
+            Collection.Discover("corn", true);
+            Collection.Discover("moonflower", true);
+            Collection.Discover("ore_copper", true);
+            bool colOk = Collection.IsDiscovered("fish_koi") && Collection.DiscoveredCount >= 4 && Economy.SellBonusMultiplier >= 1.09f;
+            Check(ref pass, ref fail, plantedCarrot && harvCarrot && reelActive && caughtId == "fish_koi" && colOk,
+                "LIFE-03: Multi-Crop (Carrot) + Pond Fishing (Koi) + Collection Book passive bonus ok");
+
             // hit-stop + shake sıfıra sönümlenmeli
             Combat.TriggerHitStop();
             Combat.AddTrauma(0.7f);
@@ -1615,19 +1655,24 @@ namespace Filiz
             yield return new WaitForSecondsRealtime(1.2f);
             yield return Shot("05_night.png");
 
-            // LIFE-01: Gelismis huzurlu ciftlik (Ahsap Kulube + Fiskiye + Cicek Saksisi + Bank + Kuyu + Tezgah/Sandik menuleri)
+            // LIFE-01/03: Gelismis huzurlu ciftlik (Ahsap Kulube + Fiskiye + Coklu Ekinler + Dekor + Modallar)
             Clock.SetHour(16.2f);
             UpgradeHome(1);
             AutoPlace(camp.x - 1, camp.y - 1, ObjType.Sprinkler);
             AutoPlace(camp.x + 1, camp.y - 2, ObjType.Planter);
             AutoPlace(camp.x + 3, camp.y + 2, ObjType.Bench);
             AutoPlace(camp.x + 5, camp.y - 1, ObjType.Well);
+            // Showcase multi-crops (Carrot, Strawberry, Corn, Moonflower) right in starter garden!
+            int g1 = Grid.Idx(camp.x - 2, camp.y - 1); Grid.terrain[g1] = Terrain.Tilled; Grid.crop[g1] = 4; Grid.cropType[g1] = 1; Grid.obj[g1] = ObjType.None; View.RefreshCell(camp.x - 2, camp.y - 1);
+            int g2 = Grid.Idx(camp.x - 1, camp.y - 2); Grid.terrain[g2] = Terrain.Tilled; Grid.crop[g2] = 4; Grid.cropType[g2] = 2; Grid.obj[g2] = ObjType.None; View.RefreshCell(camp.x - 1, camp.y - 2);
+            int g3 = Grid.Idx(camp.x - 2, camp.y + 1); Grid.terrain[g3] = Terrain.Tilled; Grid.crop[g3] = 4; Grid.cropType[g3] = 3; Grid.obj[g3] = ObjType.None; View.RefreshCell(camp.x - 2, camp.y + 1);
+            int g4 = Grid.Idx(camp.x - 1, camp.y + 1); Grid.terrain[g4] = Terrain.Tilled; Grid.crop[g4] = 4; Grid.cropType[g4] = 4; Grid.obj[g4] = ObjType.None; View.RefreshCell(camp.x - 1, camp.y + 1);
             Inv.gold = 125;
             Player.Teleport(CampSpawnPoint());
             yield return new WaitForSecondsRealtime(0.8f);
             yield return Shot("06_homestead.png");
 
-            // Tezgah & Satis Sandigi modallari
+            // Tezgah, Satis Sandigi, NPC & Koleksiyon Defteri modallari
             Modal.Open(ModalKind.Workbench);
             yield return new WaitForSecondsRealtime(0.35f);
             yield return Shot("15_workbench.png");
@@ -1641,6 +1686,11 @@ namespace Filiz
                 yield return new WaitForSecondsRealtime(0.35f);
                 yield return Shot("17_npc_shop.png");
             }
+            Collection.Discover("crop", true); Collection.Discover("carrot", true); Collection.Discover("strawberry", true);
+            Collection.Discover("fish_carp", true); Collection.Discover("fish_koi", true); Collection.Discover("ore_copper", true);
+            Modal.Open(ModalKind.Collection);
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return Shot("18_collection.png");
             Modal.Close();
 
             // insa modu
@@ -1682,8 +1732,10 @@ namespace Filiz
             Player.Teleport(spot); Focus = Player.Pos;
             yield return new WaitForSecondsRealtime(0.95f);
             if (PondFish != null) PondFish.ForceJumpNear(Cfg.CellCenter(pond.x - 1, shoreZ + 3));
+            if (Fishing != null) Fishing.DebugEnterReel(Cfg.CellCenter(pond.x + 1, shoreZ + 2), "fish_trout");
             yield return new WaitForSecondsRealtime(0.28f);
             yield return Shot("11_pond.png");
+            if (Fishing != null) Fishing.Cancel();
             // 12: kadim tas halkasi (2D sprite monolitler, acik duzluk)
             Vector2Int circle = WorldBiomes.CircleCenterCell;
             Vector3 rp = NearestStand(circle.x - 3, circle.y - 3, 0, 0);

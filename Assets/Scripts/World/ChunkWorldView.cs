@@ -177,7 +177,7 @@ namespace Filiz
             }
             if (grid.crop[i] > 0)
             {
-                GameObject cg = Props.CreateCrop(grid.crop[i]);
+                GameObject cg = Props.CreateCrop(grid.crop[i], grid.cropType[i]);
                 cg.transform.SetParent(c.root.transform, false);
                 cg.transform.localPosition = pos + new Vector3(0f, 0.068f, 0f);
                 cg.transform.localScale = Vector3.one * 1.18f;

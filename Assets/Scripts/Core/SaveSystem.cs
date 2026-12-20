@@ -8,7 +8,7 @@ namespace Filiz
     public class CellDelta
     {
         public int i;
-        public int t, o, c, h, r;
+        public int t, o, c, ct, h, r;
         public bool w;
     }
 
@@ -26,6 +26,7 @@ namespace Filiz
         public int[] terrain;
         public int[] obj;
         public int[] crop;
+        public int[] cropType;
         public int[] hp;
         public int[] regrowDay;
         public bool[] watered;
@@ -99,9 +100,9 @@ namespace Filiz
             return g;
         }
 
-        static bool SameCell(WorldGrid b, int i, Terrain t, ObjType o, byte c, byte h, int r, bool w)
+        static bool SameCell(WorldGrid b, int i, Terrain t, ObjType o, byte c, byte ct, byte h, int r, bool w)
         {
-            return b.terrain[i] == t && b.obj[i] == o && b.crop[i] == c && b.hp[i] == h && b.regrowDay[i] == r && b.watered[i] == w;
+            return b.terrain[i] == t && b.obj[i] == o && b.crop[i] == c && b.cropType[i] == ct && b.hp[i] == h && b.regrowDay[i] == r && b.watered[i] == w;
         }
 
         /// <summary>Compacts full v2 arrays into delta-only cells against deterministic baseline.</summary>
@@ -114,14 +115,14 @@ namespace Filiz
             int n = Cfg.N * Cfg.N;
             for (int i = 0; i < n; i++)
             {
-                if (SameCell(b, i, grid.terrain[i], grid.obj[i], grid.crop[i], grid.hp[i], grid.regrowDay[i], grid.watered[i])) continue;
+                if (SameCell(b, i, grid.terrain[i], grid.obj[i], grid.crop[i], grid.cropType[i], grid.hp[i], grid.regrowDay[i], grid.watered[i])) continue;
                 list.Add(new CellDelta
                 {
-                    i = i, t = (int)grid.terrain[i], o = (int)grid.obj[i], c = grid.crop[i], h = grid.hp[i], r = grid.regrowDay[i], w = grid.watered[i]
+                    i = i, t = (int)grid.terrain[i], o = (int)grid.obj[i], c = grid.crop[i], ct = grid.cropType[i], h = grid.hp[i], r = grid.regrowDay[i], w = grid.watered[i]
                 });
             }
             d.deltas = list.ToArray();
-            d.terrain = null; d.obj = null; d.crop = null; d.hp = null; d.regrowDay = null; d.watered = null;
+            d.terrain = null; d.obj = null; d.crop = null; d.cropType = null; d.hp = null; d.regrowDay = null; d.watered = null;
         }
 
         public static bool Save(SaveData d)
@@ -182,12 +183,12 @@ namespace Filiz
                 extraItems = src.extraItems, pendingShip = src.pendingShip, discoveredIds = src.discoveredIds, completedQuests = src.completedQuests, openedChests = src.openedChests,
                 harvested = src.harvested, built = src.built, killed = src.killed, chopped = src.chopped,
                 px = src.px, pz = src.pz, yaw = src.yaw, hpPlayer = src.hpPlayer,
-                terrain = new int[n], obj = new int[n], crop = new int[n], hp = new int[n], regrowDay = new int[n], watered = new bool[n]
+                terrain = new int[n], obj = new int[n], crop = new int[n], cropType = new int[n], hp = new int[n], regrowDay = new int[n], watered = new bool[n]
             };
             for (int i = 0; i < n; i++)
             {
                 d.terrain[i] = (int)b.terrain[i]; d.obj[i] = (int)b.obj[i];
-                d.crop[i] = b.crop[i]; d.hp[i] = b.hp[i]; d.regrowDay[i] = b.regrowDay[i]; d.watered[i] = b.watered[i];
+                d.crop[i] = b.crop[i]; d.cropType[i] = b.cropType[i]; d.hp[i] = b.hp[i]; d.regrowDay[i] = b.regrowDay[i]; d.watered[i] = b.watered[i];
             }
             if (src.deltas != null)
             {
@@ -195,7 +196,7 @@ namespace Filiz
                 {
                     CellDelta c = src.deltas[k];
                     if (c == null || c.i < 0 || c.i >= n) continue;
-                    d.terrain[c.i] = c.t; d.obj[c.i] = c.o; d.crop[c.i] = (byte)c.c; d.hp[c.i] = (byte)c.h;
+                    d.terrain[c.i] = c.t; d.obj[c.i] = c.o; d.crop[c.i] = (byte)c.c; d.cropType[c.i] = (byte)c.ct; d.hp[c.i] = (byte)c.h;
                     d.regrowDay[c.i] = c.r; d.watered[c.i] = c.w;
                 }
             }
@@ -214,7 +215,7 @@ namespace Filiz
                 extraItems = old.extraItems, pendingShip = old.pendingShip, discoveredIds = old.discoveredIds, completedQuests = old.completedQuests, openedChests = old.openedChests,
                 harvested = old.harvested, built = old.built, killed = old.killed, chopped = old.chopped,
                 px = old.px, pz = old.pz, yaw = old.yaw, hpPlayer = old.hpPlayer,
-                terrain = new int[n], obj = new int[n], crop = new int[n], hp = new int[n], regrowDay = new int[n], watered = new bool[n]
+                terrain = new int[n], obj = new int[n], crop = new int[n], cropType = new int[n], hp = new int[n], regrowDay = new int[n], watered = new bool[n]
             };
             for (int i = 0; i < n; i++)
             {

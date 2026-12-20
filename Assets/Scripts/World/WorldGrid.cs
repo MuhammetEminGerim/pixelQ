@@ -14,6 +14,7 @@ namespace Filiz
         public Terrain[] terrain = new Terrain[N * N];
         public bool[] watered = new bool[N * N];
         public byte[] crop = new byte[N * N];      // 0 yok, 1..3 buyuyor, 4 olgun
+        public byte[] cropType = new byte[N * N];  // 0 kabak, 1 havuc, 2 cilek, 3 misir, 4 ay cicegi
         public ObjType[] obj = new ObjType[N * N];
         public byte[] hp = new byte[N * N];        // agac/kaya/fence dayanikliligi
         public int[] regrowDay = new int[N * N];   // yeniden cikacagi gun

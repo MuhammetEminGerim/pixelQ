@@ -371,7 +371,7 @@
 - Add `homestead.png` sprite sheet (Cabin, Farmhouse, Sprinkler, Planter, Bench, Well, Pier, Cave Entrance) and expand Build menu cleanly.
 - Add `NpcSystem.cs` & `NpcDialogUI.cs` with 3 cozy NPCs (Merchant/Carpenter Kerem, Lake Fisherman Deniz, Cave Explorer Mira) with dialogue, seed/blueprint shop, and milestone requests.
 
-### [PENDING] LIFE-03: Pond Fishing Minigame, Multi-Crop Farming (5 Crops) & Collection Book
+### [DONE] LIFE-03: Pond Fishing Minigame, Multi-Crop Farming (5 Crops) & Collection Book
 - Add `FishingSystem.cs` & `FishingUI.cs` integrated with `PondFishSystem` ripples/fish spots, 6 weather/time fish species, and chill timing reel bar.
 - Expand farming to 5 distinct crops (Pumpkin, Carrot, Strawberry, Corn, Moonflower) with custom pixel sprites and seed selection.
 - Add `CollectionSystem.cs` & `CollectionUI.cs` (`C` key) tracking 22 discoveries with permanent chill passive bonuses.
