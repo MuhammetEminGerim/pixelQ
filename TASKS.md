@@ -376,7 +376,7 @@
 - Expand farming to 5 distinct crops (Pumpkin, Carrot, Strawberry, Corn, Moonflower) with custom pixel sprites and seed selection.
 - Add `CollectionSystem.cs` & `CollectionUI.cs` (`C` key) tracking 22 discoveries with permanent chill passive bonuses.
 
-### [PENDING] LIFE-04: Explorable Crystal Cave (Mine) & Hidden Valley Secrets
+### [DONE] LIFE-04: Explorable Crystal Cave (Mine) & Hidden Valley Secrets
 - Add `CaveSystem.cs`: enterable Crystal Cave in the Rocky Highland with glowing crystal chamber, mineable Copper/Iron/Gold/Amethyst/Fossil nodes, and exit ladder back to the valley.
 - Add 4 discoverable hidden treasure chests / relic spots across the valley biomes.
 

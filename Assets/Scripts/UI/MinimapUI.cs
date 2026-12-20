@@ -153,7 +153,14 @@ namespace Filiz
                 }
             }
 
-            if (g != null && g.Player != null)
+            if (g != null && g.Cave != null && !g.Cave.InCave)
+            {
+                Vector2 cp = Point(map, Cfg.CellCenter(g.Cave.CaveCell.x, g.Cave.CaveCell.y));
+                Px(new Rect(cp.x - 3.2f, cp.y - 3.2f, 6.4f, 6.4f), new Color(0.08f, 0.05f, 0.14f, 0.95f));
+                Px(new Rect(cp.x - 2.2f, cp.y - 2.2f, 4.4f, 4.4f), new Color(0.76f, 0.48f, 1f, 1f));
+            }
+
+            if (g != null && g.Player != null && (g.Cave == null || !g.Cave.InCave))
             {
                 Vector2 pp = Point(map, g.Player.Pos);
                 if (g.Cam != null)

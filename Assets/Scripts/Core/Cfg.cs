@@ -447,6 +447,16 @@ namespace Filiz
             {"h_crop_any_w", new[]{"{0} · Filiz {1}/3 (sulanmış)", "{0} {1}/3 · watered"}},
             {"h_crop_any_d", new[]{"{0} · Filiz {1}/3 (susuz)", "{0} {1}/3 · dry"}},
 
+            {"cave_tag", new[]{"Kristal Mağara", "Crystal Cave"}},
+            {"t_cave_enter", new[]{"Kristal Mağara'ya girdin! Cevherleri kazabilirsin.", "Entered the Crystal Cave! Mine ores and crystals peacefully."}},
+            {"t_cave_exit", new[]{"Vadiye geri döndün.", "Returned to the sunlit valley."}},
+            {"t_mined", new[]{"+1 {0} çıkarıldı!", "Mined +1 {0}!"}},
+            {"t_chest_open", new[]{"Gizli Hazine! {0} + {1} Altın!", "Hidden Treasure! {0} + {1} Gold!"}},
+            {"h_cave_exit", new[]{"Mağara Çıkışı · Vadiye Dön (E / Sol tık)", "Cave Exit · Return to Valley (E / Click)"}},
+            {"h_ore_node", new[]{"{0} · Kaz (Sol tık / E) [{1}/{2}]", "{0} · Mine (Click / E) [{1}/{2}]"}},
+            {"h_cave_floor", new[]{"Kristal Mağara · Huzurlu Maden", "Crystal Cave · Peaceful Mine"}},
+            {"h_chest", new[]{"Gizli Hazine Sandığı · Aç (E / Sol tık)", "Hidden Treasure Chest · Open (E / Click)"}},
+
             {"paused", new[]{"Duraklatıldı", "Paused"}},
             {"resume", new[]{"Devam", "Resume"}},
             {"restart", new[]{"Baştan Başla", "Restart"}},

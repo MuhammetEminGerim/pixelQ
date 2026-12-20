@@ -422,6 +422,11 @@ namespace Filiz
             Vector3 p = Pos;
             p.x += dx;
             p.z += dz;
+            if (Game != null && Game.Cave != null && Game.Cave.InCave)
+            {
+                if (Game.Cave.CanMove(p, r)) { p.y = 0f; Pos = p; }
+                return;
+            }
             if (Grid.CanMove(Pos, p, r))
             {
                 p.y = GroundY(p.x, p.z);
@@ -562,7 +567,7 @@ namespace Filiz
             }
             HoverCell = best;
             HoverPoint = gp;
-            HasHover = Grid.InBounds(best.x, best.y);
+            HasHover = (Game != null && Game.Cave != null && Game.Cave.InCave) || Grid.InBounds(best.x, best.y);
         }
 
         /// <summary>Fare altındaki hücre şu anki alet için menzilde mi?</summary>
@@ -643,6 +648,21 @@ namespace Filiz
                 bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                 if (Input.GetMouseButtonDown(0))
                 {
+                    if (Game.Cave != null && Game.Cave.InCave)
+                    {
+                        if (Game.Cave.TryCaveInteract(HoverPoint, Pos, true)) { swing = 1f; actionCd = 0.25f; return; }
+                        return;
+                    }
+                    if (Game.Cave != null)
+                    {
+                        ValleyChest ch = Game.Cave.FindChestNear(HoverPoint, 1.35f);
+                        if (ch != null && Vector3.Distance(Pos, ch.pos) <= Cfg.Reach + 0.9f)
+                        {
+                            CancelAuto();
+                            Game.Cave.TryOpenChest(ch);
+                            return;
+                        }
+                    }
                     if (Game.Npcs != null)
                     {
                         NpcEntry clickedNpc = Game.Npcs.FindNear(HoverPoint, 1.35f);
@@ -694,6 +714,11 @@ namespace Filiz
         {
             if (Game == null || Grid == null) return false;
             Vector3 f = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
+            if (Game.Cave != null && Game.Cave.InCave)
+            {
+                if (Game.Cave.TryCaveInteract(Pos + f * 1.0f, Pos, false)) { swing = 1f; actionCd = 0.25f; return true; }
+                return false;
+            }
             Vector2Int c = Cfg.CellOf(Pos + f * 0.95f);
             c.x = Mathf.Clamp(c.x, 0, Cfg.N - 1);
             c.y = Mathf.Clamp(c.y, 0, Cfg.N - 1);
@@ -845,6 +870,29 @@ namespace Filiz
             if (Build == BuildKind.None)
             {
                 if (ghost != null && ghost.activeSelf) ghost.SetActive(false);
+                if (Game != null && Game.Cave != null && Game.Cave.InCave)
+                {
+                    CaveOreNode cn = Game.Cave.FindOreNear(HoverPoint, 1.45f);
+                    if (cn != null)
+                    {
+                        frame.gameObject.SetActive(true);
+                        frame.position = new Vector3(cn.pos.x, 0.03f, cn.pos.z);
+                        MatLib.Set(frameR, H("d8a0ff"));
+                    }
+                    else if (Game.Cave.IsNearExit(HoverPoint, 2.2f))
+                    {
+                        frame.gameObject.SetActive(true);
+                        frame.position = new Vector3(Game.Cave.ExitPos.x, 0.03f, Game.Cave.ExitPos.z);
+                        MatLib.Set(frameR, H("ffd76a"));
+                    }
+                    else if (frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
+                    return;
+                }
+                if (!Grid.InBounds(HoverCell.x, HoverCell.y))
+                {
+                    if (frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
+                    return;
+                }
                 int i = Grid.Idx(HoverCell.x, HoverCell.y);
                 ObjType o = Grid.obj[i];
                 bool inPlay = Grid.InPlay(HoverCell.x, HoverCell.y);
@@ -1107,10 +1155,24 @@ namespace Filiz
             {
                 if (Game.Modal != null) Game.Modal.Open(ModalKind.Crate);
             }
+            else if (o == ObjType.CaveEntrance)
+            {
+                if (Game.Cave != null) Game.Cave.EnterCave();
+            }
         }
 
         void TryInteractNearest()
         {
+            if (Game != null && Game.Cave != null && Game.Cave.InCave)
+            {
+                if (Game.Cave.TryCaveInteract(Pos, Pos, true)) swing = 1f;
+                return;
+            }
+            if (Game != null && Game.Cave != null)
+            {
+                ValleyChest ch = Game.Cave.FindChestNear(Pos, 2.55f);
+                if (ch != null) { Game.Cave.TryOpenChest(ch); return; }
+            }
             if (Game != null && Game.Npcs != null)
             {
                 NpcEntry nearNpc = Game.Npcs.FindNear(Pos, 2.65f);

@@ -59,6 +59,7 @@ namespace Filiz
         public NpcSystem Npcs;
         public CollectionSystem Collection;
         public FishingSystem Fishing;
+        public CaveSystem Cave;
 
         public const float CamLift = 0.72f;
         public float camDist = Cfg.CamDistDefault;
@@ -199,6 +200,8 @@ namespace Filiz
             Collection.Init(this);
             Fishing = new GameObject("Fishing").AddComponent<FishingSystem>();
             Fishing.Init(this);
+            Cave = new CaveSystem();
+            Cave.Init(this);
             Sky = null;
 
             Focus = Cfg.CampCenter;
@@ -446,12 +449,14 @@ namespace Filiz
             d.pendingShip = Economy != null ? Economy.ExportCrate() : null;
             d.completedQuests = Npcs != null ? Npcs.ExportCompleted() : null;
             d.discoveredIds = Collection != null ? Collection.Export() : null;
+            d.openedChests = Cave != null ? Cave.ExportOpenedChests() : null;
             d.harvested = Stats.harvested;
             d.built = Stats.built;
             d.killed = Stats.killed;
             d.chopped = Stats.chopped;
-            d.px = Player.Pos.x;
-            d.pz = Player.Pos.z;
+            Vector3 saveP = (Cave != null && Cave.InCave) ? Cave.ValleyReturnPos : Player.Pos;
+            d.px = saveP.x;
+            d.pz = saveP.z;
             d.yaw = Player.Yaw;
             d.hpPlayer = Player.Hp;
             bool ok = SaveSystem.Save(d);
@@ -506,6 +511,7 @@ namespace Filiz
             if (Economy != null) Economy.ImportState(d.extraItems, d.pendingShip, d.pendingGold);
             if (Npcs != null) Npcs.ImportCompleted(d.completedQuests);
             if (Collection != null) Collection.Import(d.discoveredIds);
+            if (Cave != null) Cave.ImportOpenedChests(d.openedChests);
             Stats.harvested = d.harvested;
             Stats.built = d.built;
             Stats.killed = d.killed;
@@ -701,6 +707,7 @@ namespace Filiz
                 View.RefreshCell(i % Cfg.N, i / Cfg.N);
             }
             if (Weather != null) Weather.OnNewDay(WorldSeed, Clock.day);
+            if (Cave != null) Cave.OnNewDay();
             if (r.grown + r.matured > 0) Sfx("grow");
             if (!fromSleep)
             {
@@ -891,8 +898,9 @@ namespace Filiz
             }
             else target = Player.Pos;
             Focus = Vector3.Lerp(Focus, target, 1f - Mathf.Exp(-5f * dt));
+            bool inCave = Cave != null && Cave.InCave;
             float lim = Cfg.N * 0.5f - 9f;
-            Vector3 cf = new Vector3(Mathf.Clamp(Focus.x, -lim, lim), Focus.y, Mathf.Clamp(Focus.z, -lim, lim));
+            Vector3 cf = inCave ? Focus : new Vector3(Mathf.Clamp(Focus.x, -lim, lim), Focus.y, Mathf.Clamp(Focus.z, -lim, lim));
             Vector3 lookTarget = cf + new Vector3(0f, CamLift, 0f);
             float pitch = CameraPitch();
             Quaternion camRot = Quaternion.Euler(pitch, camYaw, 0f);
@@ -900,10 +908,15 @@ namespace Filiz
             Cam.transform.rotation = camRot;
             Vector3 shake = Combat != null ? Combat.ShakeOffset : Vector3.zero;
             Cam.transform.position = lookTarget - camForward * camDist + shake;
-            if (Weather != null) Weather.Tick(dt);
-            if (PondFish != null) PondFish.Tick(dt);
-            if (Npcs != null) Npcs.Tick(dt);
+            if (Weather != null)
+            {
+                if (Weather.gameObject.activeSelf == inCave) Weather.gameObject.SetActive(!inCave);
+                if (!inCave) Weather.Tick(dt);
+            }
+            if (PondFish != null && !inCave) PondFish.Tick(dt);
+            if (Npcs != null && !inCave) Npcs.Tick(dt);
             if (Fishing != null) Fishing.Tick(dt);
+            if (Cave != null) Cave.Tick(dt);
         }
 
         // ------------------------------------------------------------------ kalicilik testi (kaydet -> sahneyi yeniden yükle -> devam et)
@@ -1387,6 +1400,23 @@ namespace Filiz
             Check(ref pass, ref fail, plantedCarrot && harvCarrot && reelActive && caughtId == "fish_koi" && colOk,
                 "LIFE-03: Multi-Crop (Carrot) + Pond Fishing (Koi) + Collection Book passive bonus ok");
 
+            // LIFE-04: Explorable Crystal Cave (mine ore + exit) & 4 Hidden Valley Treasure Chests
+            bool caveReady = Cave != null && Grid.obj[Grid.Idx(Cave.CaveCell.x, Cave.CaveCell.y)] == ObjType.CaveEntrance && Cave.Ores.Count >= 16 && Cave.Chests.Count == 4;
+            Cave.EnterCave();
+            bool enteredCave = Cave.InCave && Vector3.Distance(Player.Pos, CaveSystem.CaveOrigin) < 12f;
+            CaveOreNode firstOre = Cave.Ores[0];
+            while (firstOre.hp > 0) Cave.MineOre(firstOre);
+            bool minedOre = firstOre.hp == 0 && Economy.GetCount(firstOre.itemId) >= 1 && Collection.IsDiscovered(firstOre.itemId);
+            Cave.OnNewDay();
+            bool respawnedOre = firstOre.hp == firstOre.maxHp;
+            Cave.ExitCave();
+            bool exitedCave = !Cave.InCave && Vector3.Distance(Player.Pos, Cave.ValleyReturnPos) < 0.5f;
+            int gBeforeCh = Inv.gold;
+            ValleyChest ch0 = Cave.Chests[0];
+            bool openedCh = Cave.TryOpenChest(ch0) && ch0.opened && Inv.gold == gBeforeCh + ch0.goldReward && Collection.IsDiscovered(ch0.relicId);
+            Check(ref pass, ref fail, caveReady && enteredCave && minedOre && respawnedOre && exitedCave && openedCh,
+                "LIFE-04: Crystal Cave enter/mine/respawn/exit + Hidden Treasure Chest ok");
+
             // hit-stop + shake sıfıra sönümlenmeli
             Combat.TriggerHitStop();
             Combat.AddTrauma(0.7f);
@@ -1761,6 +1791,22 @@ namespace Filiz
             if (Weather != null) Weather.SetWeather(WeatherKind.Rainy, true);
             yield return new WaitForSecondsRealtime(1.5f);
             yield return Shot("14_rain.png");
+
+            // LIFE-04: 19_cave — Kristal Magara ici (cevherler, ametist pariltisi, kazim efekti)
+            if (Weather != null) Weather.SetWeather(WeatherKind.Sunny, true);
+            if (Cave != null)
+            {
+                Cave.EnterCave();
+                targetCamDist = camDist = 14.5f;
+                Player.Teleport(CaveSystem.CaveOrigin + new Vector3(0f, 0f, -0.4f));
+                Focus = Player.Pos;
+                yield return new WaitForSecondsRealtime(0.9f);
+                if (Cave.Ores.Count > 14)
+                    PixelVfxSystem.Play(VfxKind.ChopBurst, Cave.Ores[14].pos + Vector3.up * 0.5f, Cfg.Hex("d890ff"), 1.3f, 0.5f);
+                yield return new WaitForSecondsRealtime(0.18f);
+                yield return Shot("19_cave.png");
+                Cave.ExitCave();
+            }
 
             yield return new WaitForSecondsRealtime(0.3f);
             Application.Quit();

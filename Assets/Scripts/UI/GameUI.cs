@@ -405,9 +405,16 @@ namespace Filiz
             int mm = Mathf.FloorToInt((g.Clock.hour - hh) * 60f);
             string phase = g.Clock.IsNight ? Loc.T("phase_night") : Loc.T("phase_day");
             Lbl(new Rect(clock.x + 22f, clock.y + 52f, 260f, 28f), string.Format("{0:00}:{1:00}  ·  {2}", hh, mm, phase), 22, ColDim);
-            WeatherKind wk = g.Weather != null ? g.Weather.Current : WeatherKind.Sunny;
-            string wkey = wk == WeatherKind.Breezy ? "w_breezy" : wk == WeatherKind.Rainy ? "w_rainy" : wk == WeatherKind.Stormy ? "w_stormy" : "w_sunny";
-            Lbl(new Rect(clock.x + 22f, clock.y + 82f, 260f, 28f), Loc.T(wkey), 20, wk == WeatherKind.Stormy ? ColRed : wk == WeatherKind.Rainy ? ColBlue : ColDim);
+            if (g.Cave != null && g.Cave.InCave)
+            {
+                Lbl(new Rect(clock.x + 22f, clock.y + 82f, 260f, 28f), Loc.T("cave_tag"), 20, Cfg.Hex("c69cff"));
+            }
+            else
+            {
+                WeatherKind wk = g.Weather != null ? g.Weather.Current : WeatherKind.Sunny;
+                string wkey = wk == WeatherKind.Breezy ? "w_breezy" : wk == WeatherKind.Rainy ? "w_rainy" : wk == WeatherKind.Stormy ? "w_stormy" : "w_sunny";
+                Lbl(new Rect(clock.x + 22f, clock.y + 82f, 260f, 28f), Loc.T(wkey), 20, wk == WeatherKind.Stormy ? ColRed : wk == WeatherKind.Rainy ? ColBlue : ColDim);
+            }
             Color sunCol = g.Clock.IsNight ? new Color(0.6f, 0.72f, 1f, 1f) : new Color(1f, 0.84f, 0.42f, 1f);
             DrawTex(new Rect(clock.xMax - 42f, clock.y + 22f, 20f, 20f), sunCol);
 
@@ -528,6 +535,8 @@ namespace Filiz
                 return Loc.T("b_" + Cfg.BuildIndex(k)) + " · " + CostStr(k) + extra;
             }
             if (!p.HasHover) return "";
+            if (g.Cave != null && g.Cave.InCave) return g.Cave.CaveHoverLabel(p.HoverPoint);
+            if (g.Cave != null && g.Cave.FindChestNear(p.HoverPoint, 1.35f) != null) return Loc.T("h_chest");
             if (g.Npcs != null)
             {
                 NpcEntry nearNpc = g.Npcs.FindNear(p.HoverPoint, 1.35f);
