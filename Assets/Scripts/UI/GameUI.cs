@@ -218,6 +218,11 @@ namespace Filiz
             Lbl(r, text, size, col, anchor, bold);
         }
 
+        public void DrawLabelWrap(Rect r, string text, int size, Color col)
+        {
+            LblWrap(r, text, size, col);
+        }
+
         public void DrawIcon(string name, Rect r) { Icon(name, r); }
 
         public bool DrawBtn(Rect r, string label, int fontSize, Color bg, Color textCol, bool selected = false)
@@ -511,6 +516,11 @@ namespace Filiz
                 return Loc.T("b_" + Cfg.BuildIndex(k)) + " · " + CostStr(k) + extra;
             }
             if (!p.HasHover) return "";
+            if (g.Npcs != null)
+            {
+                NpcEntry nearNpc = g.Npcs.FindNear(p.HoverPoint, 1.35f);
+                if (nearNpc != null) return Loc.F("npc_talk_hint", Loc.T(nearNpc.nameKey));
+            }
             int ix = p.HoverCell.x, iz = p.HoverCell.y;
             if (!grid.InBounds(ix, iz)) return "";
             int i = grid.Idx(ix, iz);

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Filiz
 {
-    public enum ModalKind { None, Crate, Workbench }
+    public enum ModalKind { None, Crate, Workbench, Npc, Collection }
 
     /// <summary>LIFE-01: Shared chill modal renderer for Shipping Crate and Workbench Crafting (clean blockers, zero HUD bleed).</summary>
     public class ModalUI
@@ -56,6 +56,7 @@ namespace Filiz
 
             if (Active == ModalKind.Crate) DrawCrate(ui, vw, vh);
             else if (Active == ModalKind.Workbench) DrawWorkbench(ui, vw, vh);
+            else if (Active == ModalKind.Npc) NpcDialogUI.Draw(g, ui, vw, vh, ref scrollY);
         }
 
         void DrawCrate(GameUI ui, float vw, float vh)
@@ -83,7 +84,7 @@ namespace Filiz
                 if (cnt <= 0) continue;
                 float ry = listY + shown * (rowH + gap) - scrollY;
                 shown++;
-                if (ry + rowH < listY || ry > listY + listH) continue;
+                if (ry < listY - 2f || ry + rowH > listY + listH + 2f) continue;
                 Rect r = new Rect(x + 28f, ry, w - 56f, rowH);
                 ui.DrawBox(r, ColRow, new Color(1f, 0.96f, 0.88f, 0.10f), 1f);
                 ui.DrawIcon(d.icon, new Rect(r.x + 14f, r.y + 14f, 40f, 40f));
@@ -120,7 +121,7 @@ namespace Filiz
                 if (!g.Crafting.IsUnlocked(rcp)) continue;
                 float ry = listY + shown * (rowH + gap) - scrollY;
                 shown++;
-                if (ry + rowH < listY || ry > listY + listH) continue;
+                if (ry < listY - 2f || ry + rowH > listY + listH + 2f) continue;
 
                 bool done = g.Crafting.IsAlreadyDone(rcp);
                 bool can = g.Crafting.CanAfford(rcp);

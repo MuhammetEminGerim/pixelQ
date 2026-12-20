@@ -367,7 +367,7 @@
 - Add `EconomySystem.cs` (Gold currency, item price catalog, Shipping Crate overnight payout + instant sell), `CraftingSystem.cs` (Sprinklers, Cabin upgrade, Lantern, Planter, Bench, Crate, Seed Packs), and `ModalUI.cs`.
 - Add working `ObjType.Sprinkler` (3×3 auto-water each morning) and `ObjType.Cabin` (upgrades starter Tent into a cozy Wooden Cabin).
 
-### [PENDING] LIFE-02: Homestead Decoration, Build Expansion & 3 Living Valley NPCs
+### [DONE] LIFE-02: Homestead Decoration, Build Expansion & 3 Living Valley NPCs
 - Add `homestead.png` sprite sheet (Cabin, Farmhouse, Sprinkler, Planter, Bench, Well, Pier, Cave Entrance) and expand Build menu cleanly.
 - Add `NpcSystem.cs` & `NpcDialogUI.cs` with 3 cozy NPCs (Merchant/Carpenter Kerem, Lake Fisherman Deniz, Cave Explorer Mira) with dialogue, seed/blueprint shop, and milestone requests.
 

@@ -638,6 +638,21 @@ namespace Filiz
                 bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                 if (Input.GetMouseButtonDown(0))
                 {
+                    if (Game.Npcs != null)
+                    {
+                        NpcEntry clickedNpc = Game.Npcs.FindNear(HoverPoint, 1.35f);
+                        if (clickedNpc != null)
+                        {
+                            if (Vector3.Distance(Pos, clickedNpc.pos) <= Cfg.Reach + 0.8f)
+                            {
+                                CancelAuto();
+                                Game.Npcs.OpenDialog(clickedNpc);
+                                return;
+                            }
+                            StartAuto(Cfg.CellOf(clickedNpc.pos), false, true);
+                            return;
+                        }
+                    }
                     bool reach = WithinReach(HoverCell, Cfg.Reach);
                     // Shift + tık: sadece oraya yürü. Uzaktaki kareye tık: yürü ve aleti uygula.
                     if (shift || !reach)
@@ -1059,6 +1074,11 @@ namespace Filiz
 
         void TryInteractNearest()
         {
+            if (Game != null && Game.Npcs != null)
+            {
+                NpcEntry nearNpc = Game.Npcs.FindNear(Pos, 2.65f);
+                if (nearNpc != null) { Game.Npcs.OpenDialog(nearNpc); return; }
+            }
             Vector2Int pc = Cfg.CellOf(Pos);
             float best = 1.95f;
             Vector2Int bc = pc;

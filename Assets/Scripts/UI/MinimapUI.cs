@@ -142,12 +142,15 @@ namespace Filiz
                 Px(new Rect(p.x - 1.8f, p.y - 1.8f, 3.6f, 3.6f), new Color(1f, 0.55f + 0.2f * pulse, 0.16f, 1f));
             }
 
-            int rn = g != null && g.Zombies != null ? g.Zombies.CopyAlivePositions(rotBuf) : 0;
-            for (int i = 0; i < rn; i++)
+            if (g != null && g.Npcs != null)
             {
-                Vector2 p = Point(map, rotBuf[i]);
-                Px(new Rect(p.x - 2.2f, p.y - 2.2f, 4.4f, 4.4f), new Color(0.1f, 0.02f, 0.03f, 0.9f));
-                Px(new Rect(p.x - 1.4f, p.y - 1.4f, 2.8f, 2.8f), new Color(1f, 0.25f, 0.22f, 1f));
+                var list = g.Npcs.All;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    Vector2 p = Point(map, list[i].pos);
+                    Px(new Rect(p.x - 2.6f, p.y - 2.6f, 5.2f, 5.2f), new Color(0.08f, 0.1f, 0.12f, 0.95f));
+                    Px(new Rect(p.x - 1.8f, p.y - 1.8f, 3.6f, 3.6f), new Color(0.45f, 0.95f, 0.92f, 1f));
+                }
             }
 
             if (g != null && g.Player != null)

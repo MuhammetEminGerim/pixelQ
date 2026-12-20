@@ -56,6 +56,7 @@ namespace Filiz
         public EconomySystem Economy;
         public CraftingSystem Crafting;
         public ModalUI Modal;
+        public NpcSystem Npcs;
 
         public const float CamLift = 0.72f;
         public float camDist = Cfg.CamDistDefault;
@@ -190,6 +191,8 @@ namespace Filiz
             Crafting.Init(this);
             Modal = new ModalUI();
             Modal.Init(this);
+            Npcs = new GameObject("Npcs").AddComponent<NpcSystem>();
+            Npcs.Init(this);
             Sky = null;
 
             Focus = Cfg.CampCenter;
@@ -333,6 +336,14 @@ namespace Filiz
             SaveGame(); // yeni oyun eski kaydin üzerine yazar
         }
 
+        public void UnlockTractor()
+        {
+            if (HasTractor) return;
+            HasTractor = true;
+            Toast(Loc.T("t_tractor_unlocked"));
+            SaveGame();
+        }
+
         public void UpgradeHome(int level)
         {
             if (level <= CabinLevel || Grid == null) return;
@@ -427,6 +438,7 @@ namespace Filiz
             d.hasTractor = HasTractor;
             d.extraItems = Economy != null ? Economy.ExportExtra() : null;
             d.pendingShip = Economy != null ? Economy.ExportCrate() : null;
+            d.completedQuests = Npcs != null ? Npcs.ExportCompleted() : null;
             d.harvested = Stats.harvested;
             d.built = Stats.built;
             d.killed = Stats.killed;
@@ -484,6 +496,7 @@ namespace Filiz
             HasRod = d.hasRod;
             HasTractor = d.hasTractor;
             if (Economy != null) Economy.ImportState(d.extraItems, d.pendingShip, d.pendingGold);
+            if (Npcs != null) Npcs.ImportCompleted(d.completedQuests);
             Stats.harvested = d.harvested;
             Stats.built = d.built;
             Stats.killed = d.killed;
@@ -879,6 +892,7 @@ namespace Filiz
             Cam.transform.position = lookTarget - camForward * camDist + shake;
             if (Weather != null) Weather.Tick(dt);
             if (PondFish != null) PondFish.Tick(dt);
+            if (Npcs != null) Npcs.Tick(dt);
         }
 
         // ------------------------------------------------------------------ kalicilik testi (kaydet -> sahneyi yeniden yükle -> devam et)
@@ -1320,6 +1334,19 @@ namespace Filiz
             Modal.Close();
             Check(ref pass, ref fail, mOpen && mSwitch && !Modal.IsOpen, "ModalUI opens Workbench/Crate & closes cleanly");
 
+            // LIFE-02: 3 Valley NPCs + Rod Gift + Merchant Shop + Quest Completion
+            bool npcOk = Npcs != null && Npcs.Ready && PixelSprites.Npcs != null && PixelSprites.CropsMulti != null;
+            Npcs.OpenDialog(Npcs.All[1]); // Deniz gifts Fishing Rod!
+            bool gotRod = HasRod && Modal.Active == ModalKind.Npc;
+            Modal.Close();
+            Inv.gold = 200; Inv.crop = 5;
+            bool boughtSeed = Npcs.BuyOffer(NpcSystem.MerchantOffers[1]); // Carrot seeds x3
+            NpcQuest kq = Npcs.GetActiveQuest(Npcs.All[0]);
+            int gBeforeQ = Inv.gold;
+            bool qDone = kq != null && Npcs.CompleteQuest(kq) && Inv.gold == gBeforeQ + kq.rewardGold;
+            Check(ref pass, ref fail, npcOk && gotRod && boughtSeed && Economy.GetCount("seed_carrot") >= 3 && qDone,
+                "LIFE-02: 3 NPCs + Deniz Rod gift + Kerem Shop + Quest reward ok");
+
             // hit-stop + shake sıfıra sönümlenmeli
             Combat.TriggerHitStop();
             Combat.AddTrauma(0.7f);
@@ -1608,6 +1635,12 @@ namespace Filiz
             Modal.Open(ModalKind.Crate);
             yield return new WaitForSecondsRealtime(0.35f);
             yield return Shot("16_crate.png");
+            if (Npcs != null && Npcs.All.Count > 0)
+            {
+                Npcs.OpenDialog(Npcs.All[0]);
+                yield return new WaitForSecondsRealtime(0.35f);
+                yield return Shot("17_npc_shop.png");
+            }
             Modal.Close();
 
             // insa modu
