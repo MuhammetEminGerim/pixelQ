@@ -82,7 +82,7 @@ namespace Filiz
             if (r.kind == CraftKind.SeedPack)
             {
                 g.Inv.seed += 4;
-                g.Sfx("harvest", 0.8f);
+                g.Sfx("craft", 0.85f);
                 g.Toast(Loc.F("t_crafted", Loc.T(r.nameKey)));
                 return true;
             }
@@ -90,6 +90,7 @@ namespace Filiz
             if (r.kind == CraftKind.UpgradeCabin || r.kind == CraftKind.UpgradeFarmhouse)
             {
                 int targetLvl = r.kind == CraftKind.UpgradeFarmhouse ? 2 : 1;
+                g.Sfx("craft", 0.95f);
                 g.UpgradeHome(targetLvl);
                 if (g.Modal != null) g.Modal.Close();
                 return true;

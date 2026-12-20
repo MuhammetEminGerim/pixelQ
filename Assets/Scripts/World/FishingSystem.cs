@@ -170,7 +170,7 @@ namespace Filiz
             TotalCaught++;
             if (g.Economy != null) g.Economy.AddItem(id, 1);
             if (g.Collection != null) g.Collection.Discover(id);
-            g.Sfx("grow", 0.95f);
+            g.Sfx("fish", 0.95f);
             PhysicsDrops.Spawn(bobberPos, DropKind.Crop, 1, "+1", Cfg.Hex("7cdcf8"));
             PixelVfxSystem.Play(VfxKind.HarvestSparkle, bobberPos + Vector3.up * 0.35f, Color.white, 1.3f, 0.45f);
             g.Toast(Loc.F("t_fish_caught", g.Economy != null ? g.Economy.ItemName(id) : id));

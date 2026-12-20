@@ -175,7 +175,7 @@ namespace Filiz
             if (earn <= 0) return 0;
             AddItem(id, -qty);
             AddGold(earn);
-            g.Sfx("harvest", 0.85f);
+            g.Sfx("coin", 0.9f);
             g.Toast(Loc.F("t_sold_now", earn));
             return earn;
         }

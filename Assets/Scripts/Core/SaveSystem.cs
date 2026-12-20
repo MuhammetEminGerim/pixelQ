@@ -43,6 +43,7 @@ namespace Filiz
         public string[] openedChests;
         public int harvested, built, killed, chopped;
         public float px, pz, yaw;
+        public float tractorX, tractorZ;
         public int hpPlayer;
     }
 

@@ -420,7 +420,7 @@ namespace Filiz
             {"t_got_rod", new[]{"Bambu Olta kazandın! Gölet kıyısında balık tutabilirsin.", "Received Bamboo Fishing Rod! Fish along any pond shore."}},
             {"t_bought", new[]{"Satın alındı: {0}", "Purchased: {0}"}},
             {"t_quest_done", new[]{"İstek tamamlandı · +{0} Altın!", "Request completed · +{0} Gold!"}},
-            {"t_tractor_unlocked", new[]{"Çiftlik Traktörü kampına geldi! Binmek için yanında E'ye bas.", "Farm Tractor arrived at camp! Press E beside it to drive."}},
+            {"t_tractor_unlocked", new[]{"Çiftlik Traktörü kampına geldi! (Bin: E)", "Farm Tractor arrived at camp! (Drive: E)"}},
 
             {"col_btn", new[]{"Defter (C)", "Book (C)"}},
             {"col_title", new[]{"DOĞA & KEŞİF DEFTERİ", "COLLECTION BOOK"}},
@@ -456,6 +456,15 @@ namespace Filiz
             {"h_ore_node", new[]{"{0} · Kaz (Sol tık / E) [{1}/{2}]", "{0} · Mine (Click / E) [{1}/{2}]"}},
             {"h_cave_floor", new[]{"Kristal Mağara · Huzurlu Maden", "Crystal Cave · Peaceful Mine"}},
             {"h_chest", new[]{"Gizli Hazine Sandığı · Aç (E / Sol tık)", "Hidden Treasure Chest · Open (E / Click)"}},
+
+            {"t_tractor_mount", new[]{"Traktör hazır! 1-3: Ekipman · E: İn", "Tractor ready! 1-3: Mode · E: Exit"}},
+            {"h_tractor", new[]{"Çiftlik Traktörü · Bin (E / Sol tık)", "Farm Tractor · Drive (E / Click)"}},
+            {"tr_bar_title", new[]{"ÇİFTLİK TRAKTÖRÜ (3×1)", "FARM TRACTOR (3×1)"}},
+            {"tr_bar_hint", new[]{"WASD: Sür · R: Tohum Değiştir", "WASD: Drive · R: Switch Seed"}},
+            {"tr_m_plow", new[]{"1: Pulluk", "1: Plow"}},
+            {"tr_m_seed", new[]{"2: Ek & Sula", "2: Seed/Water"}},
+            {"tr_m_harv", new[]{"3: Hasat", "3: Harvest"}},
+            {"tr_dismount", new[]{"İn (E)", "Exit (E)"}},
 
             {"paused", new[]{"Duraklatıldı", "Paused"}},
             {"resume", new[]{"Devam", "Resume"}},

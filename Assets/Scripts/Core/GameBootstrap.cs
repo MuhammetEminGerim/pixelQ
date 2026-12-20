@@ -60,6 +60,7 @@ namespace Filiz
         public CollectionSystem Collection;
         public FishingSystem Fishing;
         public CaveSystem Cave;
+        public TractorSystem Tractor;
 
         public const float CamLift = 0.72f;
         public float camDist = Cfg.CamDistDefault;
@@ -202,6 +203,8 @@ namespace Filiz
             Fishing.Init(this);
             Cave = new CaveSystem();
             Cave.Init(this);
+            Tractor = new TractorSystem();
+            Tractor.Init(this);
             Sky = null;
 
             Focus = Cfg.CampCenter;
@@ -349,6 +352,8 @@ namespace Filiz
         {
             if (HasTractor) return;
             HasTractor = true;
+            if (Tractor != null) Tractor.SyncActive();
+            Sfx("craft", 0.9f);
             Toast(Loc.T("t_tractor_unlocked"));
             SaveGame();
         }
@@ -457,6 +462,7 @@ namespace Filiz
             Vector3 saveP = (Cave != null && Cave.InCave) ? Cave.ValleyReturnPos : Player.Pos;
             d.px = saveP.x;
             d.pz = saveP.z;
+            if (Tractor != null && HasTractor) { d.tractorX = Tractor.Pos.x; d.tractorZ = Tractor.Pos.z; }
             d.yaw = Player.Yaw;
             d.hpPlayer = Player.Hp;
             bool ok = SaveSystem.Save(d);
@@ -512,6 +518,12 @@ namespace Filiz
             if (Npcs != null) Npcs.ImportCompleted(d.completedQuests);
             if (Collection != null) Collection.Import(d.discoveredIds);
             if (Cave != null) Cave.ImportOpenedChests(d.openedChests);
+            if (Tractor != null)
+            {
+                if (HasTractor && (Mathf.Abs(d.tractorX) > 0.01f || Mathf.Abs(d.tractorZ) > 0.01f))
+                    Tractor.SetParkedPosition(new Vector3(d.tractorX, 0f, d.tractorZ));
+                Tractor.SyncActive();
+            }
             Stats.harvested = d.harvested;
             Stats.built = d.built;
             Stats.killed = d.killed;
@@ -859,7 +871,8 @@ namespace Filiz
                 Log("ESC state=" + State);
                 if (State == GameState.Playing)
                 {
-                    if (Fishing != null && Fishing.IsFishing) Fishing.Cancel();
+                    if (Tractor != null && Tractor.IsDriving) Tractor.Dismount();
+                    else if (Fishing != null && Fishing.IsFishing) Fishing.Cancel();
                     else if (Modal != null && Modal.IsOpen) Modal.Close();
                     else if (Player.Build != BuildKind.None) Player.CancelBuild();
                     else
@@ -917,6 +930,7 @@ namespace Filiz
             if (Npcs != null && !inCave) Npcs.Tick(dt);
             if (Fishing != null) Fishing.Tick(dt);
             if (Cave != null) Cave.Tick(dt);
+            if (Tractor != null) Tractor.Tick(dt);
         }
 
         // ------------------------------------------------------------------ kalicilik testi (kaydet -> sahneyi yeniden yükle -> devam et)
@@ -1417,6 +1431,39 @@ namespace Filiz
             Check(ref pass, ref fail, caveReady && enteredCave && minedOre && respawnedOre && exitedCave && openedCh,
                 "LIFE-04: Crystal Cave enter/mine/respawn/exit + Hidden Treasure Chest ok");
 
+            // LIFE-05: Drivable Farm Tractor (3x1 Plow, Seeder/Waterer, Harvester) + Tractor sprite
+            UnlockTractor();
+            Vector2Int trBase = new Vector2Int(camp.x - 6, camp.y - 4);
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 2; dx++)
+                {
+                    int ti2 = Grid.Idx(trBase.x + dx, trBase.y + dz);
+                    Grid.obj[ti2] = ObjType.None; Grid.terrain[ti2] = Terrain.Grass; Grid.crop[ti2] = 0; Grid.watered[ti2] = false;
+                    View.RefreshCell(trBase.x + dx, trBase.y + dz);
+                }
+            Tractor.SetParkedPosition(Cfg.CellCenter(trBase.x, trBase.y));
+            bool trMount = PixelSprites.Tractor != null && Tractor.Spawned && Tractor.Mount() && Tractor.IsDriving;
+            Tractor.SetMode(TractorMode.Plow);
+            Tractor.DriveStep(new Vector3(1.0f, 0f, 0f)); // moves east -> plows 3x1 vertical strip!
+            Vector2Int trCur = Cfg.CellOf(Tractor.Pos);
+            bool trPlowed = Grid.terrain[Grid.Idx(trCur.x, trCur.y - 1)] == Terrain.Tilled
+                && Grid.terrain[Grid.Idx(trCur.x, trCur.y)] == Terrain.Tilled
+                && Grid.terrain[Grid.Idx(trCur.x, trCur.y + 1)] == Terrain.Tilled;
+            Inv.seed += 5;
+            Player.SelectedSeed = 0;
+            Tractor.SetMode(TractorMode.SeedWater);
+            int swWorked = Tractor.WorkStripAt(trCur);
+            bool trSeedWater = swWorked == 3 && Grid.crop[Grid.Idx(trCur.x, trCur.y)] == 1 && Grid.watered[Grid.Idx(trCur.x, trCur.y)];
+            for (int dz = -1; dz <= 1; dz++) { Grid.crop[Grid.Idx(trCur.x, trCur.y + dz)] = 4; View.RefreshCell(trCur.x, trCur.y + dz); }
+            int cBeforeTr = Inv.crop;
+            Tractor.SetMode(TractorMode.Harvest);
+            int hvWorked = Tractor.WorkStripAt(trCur);
+            bool trHarv = hvWorked == 3 && Inv.crop >= cBeforeTr + 6;
+            Tractor.Dismount();
+            bool trDismount = !Tractor.IsDriving && Player.Visual.gameObject.activeSelf;
+            Check(ref pass, ref fail, trMount && trPlowed && trSeedWater && trHarv && trDismount,
+                "LIFE-05: Farm Tractor mount + 3x1 Plow/SeedWater/Harvest + dismount ok");
+
             // hit-stop + shake sıfıra sönümlenmeli
             Combat.TriggerHitStop();
             Combat.AddTrauma(0.7f);
@@ -1806,6 +1853,34 @@ namespace Filiz
                 yield return new WaitForSecondsRealtime(0.18f);
                 yield return Shot("19_cave.png");
                 Cave.ExitCave();
+            }
+
+            // LIFE-05: 20_tractor — Ciftlik Traktoru ile 3x1 tarla surme & hasat!
+            if (Tractor != null)
+            {
+                Clock.SetHour(14.5f);
+                UnlockTractor();
+                Vector2Int tBase = new Vector2Int(camp.x - 7, camp.y - 3);
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 3; dx++)
+                    {
+                        int gi2 = Grid.Idx(tBase.x + dx, tBase.y + dz);
+                        Grid.obj[gi2] = ObjType.None;
+                        Grid.terrain[gi2] = dx <= 1 ? Terrain.Tilled : Terrain.Grass;
+                        Grid.watered[gi2] = dx <= 1;
+                        Grid.crop[gi2] = (byte)(dx == 0 ? 4 : (dx == 1 ? 2 : 0));
+                        Grid.cropType[gi2] = (byte)(dz == -1 ? 1 : (dz == 0 ? 2 : 3));
+                        View.RefreshCell(tBase.x + dx, tBase.y + dz);
+                    }
+                Tractor.SetParkedPosition(Cfg.CellCenter(tBase.x + 1, tBase.y));
+                Tractor.Mount();
+                Tractor.SetMode(TractorMode.Plow);
+                Tractor.DriveStep(new Vector3(0.95f, 0f, 0f));
+                targetCamDist = camDist = 14.5f;
+                Focus = Tractor.Pos;
+                yield return new WaitForSecondsRealtime(0.85f);
+                yield return Shot("20_tractor.png");
+                Tractor.Dismount();
             }
 
             yield return new WaitForSecondsRealtime(0.3f);

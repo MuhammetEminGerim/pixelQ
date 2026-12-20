@@ -458,6 +458,59 @@ def sfx_hurt():
     return (0.32 * saw + 0.3 * noise_burst(1.0, 0.24, 30, lowpass=10)) * env
 
 
+def sfx_coin():
+    n = int(0.42 * SR)
+    out = np.zeros(n)
+    for k, m in enumerate((83, 88)):
+        p = bell(midi(m), 0.34, amp=0.34, decay=7.5)
+        s = int(k * 0.075 * SR)
+        out[s:s + len(p)] += p[:max(0, min(len(p), n - s))]
+    return out
+
+
+def sfx_fish():
+    n = int(0.65 * SR)
+    t = np.arange(n) / SR
+    bub = 0.25 * np.sin(2 * np.pi * np.cumsum(380 + 420 * np.exp(-t * 14)) / SR) * np.exp(-t * 12)
+    out = bub.copy()
+    for k, m in enumerate((72, 76, 79, 84)):
+        p = pluck(midi(m), 0.45, amp=0.28, decay=5.5, bright=0.45)
+        s = int((0.08 + k * 0.07) * SR)
+        out[s:s + len(p)] += p[:max(0, min(len(p), n - s))]
+    return out
+
+
+def sfx_craft():
+    n = int(0.48 * SR)
+    out = np.zeros(n)
+    for k in range(2):
+        s = int(k * 0.13 * SR)
+        tap = kick(0.35, 220, 95, 0.12, 22) + noise_burst(0.24, 0.12, 38, lowpass=6)
+        out[s:s + len(tap)] += tap[:max(0, min(len(tap), n - s))]
+    ch = bell(midi(81), 0.32, amp=0.22, decay=6.0)
+    s2 = int(0.22 * SR)
+    out[s2:s2 + len(ch)] += ch[:max(0, min(len(ch), n - s2))]
+    return out
+
+
+def sfx_discover():
+    n = int(0.95 * SR)
+    out = np.zeros(n)
+    for k, m in enumerate((74, 78, 81, 86)):
+        p = bell(midi(m), 0.75, amp=0.25, decay=3.6)
+        s = int(k * 0.095 * SR)
+        out[s:s + len(p)] += p[:max(0, min(len(p), n - s))]
+    return out
+
+
+def sfx_tractor():
+    n = int(0.24 * SR)
+    t = np.arange(n) / SR
+    th = 0.42 * np.sin(2 * np.pi * 62.0 * t) + 0.24 * np.sin(2 * np.pi * 124.0 * t)
+    env = np.minimum(1.0, t / 0.015) * np.exp(-t * 10.0)
+    return (th + noise_burst(0.18, 0.24, 16, lowpass=24)) * env
+
+
 def main():
     write_wav("day", make_day())
     write_wav("night", make_night())
@@ -465,6 +518,7 @@ def main():
     sfx = {
         "click": sfx_click, "chop": sfx_chop, "till": sfx_till, "plant": sfx_plant, "water": sfx_water,
         "harvest": sfx_harvest, "place": sfx_place, "hit": sfx_hit, "sleep": sfx_sleep, "grow": sfx_grow, "hurt": sfx_hurt,
+        "coin": sfx_coin, "fish": sfx_fish, "craft": sfx_craft, "discover": sfx_discover, "tractor": sfx_tractor,
     }
     for name, fn in sfx.items():
         d = np.asarray(fn(), dtype=np.float64)

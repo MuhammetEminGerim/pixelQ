@@ -132,7 +132,8 @@ namespace Filiz
             bool playing = Game != null && Game.State == GameState.Playing;
             bool modalOpen = playing && Game.Modal != null && Game.Modal.IsOpen;
             bool fishing = playing && Game.Fishing != null && Game.Fishing.IsFishing;
-            if (!playing || modalOpen || fishing)
+            bool driving = playing && Game.Tractor != null && Game.Tractor.IsDriving;
+            if (!playing || modalOpen || fishing || driving)
             {
                 moving = false;
                 if (frame != null && frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
@@ -663,6 +664,12 @@ namespace Filiz
                             return;
                         }
                     }
+                    if (Game.Tractor != null && Game.Tractor.IsNear(HoverPoint, 1.85f))
+                    {
+                        if (Game.Tractor.IsNear(Pos, 3.0f)) { CancelAuto(); Game.Tractor.Mount(); return; }
+                        StartAuto(Cfg.CellOf(Game.Tractor.Pos), false, true);
+                        return;
+                    }
                     if (Game.Npcs != null)
                     {
                         NpcEntry clickedNpc = Game.Npcs.FindNear(HoverPoint, 1.35f);
@@ -1172,6 +1179,11 @@ namespace Filiz
             {
                 ValleyChest ch = Game.Cave.FindChestNear(Pos, 2.55f);
                 if (ch != null) { Game.Cave.TryOpenChest(ch); return; }
+            }
+            if (Game != null && Game.Tractor != null && Game.Tractor.IsNear(Pos, 2.85f))
+            {
+                Game.Tractor.Mount();
+                return;
             }
             if (Game != null && Game.Npcs != null)
             {

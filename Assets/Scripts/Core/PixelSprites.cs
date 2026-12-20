@@ -7,7 +7,7 @@ namespace Filiz
     /// <summary>TASK-04A: shared PNG sprite-sheet cache, card builder and UV atlas helpers.</summary>
     public static class PixelSprites
     {
-        static readonly string[] SheetNames = { "player", "rot", "trees", "nature", "camp", "flame", "crops", "decor", "tiles", "path_auto", "water_auto", "shadow", "homestead", "npcs", "crops_multi" };
+        static readonly string[] SheetNames = { "player", "rot", "trees", "nature", "camp", "flame", "crops", "decor", "tiles", "path_auto", "water_auto", "shadow", "homestead", "npcs", "crops_multi", "tractor" };
         static readonly Dictionary<string, Texture2D> sheets = new Dictionary<string, Texture2D>(12);
         static readonly MaterialPropertyBlock mpb = new MaterialPropertyBlock();
         static Mesh unitSpriteQuad, unitGroundQuad;
@@ -59,6 +59,7 @@ namespace Filiz
         public static Texture2D Homestead { get { return Sheet("homestead"); } }
         public static Texture2D Npcs { get { return Sheet("npcs"); } }
         public static Texture2D CropsMulti { get { return Sheet("crops_multi"); } }
+        public static Texture2D Tractor { get { return Sheet("tractor"); } }
 
         public static Mesh UnitSpriteQuad { get { Ensure(); return unitSpriteQuad; } }
         public static Mesh UnitGroundQuad { get { Ensure(); return unitGroundQuad; } }

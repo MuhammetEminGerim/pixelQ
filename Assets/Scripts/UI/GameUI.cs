@@ -450,6 +450,7 @@ namespace Filiz
                 if (Btn(sp, Loc.F("seed_pill", cName, sCnt), 18, ColPanelLight, ColAccent)) g.Player.CycleSeed();
             }
             if (g.Fishing != null && g.Fishing.IsFishing) g.Fishing.DrawUI(this, vw, vh);
+            if (g.Tractor != null && g.Tractor.IsDriving) g.Tractor.DrawUI(this, vw, vh);
             for (int i = 0; i < 5; i++)
             {
                 Rect r = new Rect(hbx + i * (slot + sgap), hby, slot, slot);
@@ -537,6 +538,7 @@ namespace Filiz
             if (!p.HasHover) return "";
             if (g.Cave != null && g.Cave.InCave) return g.Cave.CaveHoverLabel(p.HoverPoint);
             if (g.Cave != null && g.Cave.FindChestNear(p.HoverPoint, 1.35f) != null) return Loc.T("h_chest");
+            if (g.Tractor != null && g.Tractor.IsNear(p.HoverPoint, 1.85f)) return Loc.T("h_tractor");
             if (g.Npcs != null)
             {
                 NpcEntry nearNpc = g.Npcs.FindNear(p.HoverPoint, 1.35f);

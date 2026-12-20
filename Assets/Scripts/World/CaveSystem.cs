@@ -405,7 +405,7 @@ namespace Filiz
                 g.Economy.AddItem(ch.relicId, 1);
                 g.Economy.AddGold(ch.goldReward);
             }
-            g.Sfx("grow", 0.95f);
+            g.Sfx("discover", 0.95f);
             PixelVfxSystem.Play(VfxKind.HarvestSparkle, ch.pos + Vector3.up * 0.5f, Cfg.Hex("ffe068"), 1.5f, 0.55f);
             PhysicsDrops.Spawn(ch.pos, DropKind.Crop, 1, "+" + ch.goldReward + "g", Cfg.Hex("ffd858"));
             string rn = g.Economy != null ? g.Economy.ItemName(ch.relicId) : ch.relicId;

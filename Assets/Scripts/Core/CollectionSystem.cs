@@ -34,6 +34,7 @@ namespace Filiz
             RecalcBonuses();
             if (!silent)
             {
+                g.Sfx("discover", 0.85f);
                 g.Toast(Loc.F("t_discover", g.Economy.ItemName(id), discovered.Count, TotalCount));
             }
             return true;

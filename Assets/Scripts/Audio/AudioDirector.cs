@@ -23,7 +23,7 @@ namespace Filiz
             musicB = MakeSource("MusicB", true);
             sfx = MakeSource("Sfx", false);
 
-            string[] names = { "day", "night", "night_rot", "click", "chop", "till", "plant", "water", "harvest", "place", "hit", "sleep", "grow", "hurt" };
+            string[] names = { "day", "night", "night_rot", "click", "chop", "till", "plant", "water", "harvest", "place", "hit", "sleep", "grow", "hurt", "coin", "fish", "craft", "discover", "tractor" };
             for (int i = 0; i < names.Length; i++)
             {
                 AudioClip c = Resources.Load<AudioClip>("Audio/" + names[i]);

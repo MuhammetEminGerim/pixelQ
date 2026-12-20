@@ -380,6 +380,6 @@
 - Add `CaveSystem.cs`: enterable Crystal Cave in the Rocky Highland with glowing crystal chamber, mineable Copper/Iron/Gold/Amethyst/Fossil nodes, and exit ladder back to the valley.
 - Add 4 discoverable hidden treasure chests / relic spots across the valley biomes.
 
-### [PENDING] LIFE-05: Drivable Farm Tractor (3×1 Plow / Seeder / Harvester) & Final Polish
+### [DONE] LIFE-05: Drivable Farm Tractor (3×1 Plow / Seeder / Harvester) & Final Polish
 - Add `TractorSystem.cs` with custom pixel-art tractor sprite, mount/dismount (`E`), smooth driving, exhaust particles, and 3 switchable `3×1` farm attachments (`1/2/3`).
 - Synthesize new chill audio SFX (coin chime, fish catch, craft hammer, discovery chime, tractor purr), verify all saves/tests/screenshots, and push to `origin`.
