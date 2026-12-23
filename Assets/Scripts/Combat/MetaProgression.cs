@@ -21,6 +21,8 @@ namespace Filiz
         public int totalKills;
         public int totalRuns;
         public float bestTime;
+        public int unlockedAch;
+        public int selectedHero;
         public int[] ranks = new int[6];
     }
 
@@ -60,6 +62,7 @@ namespace Filiz
                     for (int i = 0; i < Mathf.Min(Data.ranks.Length, StatCount); i++) fixedRanks[i] = Mathf.Clamp(Data.ranks[i], 0, MaxRank);
                 Data.ranks = fixedRanks;
             }
+            HeroCatalog.Selected = (HeroId)Mathf.Clamp(Data.selectedHero, 0, HeroCatalog.Count - 1);
         }
 
         public void Save()

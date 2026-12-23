@@ -11,6 +11,7 @@ namespace Filiz
         public ShrineKind kind;
         public Vector3 pos;
         public bool used;
+        public bool isBossChest;
         public float charge; // 0..1 for PowerShrine
         public GameObject visual;
         public Renderer spriteR;
@@ -96,9 +97,11 @@ namespace Filiz
             SpawnAt(kind, Cfg.CellCenter(c.x, c.y));
         }
 
-        public ValleyShrine SpawnChestAt(Vector3 wp)
+        public ValleyShrine SpawnChestAt(Vector3 wp, bool bossChest = false)
         {
-            return SpawnAt(ShrineKind.LootChest, new Vector3(wp.x, 0f, wp.z));
+            ValleyShrine s = SpawnAt(ShrineKind.LootChest, new Vector3(wp.x, 0f, wp.z));
+            if (s != null) s.isBossChest = bossChest;
+            return s;
         }
 
         ValleyShrine SpawnAt(ShrineKind kind, Vector3 wp)
@@ -229,12 +232,9 @@ namespace Filiz
             s.used = true;
             ChestsOpened++;
             if (s.visual != null) s.visual.SetActive(false);
-            if (g.Player != null) g.Player.Hp = Mathf.Min(g.Run.MaxHp, g.Player.Hp + 1);
-            g.Run.AddGold(35);
-            PixelVfxSystem.Play(VfxKind.HarvestSparkle, s.pos + Vector3.up * 0.6f, Cfg.Hex("ffe068"), 2.0f, 0.6f);
-            g.Sfx("chest", 0.95f);
+            PixelVfxSystem.PlayClip("holy/smite", s.pos + Vector3.up * 0.7f, Cfg.Hex("ffe068"), 2.4f, 0.55f);
             g.Toast(Loc.T("t_chest_loot"));
-            g.Run.TriggerBonusDraft("draft_chest", true);
+            g.Run.OpenJackpotChest(s.isBossChest);
         }
 
         static Texture2D MakeRingTex()

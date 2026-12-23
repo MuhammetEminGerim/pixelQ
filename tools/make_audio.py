@@ -513,14 +513,146 @@ def sfx_boss_roar():
     return (0.45 * saw + 0.55 * sub + noise_burst(0.32, 0.85, 3.2, lowpass=18)) * env
 
 
+def make_battle_theme():
+    """Driving 134 BPM pixel-synth dark-forest roguelite action soundtrack."""
+    bpm = 134.0
+    beat = 60.0 / bpm
+    bars = 16
+    length = bars * 4 * beat
+    L = int(round(length * SR))
+    mx = Mix(L)
+    lead = Mix(L)
+    drm = Mix(L)
+
+    prog = [
+        (45, [57, 60, 64, 69]),  # Am
+        (41, [53, 57, 60, 65]),  # F
+        (48, [60, 64, 67, 72]),  # C
+        (43, [55, 59, 62, 67]),  # G
+    ]
+    mel_bars = [
+        [(0.0, 76), (0.5, 79), (1.0, 81), (1.5, 79), (2.0, 76), (2.5, 72), (3.0, 74), (3.5, 76)],
+        [(0.0, 77), (0.5, 76), (1.0, 72), (1.5, 69), (2.0, 72), (2.5, 76), (3.0, 77), (3.5, 81)],
+        [(0.0, 84), (0.5, 81), (1.0, 79), (1.5, 76), (2.0, 79), (2.5, 81), (3.0, 79), (3.5, 76)],
+        [(0.0, 74), (0.5, 76), (1.0, 79), (1.5, 76), (2.0, 74), (2.5, 71), (3.0, 72), (3.5, 74)],
+    ]
+
+    for bar in range(bars):
+        t0 = bar * 4 * beat
+        root, notes = prog[bar % 4]
+        # Driving 8th-note synth bass
+        for e in range(8):
+            octv = 12 if e % 2 == 1 else 0
+            mx.add(bass(midi(root + octv), 0.44 * beat, amp=0.28 if e % 2 == 0 else 0.18, decay=3.6), t0 + e * 0.5 * beat, 1.0, 0.0)
+        # 16th-note chiptune arpeggio bed
+        for s in range(16):
+            n_m = notes[s % len(notes)]
+            pan = -0.32 if s % 2 == 0 else 0.32
+            mx.add(pluck(midi(n_m), 0.24 * beat, amp=0.11, decay=9.0, bright=0.65), t0 + s * 0.25 * beat, 1.0, pan)
+        # Punchy drums (four-on-the-floor kick + crisp snare + driving hats)
+        for b in range(4):
+            drm.add(kick(0.55, 138, 42, 0.26, 12.5), t0 + b * beat, 1.0, 0.0)
+        drm.add(noise_burst(0.24, 0.14, 18.0, lowpass=6, hp=True), t0 + 1.0 * beat, 1.0, -0.06)
+        drm.add(noise_burst(0.26, 0.15, 18.0, lowpass=6, hp=True), t0 + 3.0 * beat, 1.0, 0.06)
+        for e in range(8):
+            drm.add(noise_burst(0.08 if e % 2 == 1 else 0.045, 0.045, 45.0, hp=True), t0 + e * 0.5 * beat, 1.0, 0.22 if e % 2 == 0 else -0.22)
+        # Heroic melody (plays bars 4..15)
+        if bar >= 4:
+            for pos_b, m_note in mel_bars[bar % 4]:
+                shift = 12 if bar >= 12 else 0
+                lead.add(pluck(midi(m_note + shift), 0.48 * beat, amp=0.22, decay=5.5, bright=0.75), t0 + pos_b * beat, 1.0, 0.12 if bar % 2 == 0 else -0.12)
+
+    lead.echo(0.5 * beat, gain=0.26, repeats=2, cross=True)
+    mx.buf += lead.buf + drm.buf
+    reverb(mx, amount=0.18, seconds=1.6, decay=3.2, seed=23)
+    return master(mx, peak=0.88, drive=1.18)
+
+
+def make_boss_theme():
+    """Urgent 152 BPM intense Boss Battle theme with double-kick drums & aggressive minor riff."""
+    bpm = 152.0
+    beat = 60.0 / bpm
+    bars = 16
+    length = bars * 4 * beat
+    L = int(round(length * SR))
+    mx = Mix(L)
+    lead = Mix(L)
+    drm = Mix(L)
+
+    roots = [40, 40, 41, 43, 40, 40, 46, 45]  # E Phrygian dramatic minor progression
+    riff = [(0.0, 64), (0.5, 65), (1.0, 67), (1.5, 64), (2.0, 71), (2.5, 69), (3.0, 67), (3.5, 65)]
+    for bar in range(bars):
+        t0 = bar * 4 * beat
+        r = roots[bar % len(roots)]
+        for e in range(8):
+            mx.add(bass(midi(r + (12 if e in (3, 7) else 0)), 0.42 * beat, amp=0.34, decay=4.2), t0 + e * 0.5 * beat, 1.0, 0.0)
+        # Intense power chord stabs
+        mx.add(pad(midi(r + 12), 1.8 * beat, amp=0.14, attack=0.05, release=0.25), t0, 1.0, -0.3)
+        mx.add(pad(midi(r + 19), 1.8 * beat, amp=0.14, attack=0.05, release=0.25), t0, 1.0, 0.3)
+        # Double-kick boss drums
+        for k in (0.0, 0.5, 1.5, 2.0, 2.5, 3.5):
+            drm.add(kick(0.62, 152, 40, 0.22, 14.0), t0 + k * beat, 1.0, 0.0)
+        drm.add(noise_burst(0.32, 0.16, 16.0, lowpass=5, hp=True), t0 + 1.0 * beat, 1.0, 0.0)
+        drm.add(noise_burst(0.34, 0.16, 16.0, lowpass=5, hp=True), t0 + 3.0 * beat, 1.0, 0.0)
+        for pos_b, mn in riff:
+            tr = (r - 40) + (12 if bar >= 8 else 0)
+            lead.add(pluck(midi(mn + tr), 0.38 * beat, amp=0.24, decay=6.0, bright=0.88), t0 + pos_b * beat, 1.0, 0.16 if int(pos_b * 2) % 2 == 0 else -0.16)
+
+    lead.echo(0.5 * beat, gain=0.24, repeats=2, cross=True)
+    mx.buf += lead.buf + drm.buf
+    reverb(mx, amount=0.16, seconds=1.4, decay=3.6, seed=37)
+    return master(mx, peak=0.90, drive=1.24)
+
+
+def sfx_evolution():
+    n = int(1.35 * SR)
+    out = np.zeros(n)
+    for k, m in enumerate((64, 68, 71, 76, 80, 83, 88)):
+        p = bell(midi(m), 0.95, amp=0.34, decay=3.4)
+        s = int(k * 0.07 * SR)
+        out[s:s + len(p)] += p[:max(0, min(len(p), n - s))]
+    out[:int(0.35 * SR)] += kick(0.45, 140, 44, 0.35, 9.0)
+    return out
+
+
+def sfx_achievement():
+    n = int(0.75 * SR)
+    out = np.zeros(n)
+    for k, m in enumerate((76, 83, 88)):
+        p = bell(midi(m), 0.55, amp=0.34, decay=5.2)
+        s = int(k * 0.085 * SR)
+        out[s:s + len(p)] += p[:max(0, min(len(p), n - s))]
+    return out
+
+
+def sfx_dash_whoosh():
+    n = int(0.18 * SR)
+    t = np.arange(n) / SR
+    whoosh = noise_burst(0.68, 0.18, 16.0, lowpass=8, hp=True)
+    sweep = 0.25 * np.sin(2 * np.pi * np.cumsum(420.0 * np.exp(-t * 14.0) + 120.0) / SR) * np.exp(-t * 16.0)
+    return whoosh + sweep
+
+
+def sfx_crit_hit():
+    n = int(0.22 * SR)
+    t = np.arange(n) / SR
+    punch = kick(0.72, 220.0, 58.0, 0.22, 18.0)
+    ring = bell(midi(84), 0.22, amp=0.32, decay=16.0)
+    crack = noise_burst(0.42, 0.22, 24.0, lowpass=5, hp=True)
+    return punch + ring + crack
+
+
 def main():
     write_wav("day", make_day())
     write_wav("night", make_night())
     write_wav("night_rot", make_night_rot())
+    write_wav("battle_theme", make_battle_theme())
+    write_wav("boss_theme", make_boss_theme())
     sfx = {
         "click": sfx_click, "chop": sfx_chop, "till": sfx_till, "plant": sfx_plant, "water": sfx_water,
         "harvest": sfx_harvest, "place": sfx_place, "hit": sfx_hit, "sleep": sfx_sleep, "grow": sfx_grow, "hurt": sfx_hurt,
         "xp_gem": sfx_xp_gem, "levelup": sfx_levelup, "lightning": sfx_lightning, "fireball": sfx_fireball, "chest": sfx_chest, "boss_roar": sfx_boss_roar,
+        "evolution": sfx_evolution, "achievement": sfx_achievement, "dash_whoosh": sfx_dash_whoosh, "crit_hit": sfx_crit_hit,
     }
     for name, fn in sfx.items():
         d = np.asarray(fn(), dtype=np.float64)

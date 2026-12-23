@@ -12,9 +12,19 @@ namespace Filiz
         public WorldGrid Grid;
         public DamageNumbers Numbers;
 
-        // Dash
+        // Dash (supports Hades-style multi-charge dash!)
         public float DashCooldown { get; private set; }
-        public float DashReady01 { get { float cd = Cfg.DashCooldown * (Game != null && Game.Run != null && Game.Run.Active ? Game.Run.DashCdMul : 1f); return 1f - Mathf.Clamp01(DashCooldown / Mathf.Max(0.2f, cd)); } }
+        public int DashCharges { get; private set; }
+        public int MaxDashCharges { get { return (Game != null && Game.Run != null && Game.Run.Active) ? Game.Run.MaxDashCharges : 1; } }
+        public float DashReady01
+        {
+            get
+            {
+                if (DashCharges >= MaxDashCharges) return 1f;
+                float cd = Cfg.DashCooldown * (Game != null && Game.Run != null && Game.Run.Active ? Game.Run.DashCdMul : 1f);
+                return 1f - Mathf.Clamp01(DashCooldown / Mathf.Max(0.2f, cd));
+            }
+        }
         public bool Dashing { get { return dashing; } }
         bool dashing;
         float dashTimer;
@@ -56,12 +66,20 @@ namespace Filiz
                 go.SetActive(false);
                 ghosts[i] = new DashGhost { go = go, r = r };
             }
+            DashCharges = 1;
+        }
+
+        public void ResetDashForRun()
+        {
+            DashCharges = MaxDashCharges;
+            DashCooldown = 0f;
+            dashing = false;
         }
 
         // ------------------------------------------------------------------ dash
         public bool TryDash(Vector3 dir)
         {
-            if (Game.State != GameState.Playing || DashCooldown > 0f || dashing) return false;
+            if (Game.State != GameState.Playing || DashCharges <= 0 || dashing) return false;
             Vector3 d = dir;
             d.y = 0f;
             if (d.sqrMagnitude < 0.0001f) d = Quaternion.Euler(0f, Player.Yaw, 0f) * Vector3.forward;
@@ -69,13 +87,15 @@ namespace Filiz
             dashDir = d;
             dashing = true;
             dashTimer = Cfg.DashDuration;
-            DashCooldown = Cfg.DashCooldown * (Game.Run != null && Game.Run.Active ? Game.Run.DashCdMul : 1f);
+            DashCharges = Mathf.Max(0, DashCharges - 1);
+            if (DashCooldown <= 0f)
+                DashCooldown = Cfg.DashCooldown * (Game.Run != null && Game.Run.Active ? Game.Run.DashCdMul : 1f);
             dashDustT = 0f;
             dashPuffT = 0.05f;
             Player.Invuln = Mathf.Max(Player.Invuln, Cfg.DashInvuln);
             Player.Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
             AddTrauma(0.12f);
-            Game.Sfx("place", 0.4f);
+            Game.Sfx("dash_whoosh", 0.65f);
             PixelVfxSystem.Play(VfxKind.DashBurst, Player.Pos + Vector3.up * 0.55f, new Color(0.86f, 0.98f, 1f, 1f), 1.55f, 0.34f);
             if (Game.Run != null && Game.Run.Active && Game.Run.DashBombLv > 0 && Game.Weapons != null)
                 Game.Weapons.TriggerDashBomb(Player.Pos, Game.Run.DashBombLv);
@@ -112,20 +132,24 @@ namespace Filiz
             }
             else dmg = baseDmg + (crit ? 1 : 0);
 
-            float range = Cfg.CleaveRange * (arena ? Game.Run.CleaveRangeMul : 1f);
+            bool evolved = arena && Game.Run.IsWeaponEvolved(WeaponId.Sunblade);
+            float range = Cfg.CleaveRange * (arena ? Game.Run.CleaveRangeMul : 1f) * (evolved ? 1.38f : 1f);
+            float arc = evolved ? 360f : Cfg.CleaveArc;
             hitScratch.Clear();
-            int n = Zombies.CleaveHits(Player.Pos, facing, range, Cfg.CleaveArc, dmg, hitScratch);
+            int n = Zombies.CleaveHits(Player.Pos, facing, range, arc, dmg, hitScratch);
+            if (arena && n > 0) Game.Run.RecordWeaponDamage(WeaponId.Sunblade, dmg * n);
             if (arena && Game.Arena != null) Game.Arena.SmashInRadius(Player.Pos + facing * 1.15f, range * 0.72f);
 
             for (int i = 0; i < hitScratch.Count; i++)
-                Numbers.Spawn(hitScratch[i], crit ? dmg.ToString() + "!" : dmg.ToString(), crit ? H("ffd23c") : Color.white, crit);
+                Numbers.Spawn(hitScratch[i], crit ? dmg.ToString() + "!" : dmg.ToString(), evolved ? H("ff7858") : (crit ? H("ffd23c") : Color.white), crit);
 
             Player.TriggerSwing(facing);
-            SpawnSlash(facing, crit, comboCount);
+            if (evolved) PixelVfxSystem.PlayClip("melee/spin-slash", Player.Pos + Vector3.up * 0.65f, H("ff8848"), 3.1f, 0.30f, comboCount % 2 == 0);
+            else SpawnSlash(facing, crit, comboCount);
             if (arena && Game.Weapons != null) Game.Weapons.FireSwordWave(Player.Pos, facing, Game.Run.WeaponLv[(int)WeaponId.Sunblade]);
             if (n > 0) TriggerHitStop();
-            AddTrauma(crit ? 0.45f : 0.22f);
-            if (n > 0) Game.Sfx("hit", 0.8f);
+            AddTrauma(crit || evolved ? 0.48f : 0.22f);
+            if (n > 0) Game.Sfx(crit ? "crit_hit" : "hit", 0.85f);
             return n;
         }
 
@@ -148,7 +172,17 @@ namespace Filiz
         {
             if (Game.State != GameState.Playing) return;
 
-            if (DashCooldown > 0f) DashCooldown -= dt;
+            if (DashCharges < MaxDashCharges)
+            {
+                DashCooldown -= dt;
+                if (DashCooldown <= 0f)
+                {
+                    DashCharges = Mathf.Min(MaxDashCharges, DashCharges + 1);
+                    if (DashCharges < MaxDashCharges)
+                        DashCooldown = Cfg.DashCooldown * (Game.Run != null && Game.Run.Active ? Game.Run.DashCdMul : 1f);
+                    else DashCooldown = 0f;
+                }
+            }
             if (swingCd > 0f) swingCd -= dt;
             if (comboTimer > 0f)
             {
@@ -183,7 +217,7 @@ namespace Filiz
             UpdateDashGhosts(dt);
 
             trauma = Mathf.Max(0f, trauma - dt * 3.2f);
-            float sh = trauma * trauma;
+            float sh = Settings.screenShake ? trauma * trauma : 0f;
             ShakeOffset = new Vector3(
                 (Mathf.PerlinNoise(Time.time * 42f, 3.1f) - 0.5f) * 2f * sh * 0.16f,
                 (Mathf.PerlinNoise(7.7f, Time.time * 42f) - 0.5f) * 2f * sh * 0.1f,

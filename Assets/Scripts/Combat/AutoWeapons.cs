@@ -119,7 +119,14 @@ namespace Filiz
         public void FireSwordWave(Vector3 origin, Vector3 dir, int lv)
         {
             if (lv < 3) return;
-            SpawnProj(ProjKind.SwordWave, origin + dir * 0.65f, dir, 13.0f, 0.55f, 1.05f, 2 + lv);
+            bool evo = lv >= RunProgression.MaxWeaponLv;
+            int cnt = evo ? 3 : 1;
+            for (int k = 0; k < cnt; k++)
+            {
+                float spread = cnt == 1 ? 0f : (k - 1) * 22f;
+                Vector3 d = Quaternion.Euler(0f, spread, 0f) * dir;
+                SpawnProj(ProjKind.SwordWave, origin + d * 0.65f, d, evo ? 15.0f : 13.0f, evo ? 0.68f : 0.55f, evo ? 1.35f : 1.05f, evo ? 11 : (2 + lv));
+            }
         }
 
         public void TriggerDashBomb(Vector3 pos, int lv)
@@ -131,9 +138,12 @@ namespace Filiz
             int dmg = g.Run != null ? g.Run.ComputeHitDamage(raw, out crit) : raw;
             hitScratch.Clear();
             int n = g.Zombies.DamageInRadius(pos, rad, dmg, 8.5f, hitScratch);
+            if (g.Run != null && n > 0) g.Run.RecordWeaponDamage(WeaponId.Sunblade, dmg * n);
             if (g.Arena != null) g.Arena.SmashInRadius(pos, rad);
             ShowHits(hitScratch, dmg, crit, Cfg.Hex("ff9848"));
             SpawnNovaRing(pos, rad, Cfg.Hex("ff9442"), 0.28f);
+            PixelVfxSystem.PlayClip("fire/meteor", pos + Vector3.up * 0.5f, Color.white, 2.2f, 0.42f);
+            if (g.Juice != null) g.Juice.SpawnDecal(pos, DecalKind.Scorch, rad * 0.65f);
             if (n > 0) { g.Sfx("fireball", 0.65f); if (g.Combat != null) g.Combat.AddTrauma(0.32f); }
         }
 
@@ -210,13 +220,14 @@ namespace Filiz
 
         void UpdateScythes(float dt, Vector3 pp, int lv, float atkSpd)
         {
-            int count = lv <= 0 ? 0 : Mathf.Min(MaxOrbs, 1 + lv + (g.Run.BonusProj > 0 ? 1 : 0));
-            scytheAngle += dt * (3.1f + lv * 0.48f) * atkSpd;
-            float rad = 2.25f + lv * 0.22f;
+            bool evo = lv >= RunProgression.MaxWeaponLv;
+            int count = lv <= 0 ? 0 : (evo ? MaxOrbs : Mathf.Min(MaxOrbs, 1 + lv + (g.Run.BonusProj > 0 ? 1 : 0)));
+            scytheAngle += dt * (evo ? 6.4f : (3.1f + lv * 0.48f)) * atkSpd;
+            float rad = evo ? (2.75f + Mathf.Sin(Time.time * 4.2f) * 0.85f) : (2.25f + lv * 0.22f);
             scytheHitT -= dt;
             scytheTrailT -= dt;
             bool doHit = scytheHitT <= 0f;
-            if (doHit) scytheHitT = 0.26f;
+            if (doHit) scytheHitT = evo ? 0.18f : 0.26f;
             bool doTrail = scytheTrailT <= 0f;
             if (doTrail) scytheTrailT = 0.08f;
 
@@ -228,15 +239,20 @@ namespace Filiz
                 float a = scytheAngle + i * (Mathf.PI * 2f / count);
                 Vector3 op = new Vector3(pp.x + Mathf.Cos(a) * rad, 0.34f, pp.z + Mathf.Sin(a) * rad);
                 scytheTr[i].position = op;
-                scytheTr[i].rotation = Quaternion.Euler(0f, -Time.time * 540f + i * 90f, 0f);
-                if (doTrail) Particles.Emit(op, Cfg.Hex("74f0ff"), 1, 0.35f, 0.22f, 0.06f, 0.5f, 0.6f);
+                scytheTr[i].rotation = Quaternion.Euler(0f, -Time.time * (evo ? 820f : 540f) + i * 90f, 0f);
+                scytheTr[i].localScale = evo ? new Vector3(1.42f, 1f, 1.42f) : new Vector3(1.18f, 1f, 1.18f);
+                if (doTrail) Particles.Emit(op, evo ? Cfg.Hex("ff5488") : Cfg.Hex("74f0ff"), 1, 0.35f, 0.22f, 0.06f, 0.5f, 0.6f);
                 if (doHit)
                 {
                     bool crit;
-                    int dmg = g.Run.ComputeHitDamage(2 + lv, out crit);
+                    int dmg = g.Run.ComputeHitDamage(evo ? 10 : (2 + lv), out crit);
                     hitScratch.Clear();
-                    if (g.Zombies.DamageInRadius(op, 1.0f, dmg, 4.8f, hitScratch) > 0)
-                        ShowHits(hitScratch, dmg, crit, Cfg.Hex("74f0ff"));
+                    int nh = g.Zombies.DamageInRadius(op, evo ? 1.25f : 1.0f, dmg, 4.8f, hitScratch);
+                    if (nh > 0)
+                    {
+                        g.Run.RecordWeaponDamage(WeaponId.Scythes, dmg * nh);
+                        ShowHits(hitScratch, dmg, crit, evo ? Cfg.Hex("ff6896") : Cfg.Hex("74f0ff"));
+                    }
                     if (g.Arena != null) g.Arena.SmashInRadius(op, 0.9f);
                 }
             }
@@ -244,57 +260,63 @@ namespace Filiz
 
         bool FireChainLightning(Vector3 pp, int lv)
         {
+            bool evo = lv >= RunProgression.MaxWeaponLv;
             Vector3 first;
-            if (!g.Zombies.FindNearest(pp, 10.5f, out first)) return false;
-            int chains = 2 + lv + g.Run.BonusProj;
+            if (!g.Zombies.FindNearest(pp, evo ? 13f : 10.5f, out first)) return false;
+            int chains = (evo ? 8 : (2 + lv)) + g.Run.BonusProj;
             bool crit;
-            int dmg = g.Run.ComputeHitDamage(3 + lv * 2, out crit);
+            int dmg = g.Run.ComputeHitDamage(evo ? 16 : (3 + lv * 2), out crit);
             hitScratch.Clear();
-            int n = g.Zombies.ChainDamage(first, 5.4f, chains, dmg, hitScratch);
+            int n = g.Zombies.ChainDamage(first, evo ? 6.8f : 5.4f, chains, dmg, hitScratch);
             if (n <= 0) return false;
+            g.Run.RecordWeaponDamage(WeaponId.Lightning, dmg * n);
 
             Vector3 prev = pp + Vector3.up * 0.55f;
             for (int i = 0; i < hitScratch.Count; i++)
             {
                 Vector3 next = hitScratch[i] + Vector3.up * 0.55f;
                 SpawnBeam(prev, next);
-                PixelVfxSystem.Play(VfxKind.HitSpark, next, Cfg.Hex("82f4ff"), 1.35f, 0.24f);
+                if (evo || i == 0) PixelVfxSystem.PlayClip("lightning/lightning-strike", hitScratch[i] + Vector3.up * 1.4f, Color.white, evo ? 2.6f : 2.1f, 0.42f);
+                else PixelVfxSystem.PlayClip("lightning/zap-hit", next, Cfg.Hex("82f4ff"), 1.65f, 0.28f);
+                if (evo) SpawnNovaRing(hitScratch[i], 2.1f, Cfg.Hex("5ce8ff"), 0.24f);
                 prev = next;
             }
             ShowHits(hitScratch, dmg, crit, Cfg.Hex("82f4ff"));
-            g.Sfx("lightning", 0.65f);
+            g.Sfx("lightning", evo ? 0.85f : 0.65f);
             return true;
         }
 
         bool FireFireballs(Vector3 pp, int lv)
         {
+            bool evo = lv >= RunProgression.MaxWeaponLv;
             Vector3 target;
-            if (!g.Zombies.FindNearest(pp, 12f, out target)) return false;
+            if (!g.Zombies.FindNearest(pp, 12.5f, out target)) return false;
             Vector3 baseDir = (target - pp); baseDir.y = 0f;
             if (baseDir.sqrMagnitude < 0.01f) baseDir = Vector3.forward; else baseDir.Normalize();
-            int cnt = 1 + (lv >= 3 ? 1 : 0) + g.Run.BonusProj;
+            int cnt = (evo ? 3 : (1 + (lv >= 3 ? 1 : 0))) + g.Run.BonusProj;
             for (int k = 0; k < cnt; k++)
             {
                 float spread = cnt == 1 ? 0f : (k - (cnt - 1) * 0.5f) * 16f;
                 Vector3 d = Quaternion.Euler(0f, spread, 0f) * baseDir;
-                SpawnProj(ProjKind.Fireball, pp + d * 0.5f, d, 10.2f, 1.35f, 0.9f, 4 + lv * 2);
+                SpawnProj(ProjKind.Fireball, pp + d * 0.5f, d, evo ? 11.4f : 10.2f, 1.4f, evo ? 1.2f : 0.9f, evo ? 18 : (4 + lv * 2));
             }
-            g.Sfx("fireball", 0.55f);
+            g.Sfx("fireball", 0.58f);
             return true;
         }
 
         bool FireBoomerangs(Vector3 pp, int lv)
         {
+            bool evo = lv >= RunProgression.MaxWeaponLv;
             Vector3 target;
-            if (!g.Zombies.FindNearest(pp, 11.5f, out target)) return false;
+            if (!g.Zombies.FindNearest(pp, 12f, out target)) return false;
             Vector3 baseDir = (target - pp); baseDir.y = 0f;
             if (baseDir.sqrMagnitude < 0.01f) baseDir = Vector3.forward; else baseDir.Normalize();
-            int cnt = 1 + (lv >= 4 ? 1 : 0) + g.Run.BonusProj;
+            int cnt = (evo ? 4 : (1 + (lv >= 4 ? 1 : 0))) + g.Run.BonusProj;
             for (int k = 0; k < cnt; k++)
             {
-                float spread = cnt == 1 ? 0f : (k - (cnt - 1) * 0.5f) * 22f;
+                float spread = cnt == 1 ? 0f : (k - (cnt - 1) * 0.5f) * (evo ? 28f : 22f);
                 Vector3 d = Quaternion.Euler(0f, spread, 0f) * baseDir;
-                SpawnProj(ProjKind.Boomerang, pp + d * 0.4f, d, 11.4f, 1.45f, 1.0f, 3 + lv * 2);
+                SpawnProj(ProjKind.Boomerang, pp + d * 0.4f, d, evo ? 13.6f : 11.4f, 1.55f, evo ? 1.25f : 1.0f, evo ? 15 : (3 + lv * 2));
             }
             g.Sfx("place", 0.5f);
             return true;
@@ -303,17 +325,20 @@ namespace Filiz
         public void TriggerShockwave(Vector3 pp, float scaleMul)
         {
             int lv = Mathf.Max(1, g.Run.WeaponLv[(int)WeaponId.Shockwave]);
-            float rad = (3.4f + lv * 0.48f) * scaleMul;
+            bool evo = lv >= RunProgression.MaxWeaponLv;
+            float rad = (evo ? 6.4f : (3.4f + lv * 0.48f)) * scaleMul;
             bool crit;
-            int dmg = g.Run.ComputeHitDamage(3 + lv * 2, out crit);
+            int dmg = g.Run.ComputeHitDamage(evo ? 18 : (3 + lv * 2), out crit);
             hitScratch.Clear();
-            int n = g.Zombies.DamageInRadius(pp, rad, dmg, 10.5f, hitScratch);
+            int n = g.Zombies.DamageInRadius(pp, rad, dmg, evo ? 13.5f : 10.5f, hitScratch);
+            if (n > 0) g.Run.RecordWeaponDamage(WeaponId.Shockwave, dmg * n);
             if (g.Arena != null) g.Arena.SmashInRadius(pp, rad);
-            ShowHits(hitScratch, dmg, crit, Cfg.Hex("e096ff"));
-            SpawnNovaRing(pp, rad, Cfg.Hex("d488ff"), 0.34f);
-            Particles.Emit(pp + Vector3.up * 0.25f, Cfg.Hex("e4a8ff"), 14, 4.4f, 0.45f, 0.11f, 2f, 3.2f);
-            if (n > 0 && g.Combat != null) g.Combat.AddTrauma(0.36f);
-            g.Sfx("fireball", 0.6f);
+            ShowHits(hitScratch, dmg, crit, evo ? Cfg.Hex("ff88e8") : Cfg.Hex("e096ff"));
+            SpawnNovaRing(pp, rad, evo ? Cfg.Hex("ff5ce8") : Cfg.Hex("c46cff"), 0.36f);
+            PixelVfxSystem.PlayClip("arcane/mana-burst", pp + Vector3.up * 0.55f, evo ? Cfg.Hex("ff88f0") : Color.white, evo ? 3.8f : 2.6f, 0.48f);
+            Particles.Emit(pp + Vector3.up * 0.25f, Cfg.Hex("e4a8ff"), evo ? 22 : 14, 4.4f, 0.45f, 0.11f, 2f, 3.2f);
+            if (n > 0 && g.Combat != null) g.Combat.AddTrauma(evo ? 0.55f : 0.36f);
+            g.Sfx("fireball", 0.65f);
         }
 
         void SpawnNovaRing(Vector3 pp, float maxRad, Color col, float dur)
@@ -324,6 +349,11 @@ namespace Filiz
             slot.active = true; slot.t = 0f; slot.dur = dur; slot.maxRad = maxRad; slot.col = col;
             slot.tr.position = new Vector3(pp.x, 0.14f, pp.z);
             slot.tr.localScale = new Vector3(0.8f, 1f, 0.8f);
+            mpb.Clear();
+            mpb.SetVector("_MainTex_ST", new Vector4(1f, 1f, 0f, 0f));
+            mpb.SetColor("_BaseColor", col);
+            mpb.SetColor("_Emission", col * 0.55f);
+            slot.mr.SetPropertyBlock(mpb);
             slot.tr.gameObject.SetActive(true);
         }
 
@@ -399,12 +429,16 @@ namespace Filiz
                 {
                     if (g.Zombies.DamageInRadius(p.pos, 0.88f, 0, 0f, hitScratch) > 0)
                     {
-                        float blastR = 2.35f + g.Run.WeaponLv[(int)WeaponId.Fireball] * 0.28f;
+                        bool evoF = g.Run.IsWeaponEvolved(WeaponId.Fireball);
+                        float blastR = (evoF ? 3.8f : 2.35f) + g.Run.WeaponLv[(int)WeaponId.Fireball] * 0.28f;
                         hitScratch.Clear();
-                        g.Zombies.DamageInRadius(p.pos, blastR, dmg, 7.5f, hitScratch);
+                        int nf = g.Zombies.DamageInRadius(p.pos, blastR, dmg, 7.5f, hitScratch);
+                        if (nf > 0) g.Run.RecordWeaponDamage(WeaponId.Fireball, dmg * nf);
                         if (g.Arena != null) g.Arena.SmashInRadius(p.pos, blastR);
                         ShowHits(hitScratch, dmg, crit, Cfg.Hex("ff963c"));
-                        SpawnNovaRing(p.pos, blastR, Cfg.Hex("ff8834"), 0.26f);
+                        SpawnNovaRing(p.pos, blastR, Cfg.Hex("ff7828"), 0.28f);
+                        PixelVfxSystem.PlayClip("fire/meteor", p.pos + Vector3.up * 0.6f, Color.white, evoF ? 3.1f : 2.1f, 0.44f);
+                        if (g.Juice != null) g.Juice.SpawnDecal(p.pos, DecalKind.Scorch, blastR * 0.65f);
                         Particles.Emit(p.pos, Cfg.Hex("ff8830"), 10, 2.6f, 0.35f, 0.1f, 5f, 2.6f);
                         p.active = false; p.tr.gameObject.SetActive(false);
                     }
@@ -412,8 +446,10 @@ namespace Filiz
                 else
                 {
                     if (g.Arena != null) g.Arena.SmashInRadius(p.pos, p.radius);
-                    if (g.Zombies.DamageInRadius(p.pos, p.radius, dmg, 4.5f, hitScratch) > 0)
+                    int np = g.Zombies.DamageInRadius(p.pos, p.radius, dmg, 4.5f, hitScratch);
+                    if (np > 0)
                     {
+                        g.Run.RecordWeaponDamage(p.kind == ProjKind.Boomerang ? WeaponId.Boomerang : WeaponId.Sunblade, dmg * np);
                         ShowHits(hitScratch, dmg, crit, p.kind == ProjKind.Boomerang ? Cfg.Hex("ffd858") : Cfg.Hex("fff09c"));
                         if (p.kind == ProjKind.SwordWave) { p.active = false; p.tr.gameObject.SetActive(false); }
                     }

@@ -3,19 +3,28 @@ using UnityEngine;
 
 namespace Filiz
 {
-    /// <summary>Crisp beveled pixel-art UI frame renderer and 16x16 roguelite weapon/stat icon atlas.</summary>
+    /// <summary>Steam-grade pixel-art UI kit: Pixelify Sans typography, 16-bit icon atlas, beveled & Mythic frames.</summary>
     public static class PixelUiKit
     {
         static Texture2D whitePx;
-        static readonly Dictionary<string, Texture2D> icons = new Dictionary<string, Texture2D>(28);
+        static Texture2D iconAtlas;
+        static Font fontRegular, fontBold;
+        static readonly Dictionary<string, Texture2D> fallbackIcons = new Dictionary<string, Texture2D>(16);
+        static readonly Dictionary<string, Vector2Int> atlasCells = new Dictionary<string, Vector2Int>(24);
         static bool built;
 
         public static readonly Color DarkOuter = Cfg.Hex("120e1c");
-        public static readonly Color PanelBg = new Color(0.11f, 0.095f, 0.155f, 0.94f);
-        public static readonly Color PanelInner = new Color(0.16f, 0.14f, 0.22f, 0.96f);
+        public static readonly Color PanelBg = new Color(0.105f, 0.09f, 0.155f, 0.94f);
+        public static readonly Color PanelInner = new Color(0.155f, 0.135f, 0.22f, 0.96f);
         public static readonly Color GoldRim = Cfg.Hex("e8b24c");
         public static readonly Color GoldLight = Cfg.Hex("ffe58a");
         public static readonly Color GoldDark = Cfg.Hex("8c5d22");
+        public static readonly Color MythicRim = Cfg.Hex("ff4868");
+
+        public static Font FontRegular { get { Ensure(); return fontRegular; } }
+        public static Font FontBold { get { Ensure(); return fontBold != null ? fontBold : fontRegular; } }
+        public static bool HasPixelFont { get { Ensure(); return fontRegular != null; } }
+        public static bool HasIconAtlas { get { Ensure(); return iconAtlas != null; } }
 
         public static void Ensure()
         {
@@ -24,13 +33,61 @@ namespace Filiz
             whitePx = new Texture2D(1, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
             whitePx.SetPixel(0, 0, Color.white);
             whitePx.Apply();
-            BuildIcons();
+
+            fontRegular = Resources.Load<Font>("Fonts/PixelFont");
+            fontBold = Resources.Load<Font>("Fonts/PixelFontBold");
+            if (fontBold == null) fontBold = fontRegular;
+
+            iconAtlas = Resources.Load<Texture2D>("Sprites/icons_roguelite");
+            if (iconAtlas != null)
+            {
+                iconAtlas.filterMode = FilterMode.Point;
+                iconAtlas.wrapMode = TextureWrapMode.Clamp;
+                iconAtlas.anisoLevel = 0;
+            }
+            MapAtlasCells();
+            BuildFallbackIcons();
+        }
+
+        static void MapAtlasCells()
+        {
+            // Row 0 (top): Sunblade, Scythes, Lightning, Fireball
+            atlasCells["w_sunblade"] = new Vector2Int(0, 0);
+            atlasCells["w_scythes"] = new Vector2Int(1, 0);
+            atlasCells["w_lightning"] = new Vector2Int(2, 0);
+            atlasCells["w_fireball"] = new Vector2Int(3, 0);
+            // Row 1: Boomerang, Shockwave, Mythic Crown, Winged Boot
+            atlasCells["w_boomerang"] = new Vector2Int(0, 1);
+            atlasCells["w_shockwave"] = new Vector2Int(1, 1);
+            atlasCells["ic_crown"] = new Vector2Int(2, 1);
+            atlasCells["ic_star"] = new Vector2Int(2, 1);
+            atlasCells["s_over"] = new Vector2Int(2, 1);
+            atlasCells["s_crit"] = new Vector2Int(2, 1);
+            atlasCells["s_move"] = new Vector2Int(3, 1);
+            // Row 2: Ruby Heart, Gold Coin, Ivory Skull, Magnet
+            atlasCells["ic_heart"] = new Vector2Int(0, 2);
+            atlasCells["s_hp"] = new Vector2Int(0, 2);
+            atlasCells["s_leech"] = new Vector2Int(0, 2);
+            atlasCells["ic_coin"] = new Vector2Int(1, 2);
+            atlasCells["ic_skull"] = new Vector2Int(2, 2);
+            atlasCells["s_mag"] = new Vector2Int(3, 2);
+            // Row 3 (bottom): 3 Hero Portraits + Ornate Boss Chest
+            atlasCells["hero_0"] = new Vector2Int(0, 3);
+            atlasCells["hero_1"] = new Vector2Int(1, 3);
+            atlasCells["hero_2"] = new Vector2Int(2, 3);
+            atlasCells["ic_chest"] = new Vector2Int(3, 3);
+            // Stat aliases mapped to crisp atlas icons
+            atlasCells["s_dmg"] = new Vector2Int(0, 0);
+            atlasCells["s_spd"] = new Vector2Int(2, 0);
+            atlasCells["s_proj"] = new Vector2Int(0, 1);
+            atlasCells["s_dash"] = new Vector2Int(3, 0);
         }
 
         public static Color RarityColor(CardRarity r)
         {
             switch (r)
             {
+                case CardRarity.Mythic: return Cfg.Hex("ff4868");
                 case CardRarity.Legendary: return Cfg.Hex("ffca3a");
                 case CardRarity.Epic: return Cfg.Hex("c46cff");
                 case CardRarity.Rare: return Cfg.Hex("4cb8ff");
@@ -42,6 +99,7 @@ namespace Filiz
         {
             switch (r)
             {
+                case CardRarity.Mythic: return new Color(0.26f, 0.07f, 0.14f, 0.98f);
                 case CardRarity.Legendary: return new Color(0.22f, 0.15f, 0.06f, 0.97f);
                 case CardRarity.Epic: return new Color(0.18f, 0.10f, 0.24f, 0.97f);
                 case CardRarity.Rare: return new Color(0.09f, 0.15f, 0.24f, 0.97f);
@@ -62,20 +120,14 @@ namespace Filiz
         public static void BevelPanel(Rect r, Color fill, Color rim, float border = 3f, bool rivets = true)
         {
             Ensure();
-            // Drop shadow
             RectFill(new Rect(r.x + 4f, r.y + 5f, r.width, r.height), new Color(0.03f, 0.02f, 0.05f, 0.55f));
-            // Outer dark outline
             RectFill(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), DarkOuter);
-            // Rim border
             RectFill(r, rim);
-            // Inner dark bevel
             Rect inner = new Rect(r.x + border, r.y + border, r.width - border * 2f, r.height - border * 2f);
             RectFill(inner, DarkOuter);
             Rect body = new Rect(inner.x + 1.5f, inner.y + 1.5f, inner.width - 3f, inner.height - 3f);
             RectFill(body, fill);
-            // Top subtle highlight sheen
-            RectFill(new Rect(body.x, body.y, body.width, Mathf.Min(10f, body.height * 0.22f)), new Color(1f, 0.98f, 0.92f, 0.06f));
-            // Bottom subtle depth shade
+            RectFill(new Rect(body.x, body.y, body.width, Mathf.Min(10f, body.height * 0.22f)), new Color(1f, 0.98f, 0.92f, 0.07f));
             RectFill(new Rect(body.x, body.yMax - 6f, body.width, 6f), new Color(0f, 0f, 0f, 0.22f));
 
             if (rivets && r.width >= 60f && r.height >= 40f)
@@ -89,13 +141,18 @@ namespace Filiz
             }
         }
 
-        public static void GlowBar(Rect r, float fill01, Color barCol, Color bgCol, Color rimCol)
+        public static void GlowBar(Rect r, float fill01, Color barCol, Color bgCol, Color rimCol, float lagFill01 = -1f)
         {
             Ensure();
             RectFill(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), DarkOuter);
             RectFill(r, rimCol);
             Rect inn = new Rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f);
             RectFill(inn, bgCol);
+            if (lagFill01 > fill01)
+            {
+                float lw = inn.width * Mathf.Clamp01(lagFill01);
+                RectFill(new Rect(inn.x, inn.y, lw, inn.height), new Color(1f, 0.96f, 0.88f, 0.85f));
+            }
             float fw = inn.width * Mathf.Clamp01(fill01);
             if (fw > 1f)
             {
@@ -105,24 +162,61 @@ namespace Filiz
             }
         }
 
-        public static Texture2D Icon(string key)
-        {
-            Ensure();
-            Texture2D t;
-            return icons.TryGetValue(key, out t) ? t : null;
-        }
-
         public static void DrawIcon(string key, Rect r, Color? tint = null)
         {
-            Texture2D t = Icon(key);
-            if (t == null) return;
+            Ensure();
             Color old = GUI.color;
-            GUI.color = tint ?? Color.white;
-            GUI.DrawTexture(r, t, ScaleMode.ScaleToFit, true);
-            GUI.color = old;
+            Color t = tint ?? Color.white;
+            if (key == "ic_heart_empty")
+            {
+                if (iconAtlas != null)
+                {
+                    GUI.color = new Color(0.22f, 0.16f, 0.24f, 0.85f * t.a);
+                    DrawAtlasCell(r, 0, 2);
+                    GUI.color = old;
+                    return;
+                }
+            }
+            if (iconAtlas != null && atlasCells.TryGetValue(key, out Vector2Int cell))
+            {
+                if (tint == null && key == "s_hp") t = Cfg.Hex("72f29c");
+                else if (tint == null && key == "s_leech") t = Cfg.Hex("e478ff");
+                else if (tint == null && key == "s_dmg") t = Cfg.Hex("ff9678");
+                GUI.color = t;
+                DrawAtlasCell(r, cell.x, cell.y);
+                GUI.color = old;
+                return;
+            }
+            Texture2D fb;
+            if (fallbackIcons.TryGetValue(key, out fb) && fb != null)
+            {
+                GUI.color = t;
+                GUI.DrawTexture(r, fb, ScaleMode.ScaleToFit, true);
+                GUI.color = old;
+            }
         }
 
-        static void AddIcon(string key, string[] rows, Color a, Color b, Color c)
+        static void DrawAtlasCell(Rect r, int col, int rowTop)
+        {
+            const float inv = 0.25f;
+            const float pad = 0.002f;
+            float u = col * inv + pad;
+            float v = (3 - rowTop) * inv + pad;
+            GUI.DrawTextureWithTexCoords(r, iconAtlas, new Rect(u, v, inv - pad * 2f, inv - pad * 2f), true);
+        }
+
+        static void BuildFallbackIcons()
+        {
+            string[] heart = {
+                "................", "..####....####..", ".#BBBB#..#BBBB#.", "#BBAAA####AAABB#",
+                "#BAAAAAAAAAAAA#.", "#AAAAAAAAAAAAA#.", "#AAAAAAAAAAAAA#.", ".#AAAAAAAAAAA#..",
+                "..#AAAAAAAAA#...", "...#AAAAAAA#....", "....#AAAAA#.....", ".....#AAA#......",
+                "......#A#.......", ".......#........", "................", "................"
+            };
+            AddFb("ic_heart_empty", heart, Cfg.Hex("3a2b3c"), Cfg.Hex("523e54"), Cfg.Hex("3a2b3c"));
+        }
+
+        static void AddFb(string key, string[] rows, Color a, Color b, Color c)
         {
             int sz = rows.Length;
             var t = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
@@ -130,132 +224,10 @@ namespace Filiz
                 for (int x = 0; x < sz; x++)
                 {
                     char ch = rows[sz - 1 - y][x];
-                    Color col = ch == '#' ? DarkOuter : ch == 'A' ? a : ch == 'B' ? b : ch == 'C' ? c : Color.clear;
-                    t.SetPixel(x, y, col);
+                    t.SetPixel(x, y, ch == '#' ? DarkOuter : ch == 'A' ? a : ch == 'B' ? b : ch == 'C' ? c : Color.clear);
                 }
             t.Apply();
-            icons[key] = t;
-        }
-
-        static void BuildIcons()
-        {
-            // Sunblade (golden sword)
-            AddIcon("w_sunblade", new[] {
-                "..........##....", ".........#BB#...", "........#BAAB#..", ".......#BAAB#...",
-                "......#BAAB#....", ".....#BAAB#.....", "....#BAAB#......", "...#BAAB#.......",
-                "..#BAAB#........", ".##AAB#.........", "#CC##B#.........", ".#CC##..........",
-                "..#C#C#.........", ".#C#.#C#........", ".##...##........", "................"
-            }, Cfg.Hex("ffd84a"), Color.white, Cfg.Hex("b86828"));
-
-            // Orbiting Scythes
-            AddIcon("w_scythes", new[] {
-                "....########....", "..##BBBBBBBB##..", ".#BAAA####AAAB#.", "#BAA##....##AAB#",
-                "#BA#........#AB#", "#B#...####...#B#", ".....#CCCC#.....", "....#CC##CC#....",
-                "....#CC##CC#....", ".....#CCCC#.....", "#B#...####...#B#", "#BA#........#AB#",
-                "#BAA##....##AAB#", ".#BAAA####AAAB#.", "..##BBBBBBBB##..", "....########...."
-            }, Cfg.Hex("54e4ff"), Color.white, Cfg.Hex("7e56c8"));
-
-            // Chain Lightning
-            AddIcon("w_lightning", new[] {
-                ".......#####....", "......#BBBA#....", ".....#BBAA#.....", "....#BBAA#......",
-                "...#BBAA#.......", "..#BBAAAAAA#....", "..#BBBBBBAA#....", "......#BBAA#....",
-                ".....#BBAA#.....", "....#BBAA#......", "...#BBAA#.......", "..#BBAA#........",
-                "..#BBA#.........", "..#BA#..........", "..##............", "................"
-            }, Cfg.Hex("58dcff"), Color.white, Cfg.Hex("ffe868"));
-
-            // Fireball
-            AddIcon("w_fireball", new[] {
-                ".......##.......", "......#AA#......", ".....#AAAA#.....", "....#AA##AA#....",
-                "...#AABBBBAA#...", "..#AABBBBBAA#...", "..#ABBCBBBAA#...", ".#AABCCCBAA#....",
-                ".#AABCCCBAAA#...", ".#AABBBBBAAA#...", "..#AABBBBAA#....", "..#AAAAAAA#.....",
-                "...#AAAAA#......", "....#####.......", "................", "................"
-            }, Cfg.Hex("ff5a22"), Cfg.Hex("ffb830"), Color.white);
-
-            // Boomerang Axe
-            AddIcon("w_boomerang", new[] {
-                "....######......", "..##BBBBBB##....", ".#BAAAAAAAAAB#..", "#BAAA####AAAAB#.",
-                "#BAA#....#AAAB#.", ".###......#AAB#.", "..........#AAB#.", ".........#AAAB#.",
-                "........#AAAAB#.", ".......#AAAB##..", "......#AAAB#....", ".....#CCCB#.....",
-                "....#CCCB#......", "....#CCB#.......", ".....###........", "................"
-            }, Cfg.Hex("f8b838"), Cfg.Hex("fff4b8"), Cfg.Hex("9c5c28"));
-
-            // Shockwave Nova
-            AddIcon("w_shockwave", new[] {
-                ".....######.....", "...##AAAAAA##...", "..#AA######AA#..", ".#A##BBBBBB##A#.",
-                ".#A#BB####BB#A#.", "#A#B##CCCC##B#A#", "#A#B#CCCCCC#B#A#", "#A#B#CCCCCC#B#A#",
-                "#A#B#CCCCCC#B#A#", "#A#B##CCCC##B#A#", ".#A#BB####BB#A#.", ".#A##BBBBBB##A#.",
-                "..#AA######AA#..", "...##AAAAAA##...", ".....######.....", "................"
-            }, Cfg.Hex("b864ff"), Cfg.Hex("e4b8ff"), Color.white);
-
-            // Heart & Empty Heart
-            string[] heart = {
-                "................", "..####....####..", ".#BBBB#..#BBBB#.", "#BBAAA####AAABB#",
-                "#BAAAAAAAAAAAA#.", "#AAAAAAAAAAAAA#.", "#AAAAAAAAAAAAA#.", ".#AAAAAAAAAAA#..",
-                "..#AAAAAAAAA#...", "...#AAAAAAA#....", "....#AAAAA#.....", ".....#AAA#......",
-                "......#A#.......", ".......#........", "................", "................"
-            };
-            AddIcon("ic_heart", heart, Cfg.Hex("f03e52"), Cfg.Hex("ff9ca8"), Color.white);
-            AddIcon("ic_heart_empty", heart, Cfg.Hex("3a2b3c"), Cfg.Hex("523e54"), Cfg.Hex("3a2b3c"));
-
-            // Skull (Kills)
-            AddIcon("ic_skull", new[] {
-                "....########....", "..##BBBBBBBB##..", ".#BBAAAAAAAAAB#.", ".#BAAAAAAAAAAAB#",
-                "#BAAAAAAAAAAAAAB", "#BAA###AA###AAAB", "#BAA###AA###AAAB", "#BAAAAAAAAAAAAAB",
-                ".#BAAA####AAAAB.", "..#BAAAAAAAAAB#.", "...#B#B##B#B#...", "...#B#B##B#B#...",
-                "....#########...", "................", "................", "................"
-            }, Cfg.Hex("dce2ee"), Color.white, Cfg.Hex("1b1828"));
-
-            // Coin (Gold)
-            AddIcon("ic_coin", new[] {
-                "....########....", "..##BBBBBBBB##..", ".#BBAAAAAAAAAB#.", ".#BAABBBBBAAAB#.",
-                "#BAABBAABBBAAAB#", "#BAABBAABBBAAAB#", "#BAABBAABBBAAAB#", "#BAABBAABBBAAAB#",
-                "#BAABBAABBBAAAB#", "#BAABBAABBBAAAB#", ".#BAABBBBBAAAB#.", ".#BAAAAAAAAAAB#.",
-                "..##AAAAAAAA##..", "....########....", "................", "................"
-            }, Cfg.Hex("f4b632"), Cfg.Hex("fff4a8"), Cfg.Hex("c47c18"));
-
-            // Star / Crit / Overdrive / Stat shortcuts
-            string[] star = {
-                ".......##.......", "......#BB#......", "......#BA#......", ".....#BAAA#.....",
-                ".####BAAAA####..", "#BBBBAAAAAABBB#.", ".#BAAAAAAAAAA#..", "..#BAAAAAAAA#...",
-                "...#BAAAAAA#....", "..#BAAAAAAAA#...", "..#BAAA##AAAB#..", ".#BAAA#..#AAAB#.",
-                ".#BA##....##AB#.", ".##..........##.", "................", "................"
-            };
-            AddIcon("ic_star", star, Cfg.Hex("ffcf3c"), Color.white, Cfg.Hex("ff9824"));
-            AddIcon("s_crit", star, Cfg.Hex("ff9234"), Cfg.Hex("fff09c"), Color.white);
-            AddIcon("s_over", star, Cfg.Hex("ff5cf0"), Color.white, Cfg.Hex("ffda48"));
-            AddIcon("s_dmg", icons["w_sunblade"] != null ? new[] {
-                "......####......", ".....#BBBB#.....", "....#BAAAAB#....", "...#BAAAAAAB#...",
-                "..#BAAAAAAAAB#..", "..#BAAA##AAAB#..", "...####BB####...", "......#BB#......",
-                "......#BA#......", "......#BA#......", "......#BA#......", "......#BA#......",
-                "......#BA#......", "......####......", "................", "................"
-            } : star, Cfg.Hex("ff5c5c"), Cfg.Hex("ffd4a8"), Color.white);
-            AddIcon("s_spd", icons["w_lightning"] != null ? new[] {
-                "................", "....########....", "..##BBBBBBBB##..", ".#BAAAAAAAAAAB#.",
-                "#BAA#AAAAAA#AAB#", "#BAAAA#AA#AAAAB#", "#BAAAAA##AAAAAB#", "#BAAAAA##AAAAAB#",
-                "#BAAAA#AA#AAAAB#", "#BAA#AAAAAA#AAB#", ".#BAAAAAAAAAAB#.", "..##AAAAAAAA##..",
-                "....########....", "................", "................", "................"
-            } : star, Cfg.Hex("ffe048"), Color.white, Cfg.Hex("ff9830"));
-            AddIcon("s_move", new[] {
-                "................", "........#####...", ".......#BBBB#...", "......#BAAAAB#..",
-                ".....#BAAAAAB#..", "....#BAAAAAB#...", "..##BAAAAAB#....", ".#BBAAAAAAB#....",
-                "#BAAAAAAAAB#....", "#BAAAAAAAAB#....", ".#BBBBBBBB#.....", "..########......",
-                "................", "................", "................", "................"
-            }, Cfg.Hex("58f0b8"), Color.white, Cfg.Hex("249878"));
-            AddIcon("s_mag", new[] {
-                "................", "..####....####..", ".#BBBB#..#BBBB#.", ".#B##B#..#B##B#.",
-                ".#AAAA#..#AAAA#.", ".#AAAA#..#AAAA#.", ".#AAAA#..#AAAA#.", ".#AAAA#..#AAAA#.",
-                ".#AAAA####AAAA#.", ".#AAAAAAAAAAAA#.", "..#AAAAAAAAAA#..", "...##AAAAAA##...",
-                ".....######.....", "................", "................", "................"
-            }, Cfg.Hex("54d8ff"), Color.white, Cfg.Hex("f04868"));
-            AddIcon("s_hp", heart, Cfg.Hex("52e878"), Cfg.Hex("c4ffd4"), Color.white);
-            AddIcon("s_proj", star, Cfg.Hex("68c8ff"), Color.white, Cfg.Hex("3878e8"));
-            AddIcon("s_leech", heart, Cfg.Hex("d448ff"), Cfg.Hex("ffb8ff"), Color.white);
-            AddIcon("s_dash", new[] {
-                "................", "......####......", "....##BBBB##....", "...#BAAAAAAB#...",
-                "..#BAAAAAAAA#...", ".#BAAA####AAAB#.", ".#BAAA#CC#AAAB#.", ".#BAAA#CC#AAAB#.",
-                ".#BAAA####AAAB#.", "..#BAAAAAAAA#...", "...#BAAAAAAB#...", "....##AAAA##....",
-                "......####......", "................", "................", "................"
-            }, Cfg.Hex("ff8830"), Cfg.Hex("ffe878"), Color.white);
+            fallbackIcons[key] = t;
         }
     }
 }

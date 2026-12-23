@@ -39,13 +39,47 @@ namespace Filiz
             public int frameW, frameH;
         }
 
-        static readonly Dictionary<string, Clip> cache = new Dictionary<string, Clip>(AllIds.Length);
+        static readonly Dictionary<string, Clip> cache = new Dictionary<string, Clip>(24);
+
+        static readonly Dictionary<string, string> sheetAliases = new Dictionary<string, string>
+        {
+            { "melee/sword-slash", "fx_slash" },
+            { "melee/heavy-cleave", "fx_spin" },
+            { "melee/spin-slash", "fx_spin" },
+            { "lightning/zap-hit", "fx_zap" },
+            { "lightning/lightning-strike", "fx_thunder" },
+            { "arcane/mana-burst", "fx_nova" },
+            { "fire/meteor", "fx_meteor" },
+            { "holy/smite", "fx_smite" },
+            { "nature/spore-burst", "fx_spore" }
+        };
 
         public static Clip Get(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
             Clip c;
             if (cache.TryGetValue(id, out c)) return c;
+            // First check our curated 4x2 patch-gg/pixelfx sheets in Resources/Vfx/
+            string alias;
+            if (sheetAliases.TryGetValue(id, out alias) || id.StartsWith("fx_"))
+            {
+                string resName = alias ?? id;
+                Texture2D vtex = Resources.Load<Texture2D>("Vfx/" + resName);
+                if (vtex != null)
+                {
+                    vtex.filterMode = FilterMode.Point;
+                    vtex.wrapMode = TextureWrapMode.Clamp;
+                    vtex.anisoLevel = 0;
+                    int fCount = (resName == "fx_slash" || resName == "fx_spin") ? 6 : 8;
+                    c = new Clip
+                    {
+                        id = id, tex = vtex, cols = 4, rows = 2, frames = fCount, fps = 18f, loop = false,
+                        frameW = vtex.width / 4, frameH = vtex.height / 2
+                    };
+                    cache[id] = c;
+                    return c;
+                }
+            }
             Texture2D tex = Resources.Load<Texture2D>("PixelFX/" + id);
             TextAsset json = Resources.Load<TextAsset>("PixelFX/" + id);
             if (tex == null || json == null) { cache[id] = null; return null; }

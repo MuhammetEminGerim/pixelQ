@@ -24,8 +24,10 @@ namespace Filiz
             sfx = MakeSource("Sfx", false);
             xpSfx = MakeSource("XpSfx", false);
 
-            string[] names = { "day", "night", "night_rot", "click", "chop", "till", "plant", "water", "harvest", "place", "hit", "sleep", "grow", "hurt",
-                "xp_gem", "levelup", "lightning", "fireball", "chest", "boss_roar" };
+            string[] names = { "day", "night", "night_rot", "battle_theme", "boss_theme",
+                "click", "chop", "till", "plant", "water", "harvest", "place", "hit", "sleep", "grow", "hurt",
+                "xp_gem", "levelup", "lightning", "fireball", "chest", "boss_roar",
+                "evolution", "achievement", "dash_whoosh", "crit_hit" };
             for (int i = 0; i < names.Length; i++)
             {
                 AudioClip c = Resources.Load<AudioClip>("Audio/" + names[i]);
@@ -65,6 +67,11 @@ namespace Filiz
         string DesiredTrack()
         {
             if (game.State == GameState.Title) return "day";
+            if (game.Run != null && game.Run.Active)
+            {
+                if (game.Zombies != null && game.Zombies.HasActiveBoss && clips.ContainsKey("boss_theme")) return "boss_theme";
+                if (clips.ContainsKey("battle_theme")) return "battle_theme";
+            }
             bool night = game.Clock != null && game.Clock.IsNight;
             if (!night) return "day";
             if (game.RotMode && clips.ContainsKey("night_rot")) return "night_rot";

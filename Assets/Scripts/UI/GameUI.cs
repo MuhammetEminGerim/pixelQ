@@ -77,6 +77,7 @@ namespace Filiz
             if (!lblStyles.TryGetValue(key, out st))
             {
                 st = new GUIStyle(GUI.skin.label);
+                st.font = PixelUiKit.FontRegular;
                 st.fontSize = size;
                 st.alignment = anchor;
                 st.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
@@ -97,6 +98,7 @@ namespace Filiz
             if (!wrapStyles.TryGetValue(size, out st))
             {
                 st = new GUIStyle(GUI.skin.label);
+                st.font = PixelUiKit.FontRegular;
                 st.fontSize = size;
                 st.alignment = TextAnchor.UpperLeft;
                 st.wordWrap = true;
@@ -283,6 +285,7 @@ namespace Filiz
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(s, s, 1f));
 
             // dünya üstü kaplamalar
+            if (g.Juice != null) g.Juice.DrawScreenOverlays(this, vw, vh);
             if (g.FadeAlpha > 0.001f) DrawTex(new Rect(0, 0, vw, vh), new Color(0.02f, 0.02f, 0.04f, g.FadeAlpha));
             float hurt = g.Player != null ? Mathf.Clamp01(g.Player.Flash) : 0f;
             float red = Mathf.Max(hurt * 0.28f, ScreenFlash * 0.45f);
@@ -298,9 +301,9 @@ namespace Filiz
                 case GameState.Sleeping: DrawHud(); Lbl(new Rect(0, vh - 220, vw, 50), Loc.T("sleeping"), 28, new Color(1, 0.96f, 0.88f, 0.85f), TextAnchor.MiddleCenter, false, true); break;
                 case GameState.Summary: DrawSummary(); break;
             }
-            DrawToasts();
+            if (g.State == GameState.Playing && (g.Run == null || !g.Run.IsPausedByUI)) DrawToasts();
 
-            if (g.Combat != null && g.Combat.Numbers != null && (g.Run == null || !g.Run.IsPausedByUI))
+            if (g.State == GameState.Playing && g.Combat != null && g.Combat.Numbers != null && (g.Run == null || !g.Run.IsPausedByUI))
                 g.Combat.Numbers.Draw(g);
 
             GUI.matrix = oldM;
@@ -637,6 +640,11 @@ namespace Filiz
 
         void DrawPause()
         {
+            if (g.Run != null && g.Run.Active && g.RogueliteUI != null)
+            {
+                g.RogueliteUI.DrawPauseModal(this, vw, vh);
+                return;
+            }
             DrawTex(new Rect(0, 0, vw, vh), new Color(0.03f, 0.03f, 0.05f, 0.62f));
             float w = 640f, h = 750f, x = (vw - w) * 0.5f, y = (vh - h) * 0.5f;
             Panel(new Rect(x, y, w, h), new Color(0.085f, 0.078f, 0.105f, 0.97f));
@@ -712,17 +720,18 @@ namespace Filiz
         // ------------------------------------------------------------------ toast'lar
         void DrawToasts()
         {
-            float y = 24f;
+            bool arena = g != null && g.Run != null && g.Run.Active;
+            float y = arena ? ((g.Zombies != null && g.Zombies.HasActiveBoss) ? 168f : 106f) : 24f;
             for (int i = toasts.Count - 1; i >= 0; i--)
             {
                 ToastItem t = toasts[i];
                 float a = Mathf.Clamp01(t.time / 0.45f);
-                float tw = TextW(t.text, 25, true);
+                float tw = TextW(t.text, 23, true);
                 float w = tw + 56f;
-                Rect r = new Rect((vw - w) * 0.5f, y, w, 48f);
-                Panel(r, new Color(0.07f, 0.065f, 0.09f, 0.86f * a), false);
-                Lbl(r, t.text, 25, new Color(1f, 0.95f, 0.84f, a), TextAnchor.MiddleCenter, true);
-                y += 54f;
+                Rect r = new Rect((vw - w) * 0.5f, y, w, 44f);
+                Panel(r, new Color(0.07f, 0.065f, 0.09f, 0.88f * a), false);
+                Lbl(r, t.text, 23, new Color(1f, 0.95f, 0.84f, a), TextAnchor.MiddleCenter, true);
+                y += 50f;
             }
         }
     }

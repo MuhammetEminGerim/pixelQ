@@ -131,14 +131,14 @@ namespace Filiz
             slot.tr.position = slot.pos;
             slot.mr.sharedMaterial = kind == OrbKind.Gold ? matCoin : kind == OrbKind.Heart ? matHeart : kind == OrbKind.Magnet ? matMag : matGem;
             Color tint = kind == OrbKind.XpBoss ? Cfg.Hex("e478ff")
-                : kind == OrbKind.XpBig ? Cfg.Hex("ffe058")
-                : kind == OrbKind.XpMed ? Cfg.Hex("58f08c")
-                : kind == OrbKind.XpSmall ? Cfg.Hex("5ce6ff")
+                : kind == OrbKind.XpBig ? Cfg.Hex("ffda48")
+                : kind == OrbKind.XpMed ? Cfg.Hex("52f088")
+                : kind == OrbKind.XpSmall ? Cfg.Hex("48dcff")
                 : Color.white;
             mpb.Clear();
             mpb.SetVector("_MainTex_ST", new Vector4(1f, 1f, 0f, 0f));
             mpb.SetColor("_BaseColor", tint);
-            mpb.SetColor("_Emission", tint * 0.45f);
+            mpb.SetColor("_Emission", Color.black);
             slot.mr.SetPropertyBlock(mpb);
             slot.tr.gameObject.SetActive(true);
         }
@@ -246,16 +246,17 @@ namespace Filiz
             ActiveCount = Mathf.Max(0, ActiveCount - 1);
         }
 
-        // ---- Procedural crisp 12x12 pixel pickup textures
+        // ---- Procedural crisp 14x14 faceted pixel pickup textures (no outline washout)
         static Texture2D MakeTex(string[] rows, Color main, Color hi, Color edge)
         {
             int sz = rows.Length;
             var t = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            Color shade = Color.Lerp(main, new Color(0.18f, 0.22f, 0.36f, 1f), 0.38f);
             for (int y = 0; y < sz; y++)
                 for (int x = 0; x < sz; x++)
                 {
                     char c = rows[sz - 1 - y][x];
-                    Color col = c == '#' ? edge : c == '+' ? hi : c == '*' ? main : Color.clear;
+                    Color col = c == '#' ? edge : c == '+' ? hi : c == '-' ? shade : c == '*' ? main : Color.clear;
                     t.SetPixel(x, y, col);
                 }
             t.Apply();
@@ -265,11 +266,11 @@ namespace Filiz
         static Texture2D MakeDiamondTex()
         {
             string[] r = {
-                ".....##.....", "....#++#....", "...#+**+#...", "..#++***+#..",
-                ".#+******+#.", "#+********+#", "#+********+#", ".#********#.",
-                "..#******#..", "...#****#...", "....#**#....", ".....##....."
+                ".....##.....", "....#++#....", "...#++**#...", "..#++****#..",
+                ".#++****--#.", "#+*****----#", "#+****-----#", ".#***-----#.",
+                "..#**----#..", "...#*---#...", "....#--#....", ".....##....."
             };
-            return MakeTex(r, Color.white, new Color(1f, 1f, 1f, 1f), Cfg.Hex("1b1828"));
+            return MakeTex(r, new Color(0.86f, 0.94f, 1f, 1f), Color.white, Cfg.Hex("181426"));
         }
 
         static Texture2D MakeCoinTex()

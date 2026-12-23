@@ -19,6 +19,7 @@ namespace Filiz
             public Transform root, visual;
             public Renderer spriteR;
             public EnemyKind kind;
+            public int bossTier; // 1 = Boar King, 2 = Spore Sovereign, 3 = Forest Overlord
             public bool elite, flipX, burning;
             public Vector3 pos, knockVel, chargeDir;
             public float yaw, bobPhase, hurtT, atkCd, specialCd, chargeT, windupT, dieT, dieDur, speed, radius, kbResist, dustT;
@@ -38,8 +39,9 @@ namespace Filiz
         readonly EnemyShot[] shots = new EnemyShot[24];
         Material shotMat;
         float spawnTimer = 1.2f;
-        float eliteTimer = 42f;
-        float bossTimer = 115f;
+        float eliteTimer = 38f;
+        float swarmTimer = 68f;
+        float bossTimer = 95f;
         int bossWaveCount;
 
         static Color H(string s) { return Cfg.Hex(s); }
@@ -49,6 +51,15 @@ namespace Filiz
         public Vector3 ActiveBossPos { get { Z b = FindBoss(); return b != null ? b.pos : Vector3.zero; } }
         public int ActiveBossHp { get { Z b = FindBoss(); return b != null ? b.hp : 0; } }
         public int ActiveBossMaxHp { get { Z b = FindBoss(); return b != null ? b.maxHp : 1; } }
+        public string ActiveBossNameKey
+        {
+            get
+            {
+                Z b = FindBoss();
+                if (b == null) return "rl_boss_name";
+                return b.bossTier == 1 ? "rl_boss_1" : b.bossTier == 2 ? "rl_boss_2" : "rl_boss_name";
+            }
+        }
 
         public void Init(GameBootstrap g, WorldGrid grid, WorldView view, DayNight clock, PlayerController player)
         {
@@ -83,8 +94,9 @@ namespace Filiz
                 if (shots[i].tr != null) shots[i].tr.gameObject.SetActive(false);
             }
             spawnTimer = 0.6f;
-            eliteTimer = 38f;
-            bossTimer = 115f;
+            eliteTimer = 36f;
+            swarmTimer = 68f;
+            bossTimer = 95f;
             bossWaveCount = 0;
         }
 
@@ -162,13 +174,36 @@ namespace Filiz
                 Game.Toast(Loc.T("t_elite_spawn"));
             }
 
+            swarmTimer -= dt;
+            if (swarmTimer <= 0f && Alive < cap + 10)
+            {
+                swarmTimer = 72f;
+                SpawnSwarmAmbush(wave);
+            }
+
             bossTimer -= dt;
             if (bossTimer <= 0f && !HasActiveBoss)
             {
-                bossTimer = 125f;
+                bossTimer = 110f;
                 bossWaveCount++;
                 SpawnBoss();
             }
+        }
+
+        public void SpawnSwarmAmbush(int wave)
+        {
+            Vector3 pp = Player.Pos;
+            int cnt = 10;
+            EnemyKind sk = wave >= 3 ? EnemyKind.Imp : EnemyKind.Slime;
+            for (int i = 0; i < cnt; i++)
+            {
+                float a = (i / (float)cnt) * Mathf.PI * 2f;
+                Vector3 p = new Vector3(pp.x + Mathf.Cos(a) * 11.5f, 0f, pp.z + Mathf.Sin(a) * 11.5f);
+                Vector2Int c = Cfg.CellOf(p);
+                if (Grid.InPlay(c.x, c.y) && !Grid.IsSolid(c.x, c.y)) SpawnAt(p, sk, false);
+            }
+            Game.Sfx("boss_roar", 0.65f);
+            if (Game.Juice != null) Game.Juice.ShowBanner(Loc.T("bn_swarm_title"), Loc.T("bn_swarm_sub"), Cfg.Hex("ff7842"), 2.4f);
         }
 
         EnemyKind PickKindForWave(int wave)
@@ -186,10 +221,12 @@ namespace Filiz
 
         public void SpawnBoss()
         {
+            if (bossWaveCount <= 0) bossWaveCount = 1;
             SpawnAtRing(EnemyKind.Boss, true);
             Game.Sfx("boss_roar", 0.95f);
             if (Game.Combat != null) Game.Combat.AddTrauma(0.65f);
             Game.Toast(Loc.T("t_boss_spawn"));
+            if (Game.Juice != null) Game.Juice.ShowBanner(Loc.T("bn_boss_title"), Loc.T(ActiveBossNameKey), Cfg.Hex("ff4868"), 3.0f);
         }
 
         void SpawnAtRing(EnemyKind kind, bool elite)
@@ -224,16 +261,17 @@ namespace Filiz
             float size = kind == EnemyKind.Boss ? 3.25f : kind == EnemyKind.Golem ? 2.05f : kind == EnemyKind.Boar ? 1.75f : kind == EnemyKind.Spitter ? 1.55f : kind == EnemyKind.Imp ? 1.40f : 1.45f;
             if (elite && kind != EnemyKind.Boss) size *= 1.25f;
 
+            int tier = kind == EnemyKind.Boss ? (bossWaveCount == 1 ? 1 : bossWaveCount == 2 ? 2 : 3) : 0;
             var z = new Z
             {
-                kind = kind, elite = elite, pos = p, hp = hp, maxHp = hp,
+                kind = kind, bossTier = tier, elite = elite, pos = p, hp = hp, maxHp = hp,
                 speed = spd * (1f + Mathf.Min(0.45f, (wave - 1) * 0.04f)),
                 radius = kind == EnemyKind.Boss ? 0.9f : 0.42f,
                 kbResist = kind == EnemyKind.Boss ? 0.85f : kind == EnemyKind.Golem ? 0.65f : elite ? 0.45f : 0f,
-                xpVal = kind == EnemyKind.Boss ? 48 : elite ? 14 : kind == EnemyKind.Golem ? 8 : kind == EnemyKind.Boar || kind == EnemyKind.Spitter ? 4 : 2,
+                xpVal = kind == EnemyKind.Boss ? 52 : elite ? 14 : kind == EnemyKind.Golem ? 8 : kind == EnemyKind.Boar || kind == EnemyKind.Spitter ? 4 : 2,
                 goldVal = kind == EnemyKind.Boss ? 65 : elite ? 18 : (Random.value < 0.35f ? 2 : 0),
                 touchDmg = kind == EnemyKind.Boss ? 2 : 1,
-                bobPhase = Random.value * 6f, atkCd = 0.5f, specialCd = Random.Range(1.8f, 3.2f)
+                bobPhase = Random.value * 6f, atkCd = 0.5f, specialCd = Random.Range(1.8f, 3.0f)
             };
 
             z.root = new GameObject("Enemy_" + kind).transform;
@@ -245,8 +283,8 @@ namespace Filiz
                 card = PixelSprites.CreateCard("SpriteCard", z.visual, PixelSprites.Rot, 0, 0, 4, 1, size, size, true, true, 0.62f, true);
             else
             {
-                int col = kind == EnemyKind.Boss ? 0 : (int)kind - 1;
-                int row = kind == EnemyKind.Boss ? 1 : 0;
+                int col = kind == EnemyKind.Boss ? (tier == 1 ? 1 : tier == 2 ? 2 : 0) : (int)kind - 1;
+                int row = kind == EnemyKind.Boss ? (tier == 3 ? 1 : 0) : 0;
                 card = PixelSprites.CreateCard("SpriteCard", z.visual, PixelSprites.Monsters, col, row, 4, 2, size, size, true, true, 0.68f, true);
             }
             Transform sp = card.transform.Find("Sprite");
@@ -305,6 +343,7 @@ namespace Filiz
                 else if (z.specialCd <= 0f && d > 2.4f && d < 8.8f)
                 {
                     z.chargeDir = to; z.windupT = 0.45f; z.specialCd = 3.5f;
+                    if (z.elite && Game.Telegraphs != null) Game.Telegraphs.SpawnChargeLane(z.pos, to, 6.2f, 1.4f, 0.48f);
                 }
             }
             else if (z.kind == EnemyKind.Spitter)
@@ -326,25 +365,61 @@ namespace Filiz
             }
             else if (z.kind == EnemyKind.Boss)
             {
-                if (z.windupT > 0f)
+                if (z.chargeT > 0f)
                 {
-                    z.windupT -= dt; moveSpd = z.speed * 0.25f;
+                    z.chargeT -= dt; moveDir = z.chargeDir; moveSpd = z.speed * 3.1f;
+                    z.dustT -= dt;
+                    if (z.dustT <= 0f) { z.dustT = 0.05f; Particles.Emit(z.pos + Vector3.up * 0.1f, H("ff6838"), 2, 1.1f, 0.35f, 0.1f, 3f, 1.8f); }
+                }
+                else if (z.windupT > 0f)
+                {
+                    z.windupT -= dt; moveSpd = z.speed * 0.22f;
                     if (Random.value < dt * 20f)
                         Particles.Emit(z.pos + Vector3.up * 0.9f, H("d878ff"), 1, 1.6f, 0.45f, 0.11f, -2.2f, 2.0f);
                     if (z.windupT <= 0f)
                     {
-                        for (int s = 0; s < 8; s++)
+                        if (z.bossTier == 1)
                         {
-                            float a = (s * 45f + Time.time * 25f) * Mathf.Deg2Rad;
-                            SpawnSporeShot(z.pos + Vector3.up * 0.7f, new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)));
+                            z.chargeT = 0.72f;
                         }
-                        PixelVfxSystem.Play(VfxKind.RotPop, z.pos + Vector3.up * 0.7f, Cfg.Hex("c86cff"), 2.5f, 0.48f);
-                        if (Game.Combat != null) Game.Combat.AddTrauma(0.32f);
+                        else if (z.bossTier == 2)
+                        {
+                            for (int s = 0; s < 10; s++)
+                            {
+                                float a = (s * 36f + Time.time * 30f) * Mathf.Deg2Rad;
+                                SpawnSporeShot(z.pos + Vector3.up * 0.7f, new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)));
+                            }
+                        }
+                        else
+                        {
+                            for (int s = 0; s < 12; s++)
+                            {
+                                float a = (s * 30f + Time.time * 25f) * Mathf.Deg2Rad;
+                                SpawnSporeShot(z.pos + Vector3.up * 0.7f, new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)));
+                            }
+                            PixelVfxSystem.PlayClip("arcane/mana-burst", z.pos + Vector3.up * 0.7f, Cfg.Hex("d46cff"), 3.0f, 0.48f);
+                        }
+                        if (Game.Combat != null) Game.Combat.AddTrauma(0.36f);
                     }
                 }
-                else if (z.specialCd <= 0f && d < 12.5f)
+                else if (z.specialCd <= 0f && d < 13.5f)
                 {
-                    z.windupT = 0.65f; z.specialCd = 3.8f;
+                    z.windupT = 0.72f;
+                    z.specialCd = 3.6f;
+                    if (z.bossTier == 1)
+                    {
+                        z.chargeDir = to;
+                        if (Game.Telegraphs != null) Game.Telegraphs.SpawnChargeLane(z.pos, to, 8.8f, 2.1f, 0.72f);
+                    }
+                    else if (Game.Telegraphs != null)
+                    {
+                        int circles = z.bossTier == 2 ? 3 : 4;
+                        for (int k = 0; k < circles; k++)
+                        {
+                            Vector3 off = k == 0 ? Vector3.zero : new Vector3(Random.Range(-3.2f, 3.2f), 0f, Random.Range(-3.2f, 3.2f));
+                            Game.Telegraphs.SpawnDangerCircle(pp + off, z.bossTier == 2 ? 1.85f : 2.1f, 1.05f + k * 0.14f, z.bossTier == 2);
+                        }
+                    }
                 }
             }
 
@@ -447,14 +522,20 @@ namespace Filiz
             z.visual.localScale = vScale;
 
             float hf = hurt ? Mathf.Clamp01(z.hurtT * 5.5f) : 0f;
-            Color tint = z.elite && z.kind != EnemyKind.Boss ? Color.Lerp(Color.white, Cfg.Hex("ffd468"), 0.32f) : Color.white;
+            Color tint = z.kind == EnemyKind.Boss && z.bossTier == 1 ? Cfg.Hex("ff9898")
+                : z.kind == EnemyKind.Boss && z.bossTier == 2 ? Cfg.Hex("9cff88")
+                : (z.elite && z.kind != EnemyKind.Boss ? Color.Lerp(Color.white, Cfg.Hex("ffd468"), 0.32f) : Color.white);
             Color em = hurt ? new Color(hf * 0.85f, hf * 0.72f, hf * 0.65f, 0f)
-                : (z.windupT > 0f ? (z.kind == EnemyKind.Boar ? new Color(0.65f, 0.22f, 0.06f, 0f) : z.kind == EnemyKind.Spitter ? new Color(0.22f, 0.55f, 0.12f, 0f) : new Color(0.55f, 0.22f, 0.75f, 0f))
+                : (z.windupT > 0f ? (z.kind == EnemyKind.Boar || z.bossTier == 1 ? new Color(0.65f, 0.22f, 0.06f, 0f) : z.kind == EnemyKind.Spitter || z.bossTier == 2 ? new Color(0.22f, 0.55f, 0.12f, 0f) : new Color(0.55f, 0.22f, 0.75f, 0f))
                 : (z.elite ? new Color(0.16f, 0.08f, 0.24f, 0f) : Color.black));
             if (z.kind == EnemyKind.Slime || PixelSprites.Monsters == null)
                 PixelSprites.SetCell(z.spriteR, hurt ? 3 : ((int)(z.bobPhase * 1.4f) % 3), 0, 4, 1, z.flipX, tint, em);
             else
-                PixelSprites.SetCell(z.spriteR, z.kind == EnemyKind.Boss ? 0 : (int)z.kind - 1, z.kind == EnemyKind.Boss ? 1 : 0, 4, 2, z.flipX, tint, em);
+            {
+                int col = z.kind == EnemyKind.Boss ? (z.bossTier == 1 ? 1 : z.bossTier == 2 ? 2 : 0) : (int)z.kind - 1;
+                int row = z.kind == EnemyKind.Boss ? (z.bossTier == 3 ? 1 : 0) : 0;
+                PixelSprites.SetCell(z.spriteR, col, row, 4, 2, z.flipX, tint, em);
+            }
         }
 
         void SpawnSporeShot(Vector3 pos, Vector3 dir)
@@ -630,10 +711,36 @@ namespace Filiz
                 bool isArena = Game.Run != null && Game.Run.Active;
                 if (!isArena) Game.Toast(Loc.T("t_rot_kill"));
                 else Game.Run.OnEnemyKilled(z.pos, z.xpVal, z.goldVal, z.elite, z.kind == EnemyKind.Boss);
+                if (Game.Juice != null) Game.Juice.SpawnDecal(z.pos, DecalKind.RotSplat, z.kind == EnemyKind.Boss ? 2.6f : z.elite ? 1.55f : 1.05f);
                 PixelVfxSystem.Play(VfxKind.RotPop, z.pos + Vector3.up * 0.65f, z.kind == EnemyKind.Boss ? Cfg.Hex("e488ff") : Color.white, z.kind == EnemyKind.Boss ? 2.8f : 1.45f, 0.44f);
                 Particles.Emit(z.pos + Vector3.up * 0.6f, H("b272f4"), z.kind == EnemyKind.Boss ? 22 : 9, 2.4f, 0.5f, 0.1f, 6f, 2.6f);
                 Destroy(z.root.gameObject);
                 zs.Remove(z);
+            }
+        }
+
+        /// <summary>Draws slim crisp pixel HP bars above damaged Elites & Golems in virtual 1920x1080 GUI space.</summary>
+        public void DrawEnemyHpBars(GameBootstrap g)
+        {
+            if (g == null || g.Cam == null) return;
+            float s = Screen.height / 1080f;
+            for (int i = 0; i < zs.Count; i++)
+            {
+                Z z = zs[i];
+                if (z.burning || z.kind == EnemyKind.Boss) continue;
+                if (!z.elite && z.kind != EnemyKind.Golem && z.hp >= z.maxHp) continue;
+                if (z.hp >= z.maxHp && !z.elite) continue;
+                Vector3 vp = g.Cam.WorldToViewportPoint(z.pos + Vector3.up * (z.elite ? 2.2f : 1.75f));
+                if (vp.z < 0f || vp.x < 0.02f || vp.x > 0.98f || vp.y < 0.05f || vp.y > 0.95f) continue;
+                float sx = (g.ViewRect.x + vp.x * g.ViewRect.width) / s;
+                float sy = (Screen.height - (g.ViewRect.y + vp.y * g.ViewRect.height)) / s;
+                float bw = z.elite ? 74f : 52f;
+                float bh = z.elite ? 10f : 7f;
+                float f = z.maxHp > 0 ? Mathf.Clamp01((float)z.hp / z.maxHp) : 0f;
+                Rect r = new Rect(sx - bw * 0.5f, sy - bh * 0.5f, bw, bh);
+                PixelUiKit.RectFill(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), PixelUiKit.DarkOuter);
+                PixelUiKit.RectFill(r, new Color(0.14f, 0.05f, 0.08f, 0.92f));
+                PixelUiKit.RectFill(new Rect(r.x, r.y, r.width * f, r.height), z.elite ? Cfg.Hex("ffba38") : Cfg.Hex("f04658"));
             }
         }
 

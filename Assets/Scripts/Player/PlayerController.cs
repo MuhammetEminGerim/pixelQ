@@ -1140,6 +1140,13 @@ namespace Filiz
             Hp--;
             Flash = 1f;
             Game.Sfx("hurt");
+            if (Game.Juice != null) Game.Juice.TriggerHurtFlash();
+            if (Game.Combat != null) Game.Combat.AddTrauma(0.45f);
+            if (Game.Run != null && Game.Run.Active && Game.Run.HasThorns && Game.Zombies != null)
+            {
+                Game.Zombies.DamageInRadius(Pos, 3.1f, Mathf.RoundToInt(4 * Game.Run.DamageMul), 10f, null);
+                PixelVfxSystem.PlayClip("arcane/mana-burst", Pos + Vector3.up * 0.5f, Cfg.Hex("ff5a6c"), 2.1f, 0.34f);
+            }
             if (Game.Combat != null && Game.Combat.Numbers != null) Game.Combat.Numbers.Spawn(Pos, "-1", H("ff5a4a"));
             Vector3 d = new Vector3(Pos.x - fromDir.x, 0f, Pos.z - fromDir.z);
             if (d.sqrMagnitude > 0.001f) d.Normalize();
@@ -1229,7 +1236,8 @@ namespace Filiz
             visual.localRotation = Quaternion.Euler(0f, 0f, tiltZ);
             visual.localScale = locScale;
             Color em = hurt ? new Color(Flash * 0.65f, Flash * 0.22f, Flash * 0.18f, 0f) : Color.black;
-            PixelSprites.SetCell(playerSpriteR, col, row, 4, 3, playerFlipX, Color.white, em);
+            Color heroTint = HeroCatalog.Current.spriteTint;
+            PixelSprites.SetCell(playerSpriteR, col, row, 4, 3, playerFlipX, heroTint, em);
         }
     }
 }

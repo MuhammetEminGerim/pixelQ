@@ -84,6 +84,11 @@ namespace Filiz
             if (I != null) I.Spawn(kind, pos, tint, scale, duration);
         }
 
+        public static void PlayClip(string clipId, Vector3 pos, Color tint, float scale = 2.0f, float duration = 0.36f, bool mirror = false)
+        {
+            if (I != null) I.SpawnClip(clipId, pos, tint, scale, duration, mirror);
+        }
+
         public static void PlaySlash(Vector3 pos, float yawDeg, bool flip, bool crit)
         {
             if (I != null) I.Slash(pos, yawDeg, flip, crit);
@@ -118,6 +123,19 @@ namespace Filiz
             return chosen;
         }
 
+        void SpawnClip(string clipId, Vector3 pos, Color tint, float scale, float duration, bool mirror)
+        {
+            Item it = Acquire(VfxKind.HitSpark);
+            it.billboard = true;
+            it.mirror = mirror ? -1f : 1f;
+            it.clip = PixelFxAsset.Get(clipId);
+            it.scale = Mathf.Max(0.2f, scale);
+            it.life = Mathf.Max(0.05f, duration);
+            it.tint = tint;
+            it.tr.position = pos;
+            Apply(it);
+        }
+
         void Spawn(VfxKind kind, Vector3 pos, Color tint, float scale, float duration)
         {
             if (kind == VfxKind.SlashArc)
@@ -130,8 +148,9 @@ namespace Filiz
             it.mirror = 1f;
             float s = Mathf.Max(0.05f, scale);
             if (kind == VfxKind.WaterSplash) { it.clip = PixelFxAsset.Get("water/rain-splash"); if (it.clip != null) s *= 0.72f; }
-            else if (kind == VfxKind.HarvestSparkle) { it.clip = PixelFxAsset.Get("nature/healing-bloom"); if (it.clip != null) s *= 1.15f; }
-            else if (kind == VfxKind.RotPop) { it.clip = PixelFxAsset.Get("nature/spore-burst"); if (it.clip != null) s *= 1.20f; }
+            else if (kind == VfxKind.HarvestSparkle) { it.clip = PixelFxAsset.Get("holy/smite"); if (it.clip != null) s *= 1.15f; }
+            else if (kind == VfxKind.RotPop) { it.clip = PixelFxAsset.Get("nature/spore-burst"); if (it.clip != null) s *= 1.12f; }
+            else if (kind == VfxKind.HitSpark) { it.clip = PixelFxAsset.Get("lightning/zap-hit"); if (it.clip != null) s *= 0.92f; }
             it.scale = s;
             it.life = Mathf.Max(0.02f, duration);
             it.tint = tint;

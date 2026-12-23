@@ -1,0 +1,58 @@
+{
+  "fx_slash": {
+    "cols": 4,
+    "rows": 2,
+    "frames": 6,
+    "fw": 136,
+    "fh": 104
+  },
+  "fx_spin": {
+    "cols": 4,
+    "rows": 2,
+    "frames": 6,
+    "fw": 208,
+    "fh": 104
+  },
+  "fx_zap": {
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fw": 144,
+    "fh": 112
+  },
+  "fx_thunder": {
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fw": 240,
+    "fh": 264
+  },
+  "fx_nova": {
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fw": 208,
+    "fh": 150
+  },
+  "fx_meteor": {
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fw": 272,
+    "fh": 232
+  },
+  "fx_smite": {
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fw": 224,
+    "fh": 176
+  },
+  "fx_spore": {
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fw": 212,
+    "fh": 132
+  }
+}

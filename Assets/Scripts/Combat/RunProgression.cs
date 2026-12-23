@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Filiz
 {
-    public enum CardRarity : byte { Common = 0, Rare = 1, Epic = 2, Legendary = 3 }
+    public enum CardRarity : byte { Common = 0, Rare = 1, Epic = 2, Legendary = 3, Mythic = 4 }
     public enum WeaponId : byte { Sunblade = 0, Scythes = 1, Lightning = 2, Fireball = 3, Boomerang = 4, Shockwave = 5 }
 
     public enum CardEffect : byte
@@ -22,23 +22,34 @@ namespace Filiz
         public int weaponIdx; // -1 if passive stat
         public int nextLevel;
         public float value;
+        public bool isEvolution;
     }
 
-    /// <summary>Live run progression, XP/levels, 6 stackable weapons, combo counter, and 3-card rarity draft.</summary>
+    public class ChestRewardItem
+    {
+        public string title;
+        public string subtitle;
+        public string iconKey;
+        public CardRarity rarity;
+    }
+
+    /// <summary>Live run progression: 3 heroes, 6 weapons + Lv 6 Mythic Evolutions, DPS tracker, Jackpot Chests & 3-card draft.</summary>
     public class RunProgression
     {
         public const int WeaponCount = 6;
-        public const int MaxWeaponLv = 5;
-        public const float VictoryTimeSec = 600f; // 10-minute climax victory (or endless survival)
+        public const int MaxWeaponLv = 6; // Lv 1..5 base, Lv 6 = AWAKENED MYTHIC EVOLUTION!
+        public const float VictoryTimeSec = 420f; // 7-minute intense climax (3 Wave Bosses)
 
         GameBootstrap g;
 
         public bool Active { get; private set; }
         public bool DraftOpen { get; private set; }
+        public bool ChestOpen { get; private set; }
         public bool RunOver { get; private set; }
         public bool Victory { get; private set; }
         public bool AutoAttack = true;
 
+        public HeroId Hero { get; private set; }
         public float RunTime { get; private set; }
         public int Wave { get { return 1 + Mathf.FloorToInt(RunTime / 45f); } }
         public int Level { get; private set; }
@@ -46,6 +57,7 @@ namespace Filiz
         public int XpToNext { get; private set; }
         public int Kills { get; private set; }
         public int BossesKilled { get; private set; }
+        public int EvolutionsCount { get; private set; }
         public int Combo { get; private set; }
         public int MaxCombo { get; private set; }
         public float ComboTimer { get; private set; }
@@ -55,10 +67,15 @@ namespace Filiz
         public string DraftHeaderKey { get; private set; }
 
         public readonly int[] WeaponLv = new int[WeaponCount];
+        public readonly long[] WeaponDamage = new long[WeaponCount];
         public readonly List<UpgradeCard> Choices = new List<UpgradeCard>(3);
+        public readonly List<ChestRewardItem> ChestRewards = new List<ChestRewardItem>(3);
+        public int ChestBonusGold { get; private set; }
 
         // Live computed build stats
         public int MaxHp { get; private set; }
+        public int MaxDashCharges { get; private set; }
+        public bool HasThorns { get; private set; }
         public float DamageMul { get; private set; }
         public float AttackSpeedMul { get; private set; }
         public float MoveSpeedMul { get; private set; }
@@ -76,42 +93,45 @@ namespace Filiz
 
         public float XpProgress01 { get { return XpToNext > 0 ? Mathf.Clamp01((float)Xp / XpToNext) : 0f; } }
         public int RerollCost { get { return 15 + RerollsUsed * 10; } }
-        public bool IsPausedByUI { get { return DraftOpen || RunOver; } }
+        public bool IsPausedByUI { get { return DraftOpen || ChestOpen || RunOver; } }
+        public bool IsWeaponEvolved(WeaponId w) { return WeaponLv[(int)w] >= MaxWeaponLv; }
+        public long TotalRunDamage { get { long s = 0; for (int i = 0; i < WeaponCount; i++) s += WeaponDamage[i]; return s; } }
+
+        static readonly string[] EvoTitleKeys = { "e_w_sunblade", "e_w_scythes", "e_w_lightning", "e_w_fireball", "e_w_boomerang", "e_w_shockwave" };
+        static readonly string[] EvoDescKeys = { "e_w_sunblade_d", "e_w_scythes_d", "e_w_lightning_d", "e_w_fireball_d", "e_w_boomerang_d", "e_w_shockwave_d" };
+        static readonly string[] BaseTitleKeys = { "c_w_sunblade", "c_w_scythes", "c_w_lightning", "c_w_fireball", "c_w_boomerang", "c_w_shockwave" };
+        static readonly string[] BaseDescKeys = { "c_w_sunblade_d", "c_w_scythes_d", "c_w_lightning_d", "c_w_fireball_d", "c_w_boomerang_d", "c_w_shockwave_d" };
+        static readonly string[] WepIcons = { "w_sunblade", "w_scythes", "w_lightning", "w_fireball", "w_boomerang", "w_shockwave" };
 
         public void Init(GameBootstrap game) { g = game; ResetStats(); }
 
         void ResetStats()
         {
             MetaProgression m = g != null ? g.Meta : null;
-            Level = 1;
-            Xp = 0;
-            XpToNext = CalcXpNeed(1);
-            RunTime = 0f;
-            Kills = 0;
-            BossesKilled = 0;
-            Combo = 0;
-            MaxCombo = 0;
-            ComboTimer = 0f;
-            RunGold = 0;
-            RerollsUsed = 0;
-            PendingDrafts = 0;
-            DraftOpen = false;
-            RunOver = false;
-            Victory = false;
+            HeroDef hero = HeroCatalog.Current;
+            Hero = hero.id;
+            Level = 1; Xp = 0; XpToNext = CalcXpNeed(1);
+            RunTime = 0f; Kills = 0; BossesKilled = 0; EvolutionsCount = 0;
+            Combo = 0; MaxCombo = 0; ComboTimer = 0f;
+            RunGold = 0; RerollsUsed = 0; PendingDrafts = 0;
+            DraftOpen = false; ChestOpen = false; RunOver = false; Victory = false;
             DraftHeaderKey = "draft_title";
-            Choices.Clear();
+            Choices.Clear(); ChestRewards.Clear();
 
-            for (int i = 0; i < WeaponCount; i++) WeaponLv[i] = 0;
-            WeaponLv[(int)WeaponId.Sunblade] = 1;
+            for (int i = 0; i < WeaponCount; i++) { WeaponLv[i] = 0; WeaponDamage[i] = 0; }
+            WeaponLv[(int)hero.startWeapon] = 1;
+            if (hero.startWeapon != WeaponId.Sunblade) WeaponLv[(int)WeaponId.Sunblade] = 1; // Always keep hybrid slash active!
 
-            MaxHp = Cfg.MaxHp + (m != null ? m.BonusMaxHp : 0);
-            DamageMul = m != null ? m.DamageMul : 1f;
-            AttackSpeedMul = 1f;
-            MoveSpeedMul = m != null ? m.SpeedMul : 1f;
+            MaxHp = Mathf.Max(3, Cfg.MaxHp + hero.hpDelta + (m != null ? m.BonusMaxHp : 0));
+            MaxDashCharges = hero.dashCharges;
+            HasThorns = hero.thorns;
+            DamageMul = (m != null ? m.DamageMul : 1f) + hero.dmgBonus;
+            AttackSpeedMul = 1f + hero.atkSpdBonus;
+            MoveSpeedMul = (m != null ? m.SpeedMul : 1f) + hero.moveBonus;
             CleaveRangeMul = 1f;
-            CritChance = 0.14f + (m != null ? m.CritBonus : 0f);
+            CritChance = 0.14f + hero.critBonus + (m != null ? m.CritBonus : 0f);
             CritMul = 1.85f;
-            MagnetRadius = 3.2f * (m != null ? m.MagnetMul : 1f);
+            MagnetRadius = 3.2f * hero.magnetMul * (m != null ? m.MagnetMul : 1f);
             XpMul = m != null ? m.XpMul : 1f;
             GoldMul = m != null ? m.GoldMul : 1f;
             LifeStealChance = 0f;
@@ -121,10 +141,7 @@ namespace Filiz
             Luck = m != null ? m.LuckBonus : 0f;
         }
 
-        public static int CalcXpNeed(int lv)
-        {
-            return 10 + (lv - 1) * 8 + (lv - 1) * (lv - 1) * 2;
-        }
+        public static int CalcXpNeed(int lv) { return 10 + (lv - 1) * 8 + (lv - 1) * (lv - 1) * 2; }
 
         public void StartRun()
         {
@@ -138,17 +155,21 @@ namespace Filiz
                 g.Player.CancelBuild();
                 g.Player.CancelAuto();
             }
+            if (g != null && g.Combat != null) g.Combat.ResetDashForRun();
             if (g != null && g.Zombies != null) g.Zombies.ResetForRun();
             if (g != null && g.XpOrbs != null) g.XpOrbs.ClearAll();
             if (g != null && g.Weapons != null) g.Weapons.ResetForRun();
             if (g != null && g.Shrines != null) g.Shrines.ResetForRun();
+            if (g != null && g.Juice != null) g.Juice.ResetForRun();
+            if (g != null && g.Telegraphs != null) g.Telegraphs.ClearAll();
         }
 
-        public void StopRun()
+        public void StopRun() { Active = false; DraftOpen = false; ChestOpen = false; RunOver = false; }
+
+        public void RecordWeaponDamage(WeaponId w, int dmg)
         {
-            Active = false;
-            DraftOpen = false;
-            RunOver = false;
+            int idx = (int)w;
+            if (idx >= 0 && idx < WeaponCount && dmg > 0) WeaponDamage[idx] += dmg;
         }
 
         public void Tick(float dt)
@@ -160,6 +181,7 @@ namespace Filiz
                 ComboTimer -= dt;
                 if (ComboTimer <= 0f) Combo = 0;
             }
+            if (g != null && g.Achievements != null) g.Achievements.TickLive(this);
             if (RunTime >= VictoryTimeSec && !RunOver) EndRun(true);
         }
 
@@ -177,15 +199,16 @@ namespace Filiz
                 if (g != null)
                 {
                     g.Sfx("levelup", 0.95f);
+                    if (g.Juice != null) g.Juice.TriggerLevelUpFlash();
                     if (g.Player != null)
                     {
-                        PixelVfxSystem.Play(VfxKind.HarvestSparkle, g.Player.Pos + Vector3.up * 0.7f, Cfg.Hex("ffe068"), 2.1f, 0.65f);
+                        PixelVfxSystem.PlayClip("holy/smite", g.Player.Pos + Vector3.up * 0.8f, Cfg.Hex("ffe068"), 2.6f, 0.55f);
                         if (g.Combat != null && g.Combat.Numbers != null)
                             g.Combat.Numbers.Spawn(g.Player.Pos + Vector3.up * 0.4f, "LEVEL " + Level + "!", Cfg.Hex("ffe068"), true);
                     }
                 }
             }
-            if (PendingDrafts > 0 && !DraftOpen) OpenNextDraft("draft_title", false);
+            if (PendingDrafts > 0 && !DraftOpen && !ChestOpen) OpenNextDraft("draft_title", false);
         }
 
         public void AddGold(int baseAmt)
@@ -198,7 +221,85 @@ namespace Filiz
         {
             if (!Active || RunOver) return;
             PendingDrafts++;
-            if (!DraftOpen) OpenNextDraft(headerKey, guaranteedRare);
+            if (!DraftOpen && !ChestOpen) OpenNextDraft(headerKey, guaranteedRare);
+        }
+
+        /// <summary>Vampire Survivors style 3-reward Jackpot Chest modal (prioritizes Lv 5 -> Lv 6 Mythic Evolutions!).</summary>
+        public void OpenJackpotChest(bool isBossChest)
+        {
+            if (!Active || RunOver) return;
+            ChestRewards.Clear();
+            ChestBonusGold = isBossChest ? Random.Range(45, 75) : Random.Range(25, 45);
+            AddGold(ChestBonusGold);
+
+            // Slot 1: Prioritize Mythic Evolution if any weapon is Lv 5; otherwise upgrade a random owned weapon!
+            int evoIdx = -1;
+            for (int w = 0; w < WeaponCount; w++) if (WeaponLv[w] == 5) { evoIdx = w; break; }
+            if (evoIdx >= 0)
+            {
+                UpgradeWeapon(evoIdx);
+                ChestRewards.Add(new ChestRewardItem
+                {
+                    title = Loc.T(EvoTitleKeys[evoIdx]),
+                    subtitle = Loc.T("rar_4"),
+                    iconKey = WepIcons[evoIdx],
+                    rarity = CardRarity.Mythic
+                });
+            }
+            else
+            {
+                int pickW = PickUpgradeableWeapon();
+                if (pickW >= 0)
+                {
+                    UpgradeWeapon(pickW);
+                    ChestRewards.Add(new ChestRewardItem
+                    {
+                        title = Loc.T(BaseTitleKeys[pickW]),
+                        subtitle = "LV " + WeaponLv[pickW],
+                        iconKey = WepIcons[pickW],
+                        rarity = CardRarity.Epic
+                    });
+                }
+            }
+
+            // Slot 2: Guaranteed high-tier Relic Stat boost
+            UpgradeCard relic = CreateCard(Random.value < 0.5f ? CardEffect.StatDamage : CardEffect.StatCrit, isBossChest ? CardRarity.Legendary : CardRarity.Epic);
+            ApplyCard(relic);
+            ChestRewards.Add(new ChestRewardItem
+            {
+                title = Loc.T(relic.titleKey),
+                subtitle = "+" + Mathf.RoundToInt(relic.value) + "%",
+                iconKey = relic.iconKey,
+                rarity = relic.rarity
+            });
+
+            // Slot 3: Gold & Heal Jackpot
+            if (g != null && g.Player != null) g.Player.Hp = Mathf.Min(MaxHp, g.Player.Hp + (isBossChest ? 2 : 1));
+            ChestRewards.Add(new ChestRewardItem
+            {
+                title = "+" + ChestBonusGold + " " + Loc.T("rl_gold_word"),
+                subtitle = isBossChest ? "+2 HP" : "+1 HP",
+                iconKey = "ic_coin",
+                rarity = CardRarity.Rare
+            });
+
+            ChestOpen = true;
+            if (g != null) g.Sfx("chest", 0.98f);
+        }
+
+        public void CloseJackpotChest()
+        {
+            ChestOpen = false;
+            if (PendingDrafts > 0 && !DraftOpen) OpenNextDraft("draft_title", false);
+        }
+
+        int PickUpgradeableWeapon()
+        {
+            var owned = new List<int>(6);
+            for (int w = 0; w < WeaponCount; w++) if (WeaponLv[w] > 0 && WeaponLv[w] < MaxWeaponLv) owned.Add(w);
+            if (owned.Count > 0) return owned[Random.Range(0, owned.Count)];
+            for (int w = 0; w < WeaponCount; w++) if (WeaponLv[w] < MaxWeaponLv) return w;
+            return -1;
         }
 
         public void OnEnemyKilled(Vector3 pos, int xpVal, int goldVal, bool elite, bool boss)
@@ -207,7 +308,7 @@ namespace Filiz
             Kills++;
             if (boss) BossesKilled++;
             Combo++;
-            ComboTimer = 3.6f;
+            ComboTimer = 3.8f;
             if (Combo > MaxCombo) MaxCombo = Combo;
 
             if (LifeStealChance > 0f && g != null && g.Player != null && g.Player.Hp < MaxHp && Random.value < LifeStealChance)
@@ -225,12 +326,12 @@ namespace Filiz
                 if (elite && Random.value < 0.22f) g.XpOrbs.SpawnMagnet(pos);
             }
             if ((elite || boss) && g != null && g.Shrines != null)
-            {
                 g.Shrines.SpawnChestAt(pos);
-            }
+            if (g != null && g.Achievements != null) g.Achievements.OnKill(this, boss);
             if (boss && g != null)
             {
                 g.Toast(Loc.T("t_boss_down"));
+                if (g.Juice != null) g.Juice.ShowBanner(Loc.T("bn_boss_down"), "+65 " + Loc.T("rl_gold_word"), Cfg.Hex("ffca3a"), 2.4f);
                 if (BossesKilled >= 3) EndRun(true);
             }
         }
@@ -246,7 +347,16 @@ namespace Filiz
         {
             Choices.Clear();
             var pool = BuildCandidatePool();
-            for (int slot = 0; slot < 3 && pool.Count > 0; slot++)
+            // If any weapon is ready to evolve (Lv 5 -> 6), guarantee it appears in Slot 0!
+            int readyEvo = -1;
+            for (int w = 0; w < WeaponCount; w++) if (WeaponLv[w] == 5) { readyEvo = w; break; }
+            if (readyEvo >= 0)
+            {
+                CardEffect evoEff = (CardEffect)readyEvo;
+                pool.Remove(evoEff);
+                Choices.Add(CreateCard(evoEff, CardRarity.Mythic));
+            }
+            while (Choices.Count < 3 && pool.Count > 0)
             {
                 int idx = Random.Range(0, pool.Count);
                 CardEffect eff = pool[idx];
@@ -287,15 +397,24 @@ namespace Filiz
         {
             float mul = rar == CardRarity.Legendary ? 2.1f : rar == CardRarity.Epic ? 1.55f : rar == CardRarity.Rare ? 1.25f : 1.0f;
             int wIdx = (int)eff < WeaponCount ? (int)eff : -1;
-            int nextLv = wIdx >= 0 ? WeaponLv[wIdx] + 1 : 0;
+            if (wIdx >= 0)
+            {
+                int nextLv = WeaponLv[wIdx] + 1;
+                bool evo = nextLv >= MaxWeaponLv;
+                return new UpgradeCard
+                {
+                    effect = eff,
+                    rarity = evo ? CardRarity.Mythic : rar,
+                    titleKey = evo ? EvoTitleKeys[wIdx] : BaseTitleKeys[wIdx],
+                    descKey = evo ? EvoDescKeys[wIdx] : BaseDescKeys[wIdx],
+                    iconKey = WepIcons[wIdx],
+                    weaponIdx = wIdx,
+                    nextLevel = nextLv,
+                    isEvolution = evo
+                };
+            }
             switch (eff)
             {
-                case CardEffect.WepSunblade: return new UpgradeCard { effect = eff, rarity = rar, titleKey = "c_w_sunblade", descKey = "c_w_sunblade_d", iconKey = "w_sunblade", weaponIdx = 0, nextLevel = nextLv };
-                case CardEffect.WepScythes: return new UpgradeCard { effect = eff, rarity = rar, titleKey = "c_w_scythes", descKey = "c_w_scythes_d", iconKey = "w_scythes", weaponIdx = 1, nextLevel = nextLv };
-                case CardEffect.WepLightning: return new UpgradeCard { effect = eff, rarity = rar, titleKey = "c_w_lightning", descKey = "c_w_lightning_d", iconKey = "w_lightning", weaponIdx = 2, nextLevel = nextLv };
-                case CardEffect.WepFireball: return new UpgradeCard { effect = eff, rarity = rar, titleKey = "c_w_fireball", descKey = "c_w_fireball_d", iconKey = "w_fireball", weaponIdx = 3, nextLevel = nextLv };
-                case CardEffect.WepBoomerang: return new UpgradeCard { effect = eff, rarity = rar, titleKey = "c_w_boomerang", descKey = "c_w_boomerang_d", iconKey = "w_boomerang", weaponIdx = 4, nextLevel = nextLv };
-                case CardEffect.WepShockwave: return new UpgradeCard { effect = eff, rarity = rar, titleKey = "c_w_shockwave", descKey = "c_w_shockwave_d", iconKey = "w_shockwave", weaponIdx = 5, nextLevel = nextLv };
                 case CardEffect.StatDamage: return new UpgradeCard { effect = eff, rarity = rar, titleKey = "c_s_dmg", descKey = "c_s_dmg_d", iconKey = "s_dmg", weaponIdx = -1, value = Mathf.Round(18f * mul) };
                 case CardEffect.StatAtkSpeed: return new UpgradeCard { effect = eff, rarity = rar, titleKey = "c_s_spd", descKey = "c_s_spd_d", iconKey = "s_spd", weaponIdx = -1, value = Mathf.Round(15f * mul) };
                 case CardEffect.StatMoveSpeed: return new UpgradeCard { effect = eff, rarity = rar, titleKey = "c_s_move", descKey = "c_s_move_d", iconKey = "s_move", weaponIdx = -1, value = Mathf.Round(10f * mul) };
@@ -315,7 +434,7 @@ namespace Filiz
             UpgradeCard c = Choices[index];
             ApplyCard(c);
             PendingDrafts = Mathf.Max(0, PendingDrafts - 1);
-            if (g != null) g.Sfx("grow", 0.85f);
+            if (g != null && !c.isEvolution) g.Sfx("grow", 0.85f);
             if (PendingDrafts > 0) RollChoices(false);
             else DraftOpen = false;
             return true;
@@ -331,19 +450,29 @@ namespace Filiz
             return true;
         }
 
+        public void UpgradeWeapon(int wIdx)
+        {
+            if (wIdx < 0 || wIdx >= WeaponCount) return;
+            int prev = WeaponLv[wIdx];
+            WeaponLv[wIdx] = Mathf.Min(MaxWeaponLv, prev + 1);
+            if (wIdx == (int)WeaponId.Sunblade) { DamageMul += 0.14f; CleaveRangeMul += 0.12f; }
+            if (prev < MaxWeaponLv && WeaponLv[wIdx] == MaxWeaponLv)
+            {
+                EvolutionsCount++;
+                DamageMul += 0.18f;
+                if (g != null)
+                {
+                    g.Sfx("evolution", 0.95f);
+                    if (g.Juice != null) g.Juice.TriggerEvolutionFlash(Loc.T(EvoTitleKeys[wIdx]));
+                    if (g.Achievements != null) g.Achievements.OnEvolution(this);
+                }
+            }
+            if (g != null && g.Weapons != null) g.Weapons.OnWeaponUpgraded((WeaponId)wIdx);
+        }
+
         void ApplyCard(UpgradeCard c)
         {
-            if (c.weaponIdx >= 0 && c.weaponIdx < WeaponCount)
-            {
-                WeaponLv[c.weaponIdx] = Mathf.Min(MaxWeaponLv, WeaponLv[c.weaponIdx] + 1);
-                if (c.weaponIdx == (int)WeaponId.Sunblade)
-                {
-                    DamageMul += 0.14f;
-                    CleaveRangeMul += 0.12f;
-                }
-                if (g != null && g.Weapons != null) g.Weapons.OnWeaponUpgraded((WeaponId)c.weaponIdx);
-                return;
-            }
+            if (c.weaponIdx >= 0 && c.weaponIdx < WeaponCount) { UpgradeWeapon(c.weaponIdx); return; }
             switch (c.effect)
             {
                 case CardEffect.StatDamage: DamageMul += c.value / 100f; break;
@@ -370,11 +499,13 @@ namespace Filiz
             if (RunOver) return;
             RunOver = true;
             DraftOpen = false;
+            ChestOpen = false;
             Victory = victory;
-            int bonus = victory ? 120 : 0;
+            int bonus = victory ? 150 : 0;
             RunGold += bonus;
             if (g != null && g.Meta != null)
                 g.Meta.RecordRun(RunTime, Kills, RunGold, g.CanSave);
+            if (g != null && g.Achievements != null) g.Achievements.OnRunEnd(this, victory);
             if (g != null) g.Sfx(victory ? "levelup" : "hurt", 0.95f);
         }
 
@@ -383,6 +514,12 @@ namespace Filiz
             crit = Random.value < CritChance;
             float dmg = baseDmg * DamageMul * (crit ? CritMul : 1f);
             return Mathf.Max(1, Mathf.RoundToInt(dmg));
+        }
+
+        public string WeaponDisplayName(int wIdx)
+        {
+            if (wIdx < 0 || wIdx >= WeaponCount) return "";
+            return Loc.T(WeaponLv[wIdx] >= MaxWeaponLv ? EvoTitleKeys[wIdx] : BaseTitleKeys[wIdx]);
         }
     }
 }

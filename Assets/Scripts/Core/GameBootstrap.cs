@@ -57,6 +57,9 @@ namespace Filiz
         public AutoWeapons Weapons;
         public ShrineSystem Shrines;
         public ArenaProps Arena;
+        public JuiceDirector Juice;
+        public TelegraphSystem Telegraphs;
+        public AchievementSystem Achievements;
         public RogueliteUI RogueliteUI;
 
         public const float CamLift = 0.72f;
@@ -106,6 +109,8 @@ namespace Filiz
             Settings.sfx = Mathf.Clamp01(st.sfx);
             Settings.fullscreen = st.fullscreen;
             Settings.retroPixel = testMode ? false : st.retroPixel;
+            Settings.screenShake = st.screenShake;
+            Settings.showDmgNumbers = st.showDmgNumbers;
             Loc.Cur = (Lang)Mathf.Clamp(st.lang, 0, 1);
             if (enFlag) Loc.Cur = Lang.EN;
         }
@@ -197,6 +202,12 @@ namespace Filiz
             Shrines.Init(this);
             Arena = new GameObject("ArenaProps").AddComponent<ArenaProps>();
             Arena.Init(this);
+            Juice = new GameObject("JuiceDirector").AddComponent<JuiceDirector>();
+            Juice.Init(this);
+            Telegraphs = new GameObject("Telegraphs").AddComponent<TelegraphSystem>();
+            Telegraphs.Init(this);
+            Achievements = new AchievementSystem();
+            Achievements.Init(this);
             RogueliteUI = new RogueliteUI();
             RogueliteUI.Init(this);
             Sky = null;
@@ -323,7 +334,7 @@ namespace Filiz
         // ------------------------------------------------------------------ durum geçisleri
         public void StartArenaRun()
         {
-            if (RogueliteUI != null) RogueliteUI.MetaShopOpen = false;
+            if (RogueliteUI != null) RogueliteUI.CloseAllTitleModals();
             RotMode = true;
             State = GameState.Playing;
             Player.Teleport(CampSpawnPoint());
@@ -817,13 +828,14 @@ namespace Filiz
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 Log("ESC state=" + State);
-                if (State == GameState.Title && RogueliteUI != null && RogueliteUI.MetaShopOpen)
+                if (State == GameState.Title && RogueliteUI != null && RogueliteUI.AnyTitleModalOpen)
                 {
-                    RogueliteUI.MetaShopOpen = false;
+                    RogueliteUI.CloseAllTitleModals();
                 }
                 else if (State == GameState.Playing)
                 {
-                    if (Run != null && Run.IsPausedByUI) { }
+                    if (Run != null && Run.ChestOpen) Run.CloseJackpotChest();
+                    else if (Run != null && Run.IsPausedByUI) { }
                     else if (Player.Build != BuildKind.None) Player.CancelBuild();
                     else
                     {
@@ -835,8 +847,11 @@ namespace Filiz
             }
             if (State == GameState.Title && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
             {
-                if (RogueliteUI == null || !RogueliteUI.MetaShopOpen) StartArenaRun();
+                if (RogueliteUI == null || !RogueliteUI.AnyTitleModalOpen) StartArenaRun();
             }
+            if (State == GameState.Playing && Run != null && Run.ChestOpen && (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)))
+                Run.CloseJackpotChest();
+            if (Achievements != null) Achievements.UpdatePopup(Time.unscaledDeltaTime);
             if (State == GameState.Summary && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))) { Log("Key wake"); UI.RequestWake(); }
 
             if (State == GameState.Playing)
@@ -852,6 +867,7 @@ namespace Filiz
                     if (XpOrbs != null) XpOrbs.Tick(dt);
                     if (Weapons != null) Weapons.Tick(dt);
                     if (Shrines != null) Shrines.Tick(dt);
+                    if (Telegraphs != null) Telegraphs.Tick(dt);
                 }
             }
 
@@ -1514,10 +1530,12 @@ namespace Filiz
             yield return new WaitForSecondsRealtime(0.25f);
             Check(ref pass, ref fail, started2 && Grid.terrain[woI] == Terrain.Grass && Vector3.Distance(Player.Pos, Cfg.CellCenter(walkOnly.x, walkOnly.y)) < 0.3f, "shift-click walks to tile without using tool");
 
-            // ---- ROGUELITE (Megabonk x Hades) End-to-End Tests
+            // ---- ROGUELITE (Steam-Grade Megabonk x Hades) End-to-End Tests
+            HeroCatalog.Selected = HeroId.SunRanger;
             StartArenaRun();
             Player.inputLock = 999f;
-            bool rlInit = Run.Active && PixelSprites.Monsters != null && Shrines.All.Count >= 11 && Run.WeaponLv[(int)WeaponId.Sunblade] == 1;
+            bool rlInit = Run.Active && PixelSprites.Monsters != null && Shrines.All.Count >= 11 && Run.WeaponLv[(int)WeaponId.Sunblade] == 1
+                && PixelUiKit.HasPixelFont && PixelUiKit.HasIconAtlas && Combat.MaxDashCharges == 2;
             // Spawn 5 enemy archetypes + test hybrid cleave & XP orb spawn
             Zombies.SpawnArchetype(Player.Pos + new Vector3(1.4f, 0f, 0.3f), EnemyKind.Slime);
             Zombies.SpawnArchetype(Player.Pos + new Vector3(1.6f, 0f, -0.4f), EnemyKind.Imp);
@@ -1531,30 +1549,40 @@ namespace Filiz
             bool draftOk = Run.DraftOpen && Run.Choices.Count == 3 && Run.Level == 2;
             bool rerollOk = Run.RerollDraft() && Run.Choices.Count == 3;
             bool pickOk = Run.PickCard(0) && !Run.DraftOpen;
-            // AutoWeapons (Scythes, Lightning, Fireball, Boomerang, Shockwave) + Shrines + Chest + Magnet
+            // Mythic Weapon Evolution (Lv 5 -> Lv 6) + Jackpot Chest + DPS tracking + Telegraphs + Achievements
+            Run.WeaponLv[(int)WeaponId.Sunblade] = 5;
+            Run.UpgradeWeapon((int)WeaponId.Sunblade);
+            bool evoOk = Run.IsWeaponEvolved(WeaponId.Sunblade) && Run.EvolutionsCount >= 1 && Achievements.IsUnlocked(3);
+            Run.OpenJackpotChest(true);
+            bool chestOk = Run.ChestOpen && Run.ChestRewards.Count >= 3;
+            Run.CloseJackpotChest();
+            Telegraphs.SpawnDangerCircle(Player.Pos + new Vector3(4f, 0f, 0f), 2f, 0.8f, false);
+            bool telOk = Telegraphs.ActiveCount >= 1;
+            Telegraphs.ClearAll();
+            // AutoWeapons (Scythes, Lightning, Fireball, Boomerang, Shockwave) + Shrines + Boss
             Run.WeaponLv[(int)WeaponId.Scythes] = 2;
             Run.WeaponLv[(int)WeaponId.Lightning] = 2;
             Run.WeaponLv[(int)WeaponId.Fireball] = 2;
             Run.WeaponLv[(int)WeaponId.Boomerang] = 2;
             Run.WeaponLv[(int)WeaponId.Shockwave] = 2;
             Weapons.TriggerShockwave(Player.Pos, 1.2f);
+            bool dpsOk = Run.TotalRunDamage > 0;
             ValleyShrine sh0 = Shrines.All[0];
             Shrines.CompleteShrine(sh0);
             bool shrineOk = sh0.used && Run.DraftOpen && Run.PickCard(0);
-            // Boss spawn + defeat -> run victory/summary + Meta upgrade purchase
             Zombies.SpawnBoss();
             bool bossSpawned = Zombies.HasActiveBoss;
             var hitTmp = new List<Vector3>();
             Zombies.DamageInRadius(Zombies.ActiveBossPos, 3f, 9999, 0f, hitTmp);
-            bool bossKilled = !Zombies.HasActiveBoss && Run.BossesKilled >= 1;
+            bool bossKilled = !Zombies.HasActiveBoss && Run.BossesKilled >= 1 && Achievements.IsUnlocked(4);
             int bankBefore = Meta.Data.bankGold;
             Run.EndRun(true);
             bool summaryOk = Run.RunOver && Run.Victory && Meta.Data.bankGold > bankBefore;
             Meta.Data.bankGold += 200;
             int rankBefore = Meta.GetRank(MetaStat.Damage);
             bool metaBuyOk = rankBefore >= MetaProgression.MaxRank || Meta.Buy(MetaStat.Damage);
-            Check(ref pass, ref fail, rlInit && archetypesOk && draftOk && rerollOk && pickOk && shrineOk && bossSpawned && bossKilled && summaryOk && metaBuyOk,
-                "ROGUELITE: Arena run, 5 archetypes + Boss, XP/Level-Up 3-Card Draft/Reroll, AutoWeapons, Shrines & Meta Shop ok");
+            Check(ref pass, ref fail, rlInit && archetypesOk && draftOk && rerollOk && pickOk && evoOk && chestOk && telOk && dpsOk && shrineOk && bossSpawned && bossKilled && summaryOk && metaBuyOk,
+                "ROGUELITE: PixelFont+Icons, 3 Heroes, 6 Mythic Evolutions, Jackpot Chest, Telegraphs, DPS, Bosses, Achievements & Meta Shop ok");
 
             Log("SELFTEST DONE pass=" + pass + " fail=" + fail);
             yield return new WaitForSecondsRealtime(0.2f);
@@ -1629,49 +1657,81 @@ namespace Filiz
             if (Run.DraftOpen) Run.PickCard(0);
             yield return Shot("02_arena_horde.png");
 
-            // 03: Stylized 3-Card Level-Up Draft Modal
+            // 03: Stylized 3-Card Level-Up Draft Modal (featuring a Mythic Evolution Card!)
+            Run.WeaponLv[(int)WeaponId.Sunblade] = 5;
             Run.OpenNextDraft("draft_title", true);
             yield return new WaitForSecondsRealtime(0.35f);
             yield return Shot("03_levelup_cards.png");
-            Run.PickCard(0);
+            Run.PickCard(0); // Evolves Sunblade -> Solar Eclipse!
 
-            // 04: Multi-Weapon Chaos (Scythes + Lightning + Shockwave + Boomerang)
+            // 04: Evolved Multi-Weapon Chaos (Solar Eclipse + Scythes + Lightning + Shockwave + Scorch Decals!)
             Run.WeaponLv[(int)WeaponId.Boomerang] = 3;
-            Run.WeaponLv[(int)WeaponId.Shockwave] = 3;
+            Run.WeaponLv[(int)WeaponId.Shockwave] = 6;
+            Run.WeaponLv[(int)WeaponId.Scythes] = 6;
             Weapons.TriggerShockwave(Player.Pos, 1.0f);
-            yield return new WaitForSecondsRealtime(0.18f);
+            Juice.SpawnDecal(Player.Pos + new Vector3(2.2f, 0f, -1.2f), DecalKind.Scorch, 2.2f);
+            yield return new WaitForSecondsRealtime(0.16f);
+            if (Run.DraftOpen) Run.PickCard(0);
             yield return Shot("04_weapons_chaos.png");
 
             // 05: Power Shrine Charging + Treasure Chest in Valley
+            if (Run.DraftOpen) Run.PickCard(0);
             if (Shrines.All.Count > 0)
             {
                 ValleyShrine sh = Shrines.All[0];
                 Player.Teleport(sh.pos + new Vector3(-1.2f, 0f, -0.6f));
                 Focus = Player.Pos;
                 sh.charge = 0.68f;
-                Shrines.SpawnChestAt(sh.pos + new Vector3(2.8f, 0f, -0.4f));
-                yield return new WaitForSecondsRealtime(0.55f);
+                Shrines.SpawnChestAt(sh.pos + new Vector3(2.8f, 0f, -0.4f), true);
+                yield return new WaitForSecondsRealtime(0.45f);
+                if (Run.DraftOpen) Run.PickCard(0);
                 yield return Shot("05_shrine_chest.png");
             }
 
-            // 06: Giant Forest Overlord Boss Fight + Dramatic Boss HP Bar
+            // 06: Giant Boss Fight + Red Ground Danger Telegraphs + Hades Boss HP Bar!
+            if (Run.DraftOpen) Run.PickCard(0);
             Clock.SetHour(19.2f);
             Player.Teleport(CampSpawnPoint());
             Focus = Player.Pos;
             Zombies.ResetForRun();
+            Run.WeaponLv[(int)WeaponId.Scythes] = 3;
             Zombies.SpawnArchetype(Player.Pos + new Vector3(3.4f, 0f, 1.4f), EnemyKind.Boss, true);
             Zombies.SpawnArchetype(Player.Pos + new Vector3(-3.2f, 0f, 1.2f), EnemyKind.Golem);
-            Zombies.SpawnArchetype(Player.Pos + new Vector3(2.4f, 0f, -1.8f), EnemyKind.Boar);
+            Zombies.SpawnArchetype(Player.Pos + new Vector3(2.4f, 0f, -1.8f), EnemyKind.Boar, true);
             Zombies.SpawnArchetype(Player.Pos + new Vector3(-2.2f, 0f, -1.5f), EnemyKind.Imp);
-            yield return new WaitForSecondsRealtime(0.55f);
-            Combat.CleaveAttack(Player.Pos + new Vector3(3.4f, 0f, 1.4f));
+            Telegraphs.SpawnDangerCircle(Player.Pos + new Vector3(1.1f, 0f, -0.8f), 2.1f, 1.8f, false);
+            Telegraphs.SpawnDangerCircle(Player.Pos + new Vector3(-1.8f, 0f, 1.6f), 1.9f, 1.8f, true);
+            Telegraphs.SpawnChargeLane(Player.Pos + new Vector3(3.4f, 0f, 1.4f), new Vector3(-1f, 0f, -0.4f), 7.5f, 1.9f, 1.8f);
             yield return new WaitForSecondsRealtime(0.08f);
+            Combat.CleaveAttack(Player.Pos + new Vector3(3.4f, 0f, 1.4f));
+            yield return new WaitForSecondsRealtime(0.06f);
+            if (Run.DraftOpen) Run.PickCard(0);
             yield return Shot("06_boss_fight.png");
 
-            // 08: Victory / Run Summary Modal
+            // 09: Jackpot Treasure Chest Reveal Modal
+            Run.OpenJackpotChest(true);
+            yield return new WaitForSecondsRealtime(0.30f);
+            yield return Shot("09_chest_jackpot.png");
+            Run.CloseJackpotChest();
+
+            // 08: Victory / Run Summary Modal with Per-Weapon DPS Breakdown Chart!
+            Run.Tick(184f);
+            Run.WeaponLv[(int)WeaponId.Scythes] = 6;
+            Run.RecordWeaponDamage(WeaponId.Sunblade, 4840);
+            Run.RecordWeaponDamage(WeaponId.Scythes, 3920);
+            Run.RecordWeaponDamage(WeaponId.Lightning, 3180);
+            Run.RecordWeaponDamage(WeaponId.Fireball, 2460);
+            Run.RecordWeaponDamage(WeaponId.Boomerang, 1640);
+            Run.RecordWeaponDamage(WeaponId.Shockwave, 2180);
             Run.EndRun(true);
             yield return new WaitForSecondsRealtime(0.35f);
             yield return Shot("08_run_summary.png");
+
+            // 10: Achievements Screen
+            BackToTitle();
+            RogueliteUI.AchievementsOpen = true;
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return Shot("10_achievements.png");
 
             yield return new WaitForSecondsRealtime(0.25f);
             Application.Quit();

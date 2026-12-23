@@ -62,11 +62,11 @@ namespace Filiz
 
         public void Draw(GameBootstrap g)
         {
-            if (items.Count == 0 || g == null || g.Cam == null) return;
+            if (!Settings.showDmgNumbers || items.Count == 0 || g == null || g.Cam == null) return;
             if (st == null)
             {
                 st = MakeStyle(30);
-                stCrit = MakeStyle(36);
+                stCrit = MakeStyle(38);
             }
             float s = Screen.height / 1080f;
             for (int i = 0; i < items.Count; i++)
@@ -104,6 +104,7 @@ namespace Filiz
         GUIStyle MakeStyle(int size)
         {
             var s = new GUIStyle(GUI.skin.label);
+            s.font = PixelUiKit.FontRegular;
             s.fontSize = size;
             s.alignment = TextAnchor.MiddleCenter;
             s.fontStyle = FontStyle.Bold;
