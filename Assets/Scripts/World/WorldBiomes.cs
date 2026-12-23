@@ -223,12 +223,24 @@ namespace Filiz
                     { g.terrain[i] = Terrain.Water; }
                 }
             SmoothWater(g);
-            // ---- akici kavisli patikalar (kampin batisindan S-egrisi + guney/guneydogu baglantisi, kesik uc yok)
+            // ---- Roguelite Arena: Merkezi Savas Meydani Halkasi + 4 Genis Savas Yolu
             Vector2 cc = new Vector2(Cfg.CampCell.x, Cfg.CampCell.y);
-            StampBezier(g, cc + new Vector2(-36f, 34f), cc + new Vector2(-11f, 10f), cc + new Vector2(-5f, -3f), 1.45f);
-            StampBezier(g, cc + new Vector2(-5f, -3f), cc + new Vector2(-14f, -18f), cc + new Vector2(-34f, -34f), 1.45f);
-            StampBezier(g, cc + new Vector2(-5f, -4f), cc + new Vector2(6f, -13f), cc + new Vector2(36f, -36f), 1.40f);
-            StampBezier(g, cc + new Vector2(-6f, 14f), cc + new Vector2(10f, 18f), cc + new Vector2(26f, 26f), 1.35f);
+            // Circular battle ring around the Sanctuary Plaza (r = 6.2..8.2)
+            for (int iz = Cfg.CampCell.y - 10; iz <= Cfg.CampCell.y + 10; iz++)
+                for (int ix = Cfg.CampCell.x - 10; ix <= Cfg.CampCell.x + 10; ix++)
+                {
+                    if (!g.InPlay(ix, iz)) continue;
+                    float dx = ix - Cfg.CampCell.x, dz = iz - Cfg.CampCell.y;
+                    float d = Mathf.Sqrt(dx * dx + dz * dz);
+                    int gi = g.Idx(ix, iz);
+                    if (g.terrain[gi] == Terrain.Water) continue;
+                    if (d >= 5.8f && d <= 8.2f) g.terrain[gi] = Terrain.Path;
+                }
+            // 4 wide unobstructed battle highways to NW Pine Woods, NE Monolith Arena, SE Lakefront, SW Glade
+            StampBezier(g, cc + new Vector2(-6f, 6f), cc + new Vector2(-18f, 20f), cc + new Vector2(-38f, 38f), 1.75f);
+            StampBezier(g, cc + new Vector2(6f, 6f), cc + new Vector2(20f, 18f), cc + new Vector2(36f, 36f), 1.75f);
+            StampBezier(g, cc + new Vector2(6f, -6f), cc + new Vector2(18f, -18f), cc + new Vector2(36f, -34f), 1.70f);
+            StampBezier(g, cc + new Vector2(-6f, -6f), cc + new Vector2(-20f, -18f), cc + new Vector2(-38f, -36f), 1.75f);
             SmoothPaths(g);
             PlaceObjects(g, seed);
             for (int i = 0; i < n; i++) { g.height[i] = 1; g.rampDir[i] = 0; }
@@ -246,53 +258,46 @@ namespace Filiz
                     if (g.terrain[i] != Terrain.Grass) continue;
                     float dx = ix - Cfg.CampCell.x, dz = iz - Cfg.CampCell.y;
                     float dc = Mathf.Sqrt(dx * dx + dz * dz);
-                    // Kamp ici serbest aciklik (tarla/cadir/dash koridoru acik), kuzey arka sinir gur orman!
-                    if (Mathf.Abs(dx) <= 4.5f && dz >= -4.5f && dz <= 4.0f) continue;
+                    // Wide open Sanctuary Battle Arena (12-tile clear combat ring — zero clutter!)
+                    if (dc < 12.2f) continue;
                     float r = Cfg.Hash01(ix, iz, seed);
-                    if (dz >= 4.5f && dz <= 12.0f && Mathf.Abs(dx) <= 16.0f)
-                    {
-                        if (r < 0.25f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; }
-                        else if (r < 0.37f) g.obj[i] = ObjType.Bush;
-                        continue;
-                    }
-                    if (dc < 9.5f) continue;
                     float hx2 = ix - hx, hz2 = iz - hz;
-                    if (hx2 * hx2 + hz2 * hz2 < 8.2f * 8.2f) continue;
+                    if (hx2 * hx2 + hz2 * hz2 < 9.5f * 9.5f) continue;
                     if (HasWaterNear(g, ix, iz, 1)) continue;
                     Biome b = BiomeAt(ix, iz);
-                    if (dc < 15.0f)
+                    if (dc < 18.0f)
                     {
-                        if (r < 0.06f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.12f) g.obj[i] = ObjType.Bush; else if (r < 0.14f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; }
+                        if (r < 0.025f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.045f) g.obj[i] = ObjType.Bush; else if (r < 0.055f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; }
                         continue;
                     }
                     if (b == Biome.Pond)
                     {
-                        if (IsShore(ix, iz)) { if (r < 0.015f && !HasWaterNear(g, ix, iz, 2)) g.obj[i] = ObjType.Bush; continue; }
-                        if (r < 0.022f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.042f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } else if (r < 0.07f) g.obj[i] = ObjType.Bush;
+                        if (IsShore(ix, iz)) { if (r < 0.012f && !HasWaterNear(g, ix, iz, 2)) g.obj[i] = ObjType.Bush; continue; }
+                        if (r < 0.014f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.026f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } else if (r < 0.042f) g.obj[i] = ObjType.Bush;
                         continue;
                     }
                     if (b == Biome.Highland)
                     {
-                        if (r < 0.028f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.105f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } else if (r < 0.14f) g.obj[i] = ObjType.Bush;
+                        if (r < 0.018f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.062f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } else if (r < 0.082f) g.obj[i] = ObjType.Bush;
                         continue;
                     }
                     if (b == Biome.PineGrove)
                     {
-                        if (r < 0.13f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.19f) g.obj[i] = ObjType.Bush; else if (r < 0.215f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; }
+                        if (r < 0.065f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.095f) g.obj[i] = ObjType.Bush; else if (r < 0.11f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; }
                         continue;
                     }
                     if (b == Biome.Wildflower)
                     {
-                        if (r < 0.012f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.022f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } else if (r < 0.055f) g.obj[i] = ObjType.Bush;
+                        if (r < 0.008f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.015f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } else if (r < 0.032f) g.obj[i] = ObjType.Bush;
                         continue;
                     }
                     float grove = Mathf.PerlinNoise(ix * 0.085f + 13.7f, iz * 0.085f + 91.3f);
-                    if (grove > 0.64f)
+                    if (grove > 0.68f)
                     {
-                        if (r < 0.11f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.15f) g.obj[i] = ObjType.Bush; else if (r < 0.17f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; }
+                        if (r < 0.06f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.085f) g.obj[i] = ObjType.Bush; else if (r < 0.10f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; }
                         continue;
                     }
-                    if (r < 0.026f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.046f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } else if (r < 0.074f) g.obj[i] = ObjType.Bush;
+                    if (r < 0.015f) { g.obj[i] = ObjType.Tree; g.hp[i] = 3; } else if (r < 0.028f) { g.obj[i] = ObjType.Rock; g.hp[i] = 3; } else if (r < 0.044f) g.obj[i] = ObjType.Bush;
                 }
         }
 

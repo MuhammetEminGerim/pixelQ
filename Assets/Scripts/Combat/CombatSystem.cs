@@ -22,6 +22,11 @@ namespace Filiz
         float dashPuffT;
         Vector3 dashDir;
 
+        // Hades-style dash afterimage ghosts
+        class DashGhost { public GameObject go; public Renderer r; public float life; public bool flip; }
+        readonly DashGhost[] ghosts = new DashGhost[5];
+        float ghostCd;
+
         // Cleave / combo
         public int ComboCount { get { return comboCount; } }
         int comboCount;
@@ -44,6 +49,13 @@ namespace Filiz
             Zombies = z;
             Grid = grid;
             Numbers = new GameObject("DamageNumbers").AddComponent<DamageNumbers>();
+            for (int i = 0; i < ghosts.Length; i++)
+            {
+                GameObject go = PixelSprites.CreateCard("DashGhost_" + i, transform, PixelSprites.Player, 1, 1, 4, 3, 1.50f, 1.50f, false, false, 1f, false);
+                Renderer r = go.transform.Find("Sprite").GetComponent<Renderer>();
+                go.SetActive(false);
+                ghosts[i] = new DashGhost { go = go, r = r };
+            }
         }
 
         // ------------------------------------------------------------------ dash
@@ -103,10 +115,12 @@ namespace Filiz
             float range = Cfg.CleaveRange * (arena ? Game.Run.CleaveRangeMul : 1f);
             hitScratch.Clear();
             int n = Zombies.CleaveHits(Player.Pos, facing, range, Cfg.CleaveArc, dmg, hitScratch);
+            if (arena && Game.Arena != null) Game.Arena.SmashInRadius(Player.Pos + facing * 1.15f, range * 0.72f);
 
             for (int i = 0; i < hitScratch.Count; i++)
                 Numbers.Spawn(hitScratch[i], crit ? dmg.ToString() + "!" : dmg.ToString(), crit ? H("ffd23c") : Color.white, crit);
 
+            Player.TriggerSwing(facing);
             SpawnSlash(facing, crit, comboCount);
             if (arena && Game.Weapons != null) Game.Weapons.FireSwordWave(Player.Pos, facing, Game.Run.WeaponLv[(int)WeaponId.Sunblade]);
             if (n > 0) TriggerHitStop();
@@ -158,13 +172,15 @@ namespace Filiz
                     dashPuffT = 0.05f;
                     PixelVfxSystem.Play(VfxKind.DashBurst, Player.Pos + Vector3.up * 0.42f, new Color(1f, 0.94f, 0.78f, 0.95f), 0.86f, 0.27f);
                 }
-                if (Player.Visual != null) Player.Visual.localScale = new Vector3(0.88f, 1.05f, 1.18f);
-                if (dashTimer <= 0f)
+                ghostCd -= dt;
+                if (ghostCd <= 0f)
                 {
-                    dashing = false;
-                    if (Player.Visual != null) Player.Visual.localScale = Vector3.one;
+                    ghostCd = 0.036f;
+                    SpawnDashGhost(Player.Pos, dashDir.x < -0.05f);
                 }
+                if (dashTimer <= 0f) dashing = false;
             }
+            UpdateDashGhosts(dt);
 
             trauma = Mathf.Max(0f, trauma - dt * 3.2f);
             float sh = trauma * trauma;
@@ -174,6 +190,31 @@ namespace Filiz
                 0f);
 
             if (Numbers != null) Numbers.Tick(dt);
+        }
+
+        void SpawnDashGhost(Vector3 p, bool flip)
+        {
+            DashGhost slot = null;
+            for (int i = 0; i < ghosts.Length; i++) if (ghosts[i].life <= 0f) { slot = ghosts[i]; break; }
+            if (slot == null) slot = ghosts[0];
+            slot.life = 0.20f;
+            slot.flip = flip;
+            slot.go.transform.position = p;
+            slot.go.SetActive(true);
+            PixelSprites.SetCell(slot.r, 1, 1, 4, 3, flip, new Color(0.45f, 0.92f, 1f, 0.55f), new Color(0.25f, 0.55f, 0.7f, 0f));
+        }
+
+        void UpdateDashGhosts(float dt)
+        {
+            for (int i = 0; i < ghosts.Length; i++)
+            {
+                DashGhost gh = ghosts[i];
+                if (gh == null || gh.life <= 0f) continue;
+                gh.life -= dt;
+                if (gh.life <= 0f) { gh.go.SetActive(false); continue; }
+                float a = Mathf.Clamp01(gh.life / 0.20f) * 0.52f;
+                PixelSprites.SetCell(gh.r, 1, 1, 4, 3, gh.flip, new Color(0.45f, 0.92f, 1f, a), new Color(0.2f * a, 0.5f * a, 0.7f * a, 0f));
+            }
         }
     }
 }

@@ -34,6 +34,14 @@ namespace Filiz
         Renderer playerSpriteR;
         bool playerFlipX;
         float swing, walkPhase, actionCd, failCd, interactCd, stepTimer;
+        Vector3 swingDir = Vector3.forward;
+        float moveVelX;
+
+        public void TriggerSwing(Vector3 dir)
+        {
+            swing = 1f;
+            if (dir.sqrMagnitude > 0.001f) { dir.y = 0f; swingDir = dir.normalized; }
+        }
 
         // otomatik yürüme (tıkla-git) ve yol bulma (A*)
         readonly List<Vector2Int> path = new List<Vector2Int>();
@@ -237,16 +245,16 @@ namespace Filiz
         void WalkAnim(float dt, float speed, Vector3 dir)
         {
             moving = true;
+            moveVelX = dir.x;
             walkPhase += dt * speed * 2.15f;
             float targetYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-            Yaw = Mathf.MoveTowardsAngle(Yaw, targetYaw, 760f * dt);
-            // ayak tozu (adim frekansina senkron)
+            Yaw = Mathf.MoveTowardsAngle(Yaw, targetYaw, 820f * dt);
             stepTimer -= dt * (speed / Cfg.WalkSpeed);
             if (stepTimer <= 0f)
             {
-                stepTimer = 0.23f;
-                Vector3 back = Quaternion.Euler(0f, Yaw, 0f) * Vector3.back * 0.12f;
-                Particles.Emit(Pos + back + new Vector3(0f, 0.03f, 0f), H("b89c72"), 2, 0.26f, 0.28f, 0.06f, 0.9f, 0.8f);
+                stepTimer = 0.22f;
+                Vector3 back = Quaternion.Euler(0f, Yaw, 0f) * Vector3.back * 0.14f;
+                Particles.Emit(Pos + back + new Vector3(0f, 0.04f, 0f), H("c4aa7e"), 2, 0.35f, 0.28f, 0.065f, 1.1f, 0.9f);
             }
         }
 
@@ -1166,7 +1174,7 @@ namespace Filiz
         // ------------------------------------------------------------------ animasyon
         void UpdateAnim(float dt)
         {
-            swing = Mathf.Max(0f, swing - dt * 4.2f);
+            swing = Mathf.Max(0f, swing - dt * 5.2f);
             bool hurt = Flash > 0f;
             bool dashing = Game != null && Game.Combat != null && Game.Combat.Dashing;
             Vector3 face = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
@@ -1174,23 +1182,53 @@ namespace Filiz
             else if (face.x > 0.05f) playerFlipX = false;
 
             int col, row;
-            if (hurt) { row = 2; col = 0; }
-            else if (swing > 0f) { row = 1; col = swing > 0.55f ? 2 : 3; }
-            else if (dashing) { row = 1; col = 1; }
+            Vector3 locPos = Vector3.zero;
+            Vector3 locScale = Vector3.one;
+            float tiltZ = 0f;
+
+            if (hurt)
+            {
+                row = 2; col = 0;
+                float sq = Mathf.Sin(Flash * Mathf.PI);
+                locScale = new Vector3(1f + sq * 0.18f, 1f - sq * 0.14f, 1f);
+            }
+            else if (swing > 0f)
+            {
+                row = 1; col = swing > 0.52f ? 2 : 3;
+                float punch = Mathf.Sin(swing * Mathf.PI);
+                locPos = new Vector3(swingDir.x * punch * 0.24f, punch * 0.06f, swingDir.z * punch * 0.24f);
+                locScale = new Vector3(1f + punch * 0.16f, 1f - punch * 0.10f, 1f);
+                tiltZ = (playerFlipX ? 1f : -1f) * punch * 9f;
+            }
+            else if (dashing)
+            {
+                row = 1; col = 1;
+                locPos = new Vector3(0f, 0.08f, 0f);
+                locScale = new Vector3(1.20f, 0.86f, 1f);
+                tiltZ = (playerFlipX ? 1f : -1f) * 12f;
+            }
             else if (moving)
             {
                 row = 0;
                 col = Mathf.FloorToInt(walkPhase) & 3;
+                float hop = Mathf.Abs(Mathf.Sin(walkPhase * Mathf.PI * 0.5f));
+                locPos = new Vector3(0f, hop * 0.11f, 0f);
+                locScale = new Vector3(1f + (0.5f - hop) * 0.09f, 1f + (hop - 0.5f) * 0.09f, 1f);
+                tiltZ = -moveVelX * 6.5f;
             }
             else
             {
                 walkPhase = 0f;
+                moveVelX = 0f;
                 row = 1; col = 0;
+                float br = Mathf.Sin(Time.time * 3.4f);
+                locScale = new Vector3(1f - br * 0.02f, 1f + br * 0.03f, 1f);
             }
 
-            visual.localRotation = Quaternion.identity;
-            visual.localPosition = Vector3.zero;
-            Color em = hurt ? new Color(Flash * 0.55f, Flash * 0.2f, Flash * 0.15f, 0f) : Color.black;
+            visual.localPosition = locPos;
+            visual.localRotation = Quaternion.Euler(0f, 0f, tiltZ);
+            visual.localScale = locScale;
+            Color em = hurt ? new Color(Flash * 0.65f, Flash * 0.22f, Flash * 0.18f, 0f) : Color.black;
             PixelSprites.SetCell(playerSpriteR, col, row, 4, 3, playerFlipX, Color.white, em);
         }
     }

@@ -56,6 +56,7 @@ namespace Filiz
         public XpOrbSystem XpOrbs;
         public AutoWeapons Weapons;
         public ShrineSystem Shrines;
+        public ArenaProps Arena;
         public RogueliteUI RogueliteUI;
 
         public const float CamLift = 0.72f;
@@ -194,6 +195,8 @@ namespace Filiz
             Weapons.Init(this);
             Shrines = new GameObject("Shrines").AddComponent<ShrineSystem>();
             Shrines.Init(this);
+            Arena = new GameObject("ArenaProps").AddComponent<ArenaProps>();
+            Arena.Init(this);
             RogueliteUI = new RogueliteUI();
             RogueliteUI.Init(this);
             Sky = null;
@@ -289,21 +292,12 @@ namespace Filiz
 
         void PlaceInitialCamp()
         {
-            SetObj(Cfg.CampCell.x + 1, Cfg.CampCell.y + 2, ObjType.Tent);
-            SetObj(Cfg.CampCell.x + 2, Cfg.CampCell.y, ObjType.Campfire);
-            SetObj(Cfg.CampCell.x - 2, Cfg.CampCell.y + 2, ObjType.Workbench);
-            SetObj(Cfg.CampCell.x + 3, Cfg.CampCell.y - 1, ObjType.Lantern);
-            SetObj(Cfg.CampCell.x + 4, Cfg.CampCell.y + 1, ObjType.Crate);
-
-            // Baslangic citli minik ciftlik bahcesi (SelfTest gece buyume sayacini bozmayacak sekilde: 1 olgun kabak + acik yataklar)
-            int gx = Cfg.CampCell.x - 2, gz = Cfg.CampCell.y - 2;
-            for (int dz = 0; dz <= 2; dz++) SetObj(gx - 1, gz + dz, ObjType.Fence);
-            SetObj(gx - 1, gz + 3, ObjType.Fence);
-            SetObj(gx, gz + 3, ObjType.Fence);
-            SetStarterBed(gx, gz, 4, true);
-            SetStarterBed(gx + 1, gz, 0, true);
-            SetStarterBed(gx, gz + 1, 0, false);
-            SetStarterBed(gx + 1, gz + 1, 0, false);
+            // Dedicated Roguelite Battle Sanctuary Plaza (no farm tent, fences, workbench, or pumpkin beds!)
+            SetObj(Cfg.CampCell.x, Cfg.CampCell.y + 4, ObjType.Campfire);
+            SetObj(Cfg.CampCell.x - 5, Cfg.CampCell.y + 4, ObjType.Lantern);
+            SetObj(Cfg.CampCell.x + 5, Cfg.CampCell.y + 4, ObjType.Lantern);
+            SetObj(Cfg.CampCell.x - 5, Cfg.CampCell.y - 4, ObjType.Lantern);
+            SetObj(Cfg.CampCell.x + 5, Cfg.CampCell.y - 4, ObjType.Lantern);
         }
 
         void SetStarterBed(int ix, int iz, byte stage, bool watered)
@@ -337,6 +331,7 @@ namespace Filiz
             Focus = Player.Pos;
             Clock.SetHour(15.5f);
             if (Weather != null) Weather.SetWeather(WeatherKind.Sunny, true);
+            if (Arena != null) Arena.ResetCrates();
             if (Run != null) Run.StartRun();
             Audio.Sfx("levelup", 0.7f);
         }

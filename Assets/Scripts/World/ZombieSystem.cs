@@ -21,7 +21,7 @@ namespace Filiz
             public EnemyKind kind;
             public bool elite, flipX, burning;
             public Vector3 pos, knockVel, chargeDir;
-            public float yaw, bobPhase, hurtT, atkCd, specialCd, chargeT, dieT, dieDur, speed, radius, kbResist;
+            public float yaw, bobPhase, hurtT, atkCd, specialCd, chargeT, windupT, dieT, dieDur, speed, radius, kbResist, dustT;
             public int hp, maxHp, xpVal, goldVal, touchDmg;
             public float knockT;
         }
@@ -283,33 +283,69 @@ namespace Filiz
                 return;
             }
 
-            // Archetype specials
+            // Archetype specials with expressive telegraphs & windups
             Vector3 moveDir = to;
             float moveSpd = z.speed;
             if (z.kind == EnemyKind.Boar)
             {
-                if (z.chargeT > 0f) { z.chargeT -= dt; moveDir = z.chargeDir; moveSpd = z.speed * 2.55f; }
-                else if (z.specialCd <= 0f && d > 2.2f && d < 8.5f) { z.chargeDir = to; z.chargeT = 0.55f; z.specialCd = 3.2f; }
+                if (z.windupT > 0f)
+                {
+                    z.windupT -= dt;
+                    moveSpd = 0.2f;
+                    if (Random.value < dt * 16f)
+                        Particles.Emit(z.pos + Vector3.up * 0.25f, H("ff6a28"), 1, 0.9f, 0.28f, 0.08f, 3f, 1.8f);
+                    if (z.windupT <= 0f) z.chargeT = 0.62f;
+                }
+                else if (z.chargeT > 0f)
+                {
+                    z.chargeT -= dt; moveDir = z.chargeDir; moveSpd = z.speed * 2.65f;
+                    z.dustT -= dt;
+                    if (z.dustT <= 0f) { z.dustT = 0.06f; Particles.Emit(z.pos + Vector3.up * 0.08f, H("c4a072"), 2, 0.8f, 0.3f, 0.08f, 3f, 1.4f); }
+                }
+                else if (z.specialCd <= 0f && d > 2.4f && d < 8.8f)
+                {
+                    z.chargeDir = to; z.windupT = 0.45f; z.specialCd = 3.5f;
+                }
             }
             else if (z.kind == EnemyKind.Spitter)
             {
-                if (d < 5.5f) moveSpd = z.speed * 0.25f;
-                if (z.specialCd <= 0f && d < 11f)
+                if (d < 5.5f) moveSpd = z.speed * 0.22f;
+                if (z.windupT > 0f)
                 {
-                    SpawnSporeShot(z.pos + Vector3.up * 0.55f, to);
-                    z.specialCd = 2.6f;
+                    z.windupT -= dt; moveSpd = 0.1f;
+                    if (z.windupT <= 0f)
+                    {
+                        SpawnSporeShot(z.pos + Vector3.up * 0.55f, to);
+                        Particles.Emit(z.pos + Vector3.up * 0.55f, H("86f048"), 5, 1.4f, 0.3f, 0.08f, 3f, 1.8f);
+                    }
+                }
+                else if (z.specialCd <= 0f && d < 11f)
+                {
+                    z.windupT = 0.40f; z.specialCd = 2.8f;
                 }
             }
-            else if (z.kind == EnemyKind.Boss && z.specialCd <= 0f && d < 12f)
+            else if (z.kind == EnemyKind.Boss)
             {
-                // Radial 6-shot spore burst!
-                for (int s = 0; s < 6; s++)
+                if (z.windupT > 0f)
                 {
-                    float a = (s * 60f + Time.time * 25f) * Mathf.Deg2Rad;
-                    SpawnSporeShot(z.pos + Vector3.up * 0.7f, new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)));
+                    z.windupT -= dt; moveSpd = z.speed * 0.25f;
+                    if (Random.value < dt * 20f)
+                        Particles.Emit(z.pos + Vector3.up * 0.9f, H("d878ff"), 1, 1.6f, 0.45f, 0.11f, -2.2f, 2.0f);
+                    if (z.windupT <= 0f)
+                    {
+                        for (int s = 0; s < 8; s++)
+                        {
+                            float a = (s * 45f + Time.time * 25f) * Mathf.Deg2Rad;
+                            SpawnSporeShot(z.pos + Vector3.up * 0.7f, new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)));
+                        }
+                        PixelVfxSystem.Play(VfxKind.RotPop, z.pos + Vector3.up * 0.7f, Cfg.Hex("c86cff"), 2.5f, 0.48f);
+                        if (Game.Combat != null) Game.Combat.AddTrauma(0.32f);
+                    }
                 }
-                z.specialCd = 3.6f;
-                PixelVfxSystem.Play(VfxKind.RotPop, z.pos + Vector3.up * 0.7f, Cfg.Hex("c86cff"), 2.2f, 0.45f);
+                else if (z.specialCd <= 0f && d < 12.5f)
+                {
+                    z.windupT = 0.65f; z.specialCd = 3.8f;
+                }
             }
 
             float hitDist = z.radius + 0.52f;
@@ -330,16 +366,91 @@ namespace Filiz
             if (z.knockT > 0f) { z.knockT -= dt; z.knockVel = Vector3.Lerp(z.knockVel, Vector3.zero, dt * 7f); }
 
             if (Mathf.Abs(dx) > 0.08f) z.flipX = dx < 0f;
-            z.bobPhase += dt * (z.kind == EnemyKind.Imp ? 9.5f : 4.6f);
-            float hop = Mathf.Abs(Mathf.Sin(z.bobPhase));
+            float animRate = z.kind == EnemyKind.Imp ? 12.5f : z.kind == EnemyKind.Boar ? (z.chargeT > 0f ? 15f : 7.5f) : z.kind == EnemyKind.Golem || z.kind == EnemyKind.Boss ? 4.0f : 5.4f;
+            z.bobPhase += dt * animRate;
+            float sinB = Mathf.Sin(z.bobPhase);
+            float hop = Mathf.Abs(sinB);
             z.root.position = z.pos;
-            z.visual.localPosition = new Vector3(0f, hop * (z.kind == EnemyKind.Imp ? 0.14f : 0.06f), 0f);
-            z.visual.localScale = new Vector3(1f + (0.5f - hop) * 0.08f, 1f + (hop - 0.5f) * 0.08f, 1f);
+
+            Vector3 vPos = Vector3.zero;
+            Vector3 vScale = Vector3.one;
+            float vTilt = 0f;
+
+            if (z.kind == EnemyKind.Imp)
+            {
+                vPos = new Vector3(0f, 0.26f + sinB * 0.14f, 0f);
+                vScale = new Vector3(1f + sinB * 0.14f, 1f - sinB * 0.10f, 1f);
+                vTilt = (z.flipX ? 12f : -12f) + Mathf.Cos(z.bobPhase * 0.5f) * 5f;
+            }
+            else if (z.kind == EnemyKind.Boar)
+            {
+                if (z.windupT > 0f)
+                {
+                    vPos = new Vector3(Mathf.Sin(Time.time * 55f) * 0.07f, 0f, 0f);
+                    vScale = new Vector3(1.18f, 0.78f, 1f);
+                    vTilt = z.flipX ? -8f : 8f;
+                }
+                else if (z.chargeT > 0f)
+                {
+                    vPos = new Vector3(0f, hop * 0.12f, 0f);
+                    vScale = new Vector3(1.16f, 0.88f, 1f);
+                    vTilt = z.flipX ? 14f : -14f;
+                }
+                else
+                {
+                    vPos = new Vector3(0f, hop * 0.08f, 0f);
+                    vScale = new Vector3(1f + (0.5f - hop) * 0.10f, 1f + (hop - 0.5f) * 0.10f, 1f);
+                    vTilt = sinB * 4.5f;
+                }
+            }
+            else if (z.kind == EnemyKind.Spitter)
+            {
+                if (z.windupT > 0f)
+                {
+                    float puff = 1f - (z.windupT / 0.40f);
+                    vScale = new Vector3(1f + puff * 0.26f, 1f + puff * 0.24f, 1f);
+                    vPos = new Vector3(0f, puff * 0.05f, 0f);
+                }
+                else
+                {
+                    vPos = new Vector3(0f, hop * 0.07f, 0f);
+                    vScale = new Vector3(1f + (0.5f - hop) * 0.12f, 1f + (hop - 0.5f) * 0.14f, 1f);
+                    vTilt = sinB * 6f;
+                }
+            }
+            else if (z.kind == EnemyKind.Golem || z.kind == EnemyKind.Boss)
+            {
+                vPos = new Vector3(0f, hop * 0.09f, 0f);
+                vScale = new Vector3(1f + (0.5f - hop) * 0.08f, 1f + (hop - 0.5f) * 0.08f, 1f);
+                vTilt = sinB * 7.5f;
+                if (z.windupT > 0f)
+                {
+                    float p = 0.5f + 0.5f * Mathf.Sin(Time.time * 24f);
+                    vScale *= 1.04f + p * 0.08f;
+                }
+            }
+            else // Slime
+            {
+                vPos = new Vector3(0f, hop * 0.16f, 0f);
+                vScale = new Vector3(1f + (0.5f - hop) * 0.22f, 1f + (hop - 0.5f) * 0.24f, 1f);
+                vTilt = sinB * 5f;
+            }
 
             bool hurt = z.hurtT > 0f;
-            float hf = hurt ? Mathf.Clamp01(z.hurtT * 5f) : 0f;
+            if (hurt)
+            {
+                float sq = Mathf.Clamp01(z.hurtT / 0.18f);
+                vScale = new Vector3(vScale.x * (1f + sq * 0.22f), vScale.y * (1f - sq * 0.18f), 1f);
+            }
+            z.visual.localPosition = vPos;
+            z.visual.localRotation = Quaternion.Euler(0f, 0f, vTilt);
+            z.visual.localScale = vScale;
+
+            float hf = hurt ? Mathf.Clamp01(z.hurtT * 5.5f) : 0f;
             Color tint = z.elite && z.kind != EnemyKind.Boss ? Color.Lerp(Color.white, Cfg.Hex("ffd468"), 0.32f) : Color.white;
-            Color em = hurt ? new Color(hf * 0.75f, hf * 0.55f, hf * 0.55f, 0f) : (z.elite ? new Color(0.16f, 0.08f, 0.24f, 0f) : Color.black);
+            Color em = hurt ? new Color(hf * 0.85f, hf * 0.72f, hf * 0.65f, 0f)
+                : (z.windupT > 0f ? (z.kind == EnemyKind.Boar ? new Color(0.65f, 0.22f, 0.06f, 0f) : z.kind == EnemyKind.Spitter ? new Color(0.22f, 0.55f, 0.12f, 0f) : new Color(0.55f, 0.22f, 0.75f, 0f))
+                : (z.elite ? new Color(0.16f, 0.08f, 0.24f, 0f) : Color.black));
             if (z.kind == EnemyKind.Slime || PixelSprites.Monsters == null)
                 PixelSprites.SetCell(z.spriteR, hurt ? 3 : ((int)(z.bobPhase * 1.4f) % 3), 0, 4, 1, z.flipX, tint, em);
             else
