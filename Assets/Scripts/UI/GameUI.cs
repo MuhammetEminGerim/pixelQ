@@ -200,6 +200,32 @@ namespace Filiz
             return clicked;
         }
 
+        public void DrawModalBackdrop(float w, float h, Color c)
+        {
+            Rect r = new Rect(0f, 0f, w, h);
+            DrawTex(r, c);
+            Block(r);
+        }
+
+        public void DrawLabel(Rect r, string text, int size, Color col, TextAnchor anchor = TextAnchor.MiddleLeft, bool bold = false)
+        {
+            Lbl(r, text, size, col, anchor, bold, true);
+        }
+
+        public void DrawLabelWrap(Rect r, string text, int size, Color col)
+        {
+            LblWrap(r, text, size, col);
+        }
+
+        public bool DrawInvisibleBtn(Rect r)
+        {
+            Block(r);
+            return GUI.Button(r, GUIContent.none, GUIStyle.none);
+        }
+
+        public Vector2 VirtualMousePublic() { return VirtualMouse(); }
+        public void ToggleLangPublic() { ToggleLang(); }
+
         public void ShowToast(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
@@ -274,7 +300,8 @@ namespace Filiz
             }
             DrawToasts();
 
-            if (g.Combat != null && g.Combat.Numbers != null) g.Combat.Numbers.Draw(g);
+            if (g.Combat != null && g.Combat.Numbers != null && (g.Run == null || !g.Run.IsPausedByUI))
+                g.Combat.Numbers.Draw(g);
 
             GUI.matrix = oldM;
 
@@ -290,6 +317,7 @@ namespace Filiz
         // ------------------------------------------------------------------ başlik
         void DrawTitle()
         {
+            if (g.RogueliteUI != null) { g.RogueliteUI.DrawTitleHub(this, vw, vh); return; }
             DrawTex(new Rect(0, 0, vw, vh), new Color(0.04f, 0.05f, 0.09f, 0.5f));
 
             Lbl(new Rect(0, 84, vw, 176), Loc.T("title"), 150, new Color(1f, 0.93f, 0.74f, 1f), TextAnchor.MiddleCenter, true, true);
@@ -370,6 +398,7 @@ namespace Filiz
         void DrawHud()
         {
             if (g.Player == null || g.Clock == null) return;
+            if (g.Run != null && g.Run.Active && g.RogueliteUI != null) { g.RogueliteUI.DrawArenaHud(this, vw, vh); return; }
             float m = 26f;
 
             // sol üst: zaman + hava durumu

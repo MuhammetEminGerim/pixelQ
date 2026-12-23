@@ -129,6 +129,21 @@ namespace Filiz
         {
             float dt = Time.deltaTime;
             bool playing = Game != null && Game.State == GameState.Playing;
+            bool draftPaused = playing && Game.Run != null && Game.Run.IsPausedByUI;
+            if (draftPaused)
+            {
+                if (Game.Run.DraftOpen)
+                {
+                    if (Input.GetKeyDown(KeyCode.Alpha1)) Game.Run.PickCard(0);
+                    else if (Input.GetKeyDown(KeyCode.Alpha2)) Game.Run.PickCard(1);
+                    else if (Input.GetKeyDown(KeyCode.Alpha3)) Game.Run.PickCard(2);
+                    else if (Input.GetKeyDown(KeyCode.R)) Game.Run.RerollDraft();
+                }
+                moving = false;
+                if (frame != null && frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
+                if (ghost != null && ghost.activeSelf) ghost.SetActive(false);
+                return;
+            }
             if (playing && Game.Combat != null && Game.Combat.HitStop > 0f)
             {
                 // hit-stop: dünyayı 0.035s dondur (UI/coroutine'ler etkilenmez)
@@ -196,7 +211,9 @@ namespace Filiz
             if (hasInput)
             {
                 Vector3 mv = InputToWorld(inp);
-                float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? Cfg.SprintSpeed : Cfg.WalkSpeed;
+                float runMul = Game != null && Game.Run != null && Game.Run.Active ? Game.Run.MoveSpeedMul : 1f;
+                float baseSpd = (Game != null && Game.Run != null && Game.Run.Active) ? Cfg.SprintSpeed : ((Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? Cfg.SprintSpeed : Cfg.WalkSpeed);
+                float speed = baseSpd * runMul;
                 Vector3 delta = mv * speed * dt;
                 TryMove(delta.x, 0f);
                 TryMove(0f, delta.z);
@@ -590,6 +607,22 @@ namespace Filiz
                 else Game.AdjustZoom(wheel);
             }
 
+            bool arena = Game.Run != null && Game.Run.Active;
+            if (arena)
+            {
+                if (Input.GetKeyDown(KeyCode.T)) { Game.Run.AutoAttack = !Game.Run.AutoAttack; Game.Sfx("click", 0.6f); }
+                if (inputLock > 0f) return;
+                if (Input.GetKeyDown(DashKeyPrimary))
+                {
+                    if (Game.Combat != null && Game.Combat.TryDash(InputToWorld(ReadMoveInput()))) { CancelAuto(); return; }
+                }
+                if (!Game.PointerOverUI && HasHover && (Input.GetMouseButtonDown(0) || Input.GetMouseButton(0)))
+                {
+                    if (Game.Combat != null && Game.Combat.CleaveAttack(HoverPoint) >= 0) swing = 1f;
+                }
+                return;
+            }
+
             if (Build == BuildKind.None)
             {
                 for (int k = 0; k < 5; k++)
@@ -815,7 +848,7 @@ namespace Filiz
                 MatLib.Set(frameR, Color.Lerp(H("5aa8c8"), H("b8ecff"), pulse));
                 return;
             }
-            if (!HasHover)
+            if (!HasHover || (Game != null && Game.Run != null && Game.Run.Active))
             {
                 if (frame.gameObject.activeSelf) frame.gameObject.SetActive(false);
                 if (ghost != null && ghost.activeSelf) ghost.SetActive(false);
@@ -1107,6 +1140,12 @@ namespace Filiz
             Particles.Emit(Pos + Vector3.up * 0.7f, H("ff5a4a"), 6, 1.6f, 0.4f, 0.08f, 5f, 2f);
             if (Hp <= 0)
             {
+                if (Game.Run != null && Game.Run.Active)
+                {
+                    Game.UI.ScreenFlash = 1f;
+                    Game.Run.EndRun(false);
+                    return;
+                }
                 Hp = Cfg.MaxHp;
                 Teleport(Game.CampSpawnPoint());
                 Game.Toast(Loc.T("m_ko"));

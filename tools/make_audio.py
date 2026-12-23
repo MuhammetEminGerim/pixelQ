@@ -458,6 +458,61 @@ def sfx_hurt():
     return (0.32 * saw + 0.3 * noise_burst(1.0, 0.24, 30, lowpass=10)) * env
 
 
+def sfx_xp_gem():
+    n = int(0.16 * SR)
+    t = np.arange(n) / SR
+    f = 880.0 + 360.0 * (1.0 - np.exp(-t * 26.0))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    env = np.minimum(1.0, t / 0.004) * np.exp(-t * 24.0)
+    return (0.65 * np.sin(ph) + 0.25 * np.sin(ph * 2.0)) * env
+
+
+def sfx_levelup():
+    n = int(1.05 * SR)
+    out = np.zeros(n)
+    for k, m in enumerate((72, 76, 79, 84, 88)):
+        p = bell(midi(m), 0.72, amp=0.32, decay=4.2)
+        s = int(k * 0.075 * SR)
+        out[s:s + len(p)] += p[:max(0, min(len(p), n - s))]
+    return out
+
+
+def sfx_lightning():
+    n = int(0.24 * SR)
+    t = np.arange(n) / SR
+    zap = noise_burst(0.65, 0.24, 18.0, lowpass=3, hp=True)
+    chirp = 0.45 * np.sin(2 * np.pi * np.cumsum(1400.0 * np.exp(-t * 16.0) + 180.0) / SR) * np.exp(-t * 14.0)
+    return zap + chirp
+
+
+def sfx_fireball():
+    n = int(0.32 * SR)
+    t = np.arange(n) / SR
+    boom = kick(0.75, 165.0, 38.0, 0.32, 10.5)
+    whoosh = noise_burst(0.45, 0.32, 11.0, lowpass=14)
+    return boom + whoosh
+
+
+def sfx_chest():
+    n = int(0.95 * SR)
+    out = np.zeros(n)
+    for k, m in enumerate((69, 73, 76, 81, 85, 88)):
+        p = pluck(midi(m), 0.65, amp=0.28, decay=4.5, bright=0.55)
+        s = int(k * 0.065 * SR)
+        out[s:s + len(p)] += p[:max(0, min(len(p), n - s))]
+    return out
+
+
+def sfx_boss_roar():
+    n = int(0.85 * SR)
+    t = np.arange(n) / SR
+    f = 92.0 - 38.0 * (t / 0.85) + 8.0 * np.sin(2 * np.pi * 19.0 * t)
+    saw = 2.0 * ((np.cumsum(f) / SR) % 1.0) - 1.0
+    sub = np.sin(2 * np.pi * np.cumsum(f * 0.5) / SR)
+    env = np.minimum(1.0, t / 0.06) * np.exp(-t * 2.6)
+    return (0.45 * saw + 0.55 * sub + noise_burst(0.32, 0.85, 3.2, lowpass=18)) * env
+
+
 def main():
     write_wav("day", make_day())
     write_wav("night", make_night())
@@ -465,6 +520,7 @@ def main():
     sfx = {
         "click": sfx_click, "chop": sfx_chop, "till": sfx_till, "plant": sfx_plant, "water": sfx_water,
         "harvest": sfx_harvest, "place": sfx_place, "hit": sfx_hit, "sleep": sfx_sleep, "grow": sfx_grow, "hurt": sfx_hurt,
+        "xp_gem": sfx_xp_gem, "levelup": sfx_levelup, "lightning": sfx_lightning, "fireball": sfx_fireball, "chest": sfx_chest, "boss_roar": sfx_boss_roar,
     }
     for name, fn in sfx.items():
         d = np.asarray(fn(), dtype=np.float64)

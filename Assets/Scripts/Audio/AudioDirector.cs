@@ -6,7 +6,7 @@ namespace Filiz
     public class AudioDirector : MonoBehaviour
     {
         GameBootstrap game;
-        AudioSource musicA, musicB, sfx;
+        AudioSource musicA, musicB, sfx, xpSfx;
         bool aActive = true;
         string currentTrack = "";
         float fade = 1f; // 0 = A duyuluyor, 1 = B duyuluyor
@@ -22,8 +22,10 @@ namespace Filiz
             musicA = MakeSource("MusicA", true);
             musicB = MakeSource("MusicB", true);
             sfx = MakeSource("Sfx", false);
+            xpSfx = MakeSource("XpSfx", false);
 
-            string[] names = { "day", "night", "night_rot", "click", "chop", "till", "plant", "water", "harvest", "place", "hit", "sleep", "grow", "hurt" };
+            string[] names = { "day", "night", "night_rot", "click", "chop", "till", "plant", "water", "harvest", "place", "hit", "sleep", "grow", "hurt",
+                "xp_gem", "levelup", "lightning", "fireball", "chest", "boss_roar" };
             for (int i = 0; i < names.Length; i++)
             {
                 AudioClip c = Resources.Load<AudioClip>("Audio/" + names[i]);
@@ -50,6 +52,14 @@ namespace Filiz
             AudioClip c;
             if (sfx == null || !clips.TryGetValue(name, out c)) return;
             sfx.PlayOneShot(c, SfxVol * vol * Mathf.Clamp01(Settings.sfx));
+        }
+
+        public void SfxPitched(string name, float vol, float pitch)
+        {
+            AudioClip c;
+            if (xpSfx == null || !clips.TryGetValue(name, out c)) return;
+            xpSfx.pitch = Mathf.Clamp(pitch, 0.7f, 1.85f);
+            xpSfx.PlayOneShot(c, SfxVol * vol * Mathf.Clamp01(Settings.sfx));
         }
 
         string DesiredTrack()

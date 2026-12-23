@@ -142,12 +142,32 @@ namespace Filiz
                 Px(new Rect(p.x - 1.8f, p.y - 1.8f, 3.6f, 3.6f), new Color(1f, 0.55f + 0.2f * pulse, 0.16f, 1f));
             }
 
+            if (g != null && g.Shrines != null)
+            {
+                for (int i = 0; i < g.Shrines.All.Count; i++)
+                {
+                    ValleyShrine s = g.Shrines.All[i];
+                    if (s.used) continue;
+                    Vector2 p = Point(map, s.pos);
+                    Color sc = s.kind == ShrineKind.LootChest ? new Color(1f, 0.85f, 0.25f, 1f) : new Color(0.35f, 0.92f, 1f, 1f);
+                    Px(new Rect(p.x - 3f, p.y - 3f, 6f, 6f), new Color(0.05f, 0.04f, 0.09f, 0.95f));
+                    Px(new Rect(p.x - 2f, p.y - 2f, 4f, 4f), sc);
+                }
+            }
+
             int rn = g != null && g.Zombies != null ? g.Zombies.CopyAlivePositions(rotBuf) : 0;
             for (int i = 0; i < rn; i++)
             {
                 Vector2 p = Point(map, rotBuf[i]);
                 Px(new Rect(p.x - 2.2f, p.y - 2.2f, 4.4f, 4.4f), new Color(0.1f, 0.02f, 0.03f, 0.9f));
                 Px(new Rect(p.x - 1.4f, p.y - 1.4f, 2.8f, 2.8f), new Color(1f, 0.25f, 0.22f, 1f));
+            }
+
+            if (g != null && g.Zombies != null && g.Zombies.HasActiveBoss)
+            {
+                Vector2 bp = Point(map, g.Zombies.ActiveBossPos);
+                Px(new Rect(bp.x - 4.5f, bp.y - 4.5f, 9f, 9f), new Color(0.12f, 0.02f, 0.06f, 0.98f));
+                Px(new Rect(bp.x - 3.2f, bp.y - 3.2f, 6.4f, 6.4f), new Color(1f, 0.22f, 0.82f, 1f));
             }
 
             if (g != null && g.Player != null)

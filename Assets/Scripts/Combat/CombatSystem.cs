@@ -14,7 +14,7 @@ namespace Filiz
 
         // Dash
         public float DashCooldown { get; private set; }
-        public float DashReady01 { get { return 1f - Mathf.Clamp01(DashCooldown / Cfg.DashCooldown); } }
+        public float DashReady01 { get { float cd = Cfg.DashCooldown * (Game != null && Game.Run != null && Game.Run.Active ? Game.Run.DashCdMul : 1f); return 1f - Mathf.Clamp01(DashCooldown / Mathf.Max(0.2f, cd)); } }
         public bool Dashing { get { return dashing; } }
         bool dashing;
         float dashTimer;
@@ -57,7 +57,7 @@ namespace Filiz
             dashDir = d;
             dashing = true;
             dashTimer = Cfg.DashDuration;
-            DashCooldown = Cfg.DashCooldown;
+            DashCooldown = Cfg.DashCooldown * (Game.Run != null && Game.Run.Active ? Game.Run.DashCdMul : 1f);
             dashDustT = 0f;
             dashPuffT = 0.05f;
             Player.Invuln = Mathf.Max(Player.Invuln, Cfg.DashInvuln);
@@ -65,6 +65,8 @@ namespace Filiz
             AddTrauma(0.12f);
             Game.Sfx("place", 0.4f);
             PixelVfxSystem.Play(VfxKind.DashBurst, Player.Pos + Vector3.up * 0.55f, new Color(0.86f, 0.98f, 1f, 1f), 1.55f, 0.34f);
+            if (Game.Run != null && Game.Run.Active && Game.Run.DashBombLv > 0 && Game.Weapons != null)
+                Game.Weapons.TriggerDashBomb(Player.Pos, Game.Run.DashBombLv);
             return true;
         }
 
@@ -72,7 +74,9 @@ namespace Filiz
         public int CleaveAttack(Vector3 targetPos)
         {
             if (Game.State != GameState.Playing || swingCd > 0f) return 0;
-            swingCd = Cfg.SwingCd;
+            bool arena = Game.Run != null && Game.Run.Active;
+            float spdMul = arena ? Mathf.Max(0.5f, Game.Run.AttackSpeedMul) : 1f;
+            swingCd = Cfg.SwingCd / spdMul;
 
             Vector3 facing = targetPos - new Vector3(Player.Pos.x, 0f, Player.Pos.z);
             if (facing.sqrMagnitude < 0.02f) facing = Quaternion.Euler(0f, Player.Yaw, 0f) * Vector3.forward;
@@ -86,19 +90,28 @@ namespace Filiz
             comboTimer = Cfg.ComboWindow;
             bool crit = comboCount == 3;
 
-            int baseDmg = Player.SelectedTool == (int)Tool.Axe ? 2 : 1;
-            int dmg = baseDmg + (crit ? 1 : 0);
+            int baseDmg = arena ? (2 + Game.Run.WeaponLv[(int)WeaponId.Sunblade]) : (Player.SelectedTool == (int)Tool.Axe ? 2 : 1);
+            int dmg;
+            if (arena)
+            {
+                bool rCrit;
+                dmg = Game.Run.ComputeHitDamage(baseDmg + (crit ? 1 : 0), out rCrit);
+                crit = crit || rCrit;
+            }
+            else dmg = baseDmg + (crit ? 1 : 0);
 
+            float range = Cfg.CleaveRange * (arena ? Game.Run.CleaveRangeMul : 1f);
             hitScratch.Clear();
-            int n = Zombies.CleaveHits(Player.Pos, facing, Cfg.CleaveRange, Cfg.CleaveArc, dmg, hitScratch);
+            int n = Zombies.CleaveHits(Player.Pos, facing, range, Cfg.CleaveArc, dmg, hitScratch);
 
             for (int i = 0; i < hitScratch.Count; i++)
                 Numbers.Spawn(hitScratch[i], crit ? dmg.ToString() + "!" : dmg.ToString(), crit ? H("ffd23c") : Color.white, crit);
 
             SpawnSlash(facing, crit, comboCount);
-            TriggerHitStop();
-            AddTrauma(crit ? 0.5f : 0.28f);
-            if (n > 0) Game.Sfx("hit");
+            if (arena && Game.Weapons != null) Game.Weapons.FireSwordWave(Player.Pos, facing, Game.Run.WeaponLv[(int)WeaponId.Sunblade]);
+            if (n > 0) TriggerHitStop();
+            AddTrauma(crit ? 0.45f : 0.22f);
+            if (n > 0) Game.Sfx("hit", 0.8f);
             return n;
         }
 

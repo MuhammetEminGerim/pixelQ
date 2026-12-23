@@ -51,6 +51,12 @@ namespace Filiz
         public PondFishSystem PondFish;
         public PhysicsDrops Drops;
         public MinimapUI Minimap;
+        public MetaProgression Meta;
+        public RunProgression Run;
+        public XpOrbSystem XpOrbs;
+        public AutoWeapons Weapons;
+        public ShrineSystem Shrines;
+        public RogueliteUI RogueliteUI;
 
         public const float CamLift = 0.72f;
         public float camDist = Cfg.CamDistDefault;
@@ -178,6 +184,18 @@ namespace Filiz
             PondFish.Init(this);
             Drops = new GameObject("PhysicsDrops").AddComponent<PhysicsDrops>();
             Drops.Init(this);
+            Meta = new MetaProgression();
+            Meta.Load();
+            Run = new RunProgression();
+            Run.Init(this);
+            XpOrbs = new GameObject("XpOrbs").AddComponent<XpOrbSystem>();
+            XpOrbs.Init(this);
+            Weapons = new GameObject("AutoWeapons").AddComponent<AutoWeapons>();
+            Weapons.Init(this);
+            Shrines = new GameObject("Shrines").AddComponent<ShrineSystem>();
+            Shrines.Init(this);
+            RogueliteUI = new RogueliteUI();
+            RogueliteUI.Init(this);
             Sky = null;
 
             Focus = Cfg.CampCenter;
@@ -309,8 +327,23 @@ namespace Filiz
         }
 
         // ------------------------------------------------------------------ durum geçisleri
+        public void StartArenaRun()
+        {
+            if (RogueliteUI != null) RogueliteUI.MetaShopOpen = false;
+            RotMode = true;
+            State = GameState.Playing;
+            Player.Teleport(CampSpawnPoint());
+            Player.inputLock = 0.25f;
+            Focus = Player.Pos;
+            Clock.SetHour(15.5f);
+            if (Weather != null) Weather.SetWeather(WeatherKind.Sunny, true);
+            if (Run != null) Run.StartRun();
+            Audio.Sfx("levelup", 0.7f);
+        }
+
         public void StartGame(bool rot)
         {
+            if (Run != null) Run.StopRun();
             RotMode = rot;
             State = GameState.Playing;
             Player.inputLock = 0.35f;
@@ -339,6 +372,17 @@ namespace Filiz
 
         public void BackToTitle()
         {
+            bool openMeta = RogueliteUI != null && RogueliteUI.MetaShopOpen;
+            if (Run != null && Run.Active)
+            {
+                Run.StopRun();
+                if (Zombies != null) Zombies.ResetForRun();
+                if (XpOrbs != null) XpOrbs.ClearAll();
+                if (Weapons != null) Weapons.ResetForRun();
+                State = GameState.Title;
+                if (RogueliteUI != null) RogueliteUI.MetaShopOpen = openMeta;
+                return;
+            }
             if (State == GameState.Playing || State == GameState.Paused) SaveGame();
             pendingStart = false;
             pendingLoad = false;
@@ -778,30 +822,42 @@ namespace Filiz
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 Log("ESC state=" + State);
-                if (State == GameState.Playing)
+                if (State == GameState.Title && RogueliteUI != null && RogueliteUI.MetaShopOpen)
                 {
-                    if (Player.Build != BuildKind.None) Player.CancelBuild();
+                    RogueliteUI.MetaShopOpen = false;
+                }
+                else if (State == GameState.Playing)
+                {
+                    if (Run != null && Run.IsPausedByUI) { }
+                    else if (Player.Build != BuildKind.None) Player.CancelBuild();
                     else
                     {
                         State = GameState.Paused;
-                        SaveGame();
+                        if (Run == null || !Run.Active) SaveGame();
                     }
                 }
                 else if (State == GameState.Paused) ResumeGame();
             }
             if (State == GameState.Title && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
             {
-                if (HasSave) UI.RequestContinue();
-                else UI.RequestStart();
+                if (RogueliteUI == null || !RogueliteUI.MetaShopOpen) StartArenaRun();
             }
             if (State == GameState.Summary && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))) { Log("Key wake"); UI.RequestWake(); }
 
             if (State == GameState.Playing)
             {
-                Clock.Tick(dt);
-                Zombies.Tick(dt);
-                if (Combat != null) Combat.Tick(dt);
-                if (Vfx != null) Vfx.Tick(dt);
+                bool uiPaused = Run != null && Run.IsPausedByUI;
+                if (!uiPaused)
+                {
+                    Clock.Tick(dt);
+                    Zombies.Tick(dt);
+                    if (Combat != null) Combat.Tick(dt);
+                    if (Vfx != null) Vfx.Tick(dt);
+                    if (Run != null) Run.Tick(dt);
+                    if (XpOrbs != null) XpOrbs.Tick(dt);
+                    if (Weapons != null) Weapons.Tick(dt);
+                    if (Shrines != null) Shrines.Tick(dt);
+                }
             }
 
             // yumuşak izometrik/perspektif kamera (döndürme + zoom)
@@ -1463,6 +1519,48 @@ namespace Filiz
             yield return new WaitForSecondsRealtime(0.25f);
             Check(ref pass, ref fail, started2 && Grid.terrain[woI] == Terrain.Grass && Vector3.Distance(Player.Pos, Cfg.CellCenter(walkOnly.x, walkOnly.y)) < 0.3f, "shift-click walks to tile without using tool");
 
+            // ---- ROGUELITE (Megabonk x Hades) End-to-End Tests
+            StartArenaRun();
+            Player.inputLock = 999f;
+            bool rlInit = Run.Active && PixelSprites.Monsters != null && Shrines.All.Count >= 11 && Run.WeaponLv[(int)WeaponId.Sunblade] == 1;
+            // Spawn 5 enemy archetypes + test hybrid cleave & XP orb spawn
+            Zombies.SpawnArchetype(Player.Pos + new Vector3(1.4f, 0f, 0.3f), EnemyKind.Slime);
+            Zombies.SpawnArchetype(Player.Pos + new Vector3(1.6f, 0f, -0.4f), EnemyKind.Imp);
+            Zombies.SpawnArchetype(Player.Pos + new Vector3(-1.8f, 0f, 0.4f), EnemyKind.Boar);
+            Zombies.SpawnArchetype(Player.Pos + new Vector3(2.2f, 0f, 1.2f), EnemyKind.Spitter);
+            Zombies.SpawnArchetype(Player.Pos + new Vector3(-2.4f, 0f, -1.2f), EnemyKind.Golem);
+            bool archetypesOk = Zombies.Alive >= 5;
+            // Level-up XP + 3-card draft + pick + reroll
+            Run.AddGold(50);
+            Run.AddXp(Run.XpToNext);
+            bool draftOk = Run.DraftOpen && Run.Choices.Count == 3 && Run.Level == 2;
+            bool rerollOk = Run.RerollDraft() && Run.Choices.Count == 3;
+            bool pickOk = Run.PickCard(0) && !Run.DraftOpen;
+            // AutoWeapons (Scythes, Lightning, Fireball, Boomerang, Shockwave) + Shrines + Chest + Magnet
+            Run.WeaponLv[(int)WeaponId.Scythes] = 2;
+            Run.WeaponLv[(int)WeaponId.Lightning] = 2;
+            Run.WeaponLv[(int)WeaponId.Fireball] = 2;
+            Run.WeaponLv[(int)WeaponId.Boomerang] = 2;
+            Run.WeaponLv[(int)WeaponId.Shockwave] = 2;
+            Weapons.TriggerShockwave(Player.Pos, 1.2f);
+            ValleyShrine sh0 = Shrines.All[0];
+            Shrines.CompleteShrine(sh0);
+            bool shrineOk = sh0.used && Run.DraftOpen && Run.PickCard(0);
+            // Boss spawn + defeat -> run victory/summary + Meta upgrade purchase
+            Zombies.SpawnBoss();
+            bool bossSpawned = Zombies.HasActiveBoss;
+            var hitTmp = new List<Vector3>();
+            Zombies.DamageInRadius(Zombies.ActiveBossPos, 3f, 9999, 0f, hitTmp);
+            bool bossKilled = !Zombies.HasActiveBoss && Run.BossesKilled >= 1;
+            int bankBefore = Meta.Data.bankGold;
+            Run.EndRun(true);
+            bool summaryOk = Run.RunOver && Run.Victory && Meta.Data.bankGold > bankBefore;
+            Meta.Data.bankGold += 200;
+            int rankBefore = Meta.GetRank(MetaStat.Damage);
+            bool metaBuyOk = rankBefore >= MetaProgression.MaxRank || Meta.Buy(MetaStat.Damage);
+            Check(ref pass, ref fail, rlInit && archetypesOk && draftOk && rerollOk && pickOk && shrineOk && bossSpawned && bossKilled && summaryOk && metaBuyOk,
+                "ROGUELITE: Arena run, 5 archetypes + Boss, XP/Level-Up 3-Card Draft/Reroll, AutoWeapons, Shrines & Meta Shop ok");
+
             Log("SELFTEST DONE pass=" + pass + " fail=" + fail);
             yield return new WaitForSecondsRealtime(0.2f);
             Application.Quit();
@@ -1498,163 +1596,89 @@ namespace Filiz
         {
             Directory.CreateDirectory(shotsDir);
             DebugLogInput = true;
-            yield return new WaitForSecondsRealtime(2.0f);
+            Meta.Data.bankGold = Mathf.Max(Meta.Data.bankGold, 185);
+            Meta.Data.bestKills = Mathf.Max(Meta.Data.bestKills, 142);
+            Meta.Data.bestTime = Mathf.Max(Meta.Data.bestTime, 286f);
+            yield return new WaitForSecondsRealtime(1.6f);
             yield return Shot("01_title.png");
 
-            StartGame(false);
+            // 07: Meta Permanent Upgrades Shop on Title
+            RogueliteUI.MetaShopOpen = true;
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return Shot("07_meta_shop.png");
+            RogueliteUI.MetaShopOpen = false;
+
+            // 02: Arena Horde Action (5 monster archetypes + XP gems + Cleave slash + Combo!)
+            StartArenaRun();
             Player.inputLock = 999f;
-            Log("Autoshot started game");
-            yield return new WaitForSecondsRealtime(1.8f);
-            yield return Shot("02_morning.png");
-
-            // çiftlik düzeni (kamp merkezine göre)
-            Vector2Int camp = Cfg.CampCell;
-            AutoFarm(camp.x - 1, camp.y, 4, false);
-            AutoFarm(camp.x - 1, camp.y + 1, 3, true);
-            AutoFarm(camp.x - 2, camp.y, 2, true);
-            AutoFarm(camp.x - 2, camp.y + 1, 1, false);
-            Grid.terrain[Grid.Idx(camp.x, camp.y + 1)] = Terrain.Tilled;
-            Grid.watered[Grid.Idx(camp.x, camp.y + 1)] = true;
-            View.RefreshCell(camp.x, camp.y + 1);
-            AutoPlace(camp.x - 3, camp.y + 2, ObjType.Fence);
-            Inv.wood = 5;
-            Inv.stone = 2;
-            Inv.fiber = 4;
-            Inv.seed = 6;
-            Inv.crop = 4;
-            Player.SelectTool(3);
-            Player.AutoHover = true;
-            Player.AutoHoverCell = new Vector2Int(camp.x - 1, camp.y);
-            yield return new WaitForSecondsRealtime(1.0f);
-            PixelVfxSystem.Play(VfxKind.WaterSplash, Cfg.CellCenter(camp.x - 2, camp.y + 1) + Vector3.up * 0.5f, Color.white, 1.6f, 0.62f);
-            PixelVfxSystem.Play(VfxKind.HarvestSparkle, Cfg.CellCenter(camp.x - 1, camp.y) + Vector3.up * 0.62f, Color.white, 1.8f, 0.62f);
-            yield return new WaitForSecondsRealtime(0.24f);
-            yield return Shot("03_farm.png");
-
-            Clock.SetHour(18.8f);
-            yield return new WaitForSecondsRealtime(0.8f);
-            yield return Shot("04_dusk.png");
-
-            Player.AutoHover = false;
-            Clock.SetHour(22f);
-            yield return new WaitForSecondsRealtime(1.2f);
-            yield return Shot("05_night.png");
-
-            // Rotlu mod: gece zombileri + aktif savas anı (slash arc + hasar sayilari)
-            RotMode = true;
-            Player.Hp = Cfg.MaxHp;
-            Player.SelectTool(4);
-            Clock.SetHour(22f);
-            Vector3 battlePos = CampSpawnPoint();
-            bool foundBattle = false;
-            for (int rr = 4; rr <= 9 && !foundBattle; rr++)
-            {
-                for (int k = 0; k < 8 && !foundBattle; k++)
-                {
-                    int dx = rr, dz = -rr;
-                    if (k == 1) { dx = rr; dz = 0; }
-                    else if (k == 2) { dx = 0; dz = -rr; }
-                    else if (k == 3) { dx = rr; dz = rr; }
-                    else if (k == 4) { dx = -rr; dz = -rr; }
-                    else if (k == 5) { dx = -rr; dz = 0; }
-                    else if (k == 6) { dx = 0; dz = rr; }
-                    else if (k == 7) { dx = -rr; dz = rr; }
-                    int bx = Cfg.CampCell.x + dx, bz = Cfg.CampCell.y + dz;
-                    if (!Grid.InPlay(bx, bz)) continue;
-                    Vector3 cand = Cfg.CellCenter(bx, bz);
-                    if (!Grid.CanStand(cand) || Grid.obj[Grid.Idx(bx, bz)] != ObjType.None) continue;
-                    bool clear = true;
-                    for (int q = 0; q < 4 && clear; q++)
-                    {
-                        int cx = bx + (q == 0 ? 1 : q == 1 ? -1 : 0), cz = bz + (q == 2 ? 1 : q == 3 ? -1 : 0);
-                        if (!Grid.InPlay(cx, cz) || Grid.obj[Grid.Idx(cx, cz)] != ObjType.None || !Grid.CanStand(Cfg.CellCenter(cx, cz))) clear = false;
-                    }
-                    if (!clear) continue;
-                    battlePos = cand;
-                    foundBattle = true;
-                }
-            }
-            Player.Teleport(battlePos);
-            Player.Yaw = 45f;
-            Vector3 fwd = Quaternion.Euler(0f, Player.Yaw, 0f) * Vector3.forward;
-            Zombies.DebugSpawn(Player.Pos + fwd * 1.5f + new Vector3(0.7f, 0f, -0.4f));
-            Zombies.DebugSpawn(Player.Pos + fwd * 1.7f + new Vector3(-0.7f, 0f, 0.4f));
-            Zombies.DebugSpawn(Player.Pos + fwd * 2.0f);
-            yield return new WaitForSecondsRealtime(0.7f);
-            if (Combat != null) Combat.CleaveAttack(Player.Pos + fwd * 1.7f);
-            yield return new WaitForSecondsRealtime(0.06f);
-            yield return Shot("06_rot.png");
-
-            // insa modu
-            Player.SetBuild(BuildKind.Fence);
-            Player.AutoHover = true;
-            Player.AutoHoverCell = new Vector2Int(camp.x - 2, camp.y + 2);
-            yield return new WaitForSecondsRealtime(0.7f);
-            yield return Shot("07_build.png");
-
-            Player.CancelBuild();
-            Player.AutoHover = false;
-            RotMode = false;
-            Stats.harvested = 4;
-            Stats.killed = 2;
-            BeginSleep();
-            yield return new WaitForSecondsRealtime(1.6f);
-            yield return Shot("08_summary.png");
-
-            WakeUp();
-            yield return new WaitForSecondsRealtime(1.4f);
-            yield return Shot("09_wake.png");
-
-            // duraklat + ayarlar ekrani
-            State = GameState.Paused;
-            yield return new WaitForSecondsRealtime(0.4f);
-            yield return Shot("10_pause.png");
-
-            // TASK-03B: biyom / golet / kadim tas halkasi dogrulama cekimleri
-            State = GameState.Playing;
-            Player.inputLock = 999f;
-            Player.CancelBuild();
-            Player.AutoHover = false;
-            RotMode = false;
-            Clock.SetHour(10.5f);
-            Vector2Int pond = WorldBiomes.PondCenterCell;
-            int shoreZ = pond.y;
-            while (shoreZ > Cfg.Border && Grid.IsSolid(pond.x, shoreZ)) shoreZ--;
-            Vector3 spot = Cfg.CellCenter(pond.x, shoreZ);
-            float saveDist = targetCamDist;
-            targetCamDist = camDist = 8.5f;
-            Player.Teleport(spot); Focus = Player.Pos;
-            yield return new WaitForSecondsRealtime(0.95f);
-            if (PondFish != null) PondFish.ForceJumpNear(Cfg.CellCenter(pond.x - 1, shoreZ + 3));
+            targetCamDist = camDist = 14.5f;
+            Clock.SetHour(17.4f);
+            Run.WeaponLv[(int)WeaponId.Sunblade] = 3;
+            Run.WeaponLv[(int)WeaponId.Scythes] = 2;
+            Run.WeaponLv[(int)WeaponId.Lightning] = 2;
+            Run.WeaponLv[(int)WeaponId.Fireball] = 2;
+            Vector3 p = Player.Pos;
+            Zombies.SpawnArchetype(p + new Vector3(2.2f, 0f, 0.4f), EnemyKind.Slime);
+            Zombies.SpawnArchetype(p + new Vector3(2.6f, 0f, -1.1f), EnemyKind.Imp);
+            Zombies.SpawnArchetype(p + new Vector3(-2.8f, 0f, 1.2f), EnemyKind.Boar, true);
+            Zombies.SpawnArchetype(p + new Vector3(-3.2f, 0f, -1.4f), EnemyKind.Spitter);
+            Zombies.SpawnArchetype(p + new Vector3(3.6f, 0f, 1.9f), EnemyKind.Golem);
+            Zombies.SpawnArchetype(p + new Vector3(1.5f, 0f, 1.6f), EnemyKind.Imp);
+            Zombies.SpawnArchetype(p + new Vector3(-1.9f, 0f, -2.1f), EnemyKind.Slime);
+            for (int k = 0; k < 8; k++)
+                XpOrbs.SpawnXp(p + new Vector3(Mathf.Cos(k * 0.8f) * 4.5f, 0f, Mathf.Sin(k * 0.8f) * 4.5f), 1, (OrbKind)(k % 3));
+            Run.AddGold(42);
             yield return new WaitForSecondsRealtime(0.28f);
-            yield return Shot("11_pond.png");
-            // 12: kadim tas halkasi (2D sprite monolitler, acik duzluk)
-            Vector2Int circle = WorldBiomes.CircleCenterCell;
-            Vector3 rp = NearestStand(circle.x - 3, circle.y - 3, 0, 0);
-            targetCamDist = camDist = 9.5f;
-            Player.Teleport(rp); Focus = Player.Pos;
-            yield return new WaitForSecondsRealtime(1.3f);
-            yield return Shot("12_stone_circle.png");
-            targetCamDist = camDist = saveDist;
-            spot = NearestStand(Cfg.CampCell.x + WorldBiomes.FlowerDX - 7, Cfg.CampCell.y + WorldBiomes.FlowerDZ - 7, 0, 0);
-            Player.Teleport(spot); Focus = Player.Pos;
-            yield return new WaitForSecondsRealtime(1.2f);
-            yield return Shot("13_wildflower.png");
+            Combat.CleaveAttack(p + new Vector3(2.2f, 0f, 0.4f));
+            yield return new WaitForSecondsRealtime(0.06f);
+            if (Run.DraftOpen) Run.PickCard(0);
+            yield return Shot("02_arena_horde.png");
 
-            // TASK-04B: 14_rain — yagmur + gun batimi kampi (otomatik sulanan ekinler + ates)
-            Clock.SetHour(17.6f);
+            // 03: Stylized 3-Card Level-Up Draft Modal
+            Run.OpenNextDraft("draft_title", true);
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return Shot("03_levelup_cards.png");
+            Run.PickCard(0);
+
+            // 04: Multi-Weapon Chaos (Scythes + Lightning + Shockwave + Boomerang)
+            Run.WeaponLv[(int)WeaponId.Boomerang] = 3;
+            Run.WeaponLv[(int)WeaponId.Shockwave] = 3;
+            Weapons.TriggerShockwave(Player.Pos, 1.0f);
+            yield return new WaitForSecondsRealtime(0.18f);
+            yield return Shot("04_weapons_chaos.png");
+
+            // 05: Power Shrine Charging + Treasure Chest in Valley
+            if (Shrines.All.Count > 0)
+            {
+                ValleyShrine sh = Shrines.All[0];
+                Player.Teleport(sh.pos + new Vector3(-1.2f, 0f, -0.6f));
+                Focus = Player.Pos;
+                sh.charge = 0.68f;
+                Shrines.SpawnChestAt(sh.pos + new Vector3(2.8f, 0f, -0.4f));
+                yield return new WaitForSecondsRealtime(0.55f);
+                yield return Shot("05_shrine_chest.png");
+            }
+
+            // 06: Giant Forest Overlord Boss Fight + Dramatic Boss HP Bar
+            Clock.SetHour(19.2f);
             Player.Teleport(CampSpawnPoint());
             Focus = Player.Pos;
-            targetCamDist = camDist = saveDist;
-            AutoFarm(camp.x - 1, camp.y, 4, false);
-            AutoFarm(camp.x - 1, camp.y + 1, 3, false);
-            AutoFarm(camp.x - 2, camp.y, 2, false);
-            AutoFarm(camp.x - 2, camp.y + 1, 1, false);
-            if (Weather != null) Weather.SetWeather(WeatherKind.Rainy, true);
-            yield return new WaitForSecondsRealtime(1.5f);
-            yield return Shot("14_rain.png");
+            Zombies.ResetForRun();
+            Zombies.SpawnArchetype(Player.Pos + new Vector3(3.4f, 0f, 1.4f), EnemyKind.Boss, true);
+            Zombies.SpawnArchetype(Player.Pos + new Vector3(-3.2f, 0f, 1.2f), EnemyKind.Golem);
+            Zombies.SpawnArchetype(Player.Pos + new Vector3(2.4f, 0f, -1.8f), EnemyKind.Boar);
+            Zombies.SpawnArchetype(Player.Pos + new Vector3(-2.2f, 0f, -1.5f), EnemyKind.Imp);
+            yield return new WaitForSecondsRealtime(0.55f);
+            Combat.CleaveAttack(Player.Pos + new Vector3(3.4f, 0f, 1.4f));
+            yield return new WaitForSecondsRealtime(0.08f);
+            yield return Shot("06_boss_fight.png");
 
-            yield return new WaitForSecondsRealtime(0.3f);
+            // 08: Victory / Run Summary Modal
+            Run.EndRun(true);
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return Shot("08_run_summary.png");
+
+            yield return new WaitForSecondsRealtime(0.25f);
             Application.Quit();
         }
     }
