@@ -30,18 +30,18 @@ namespace Filiz
             plazaRoot = new GameObject("SanctuaryPlaza").transform;
             plazaRoot.SetParent(transform, false);
 
-            // 6 Ancient Runic Monoliths framing the outer rim of the central combat arena (radius ~10.8m)
+            // 6 Ancient Runic Stone Monoliths framing the outer rim of the central combat arena (radius ~10.8m)
             for (int k = 0; k < 6; k++)
             {
                 float ang = (30f + k * 60f) * Mathf.Deg2Rad;
                 Vector3 mp = Cfg.CampCenter + new Vector3(Mathf.Cos(ang) * 10.6f, 0f, Mathf.Sin(ang) * 10.6f);
-                if (PixelSprites.Nature != null)
+                if (PixelSprites.Monsters != null)
                 {
-                    GameObject mo = PixelSprites.CreateCard("ArenaMonolith_" + k, plazaRoot, PixelSprites.Nature, 2 + (k % 2), 1, 4, 2, 1.95f, 2.75f, true, true, 0.72f, true);
+                    GameObject mo = PixelSprites.CreateCard("ArenaMonolith_" + k, plazaRoot, PixelSprites.Monsters, 1, 1, 4, 2, 1.75f, 2.35f, true, true, 0.72f, true);
                     mo.transform.position = mp;
                     Transform sp = mo.transform.Find("Sprite");
                     if (sp != null)
-                        PixelSprites.SetCell(sp.GetComponent<Renderer>(), 2 + (k % 2), 1, 4, 2, false, Color.white, new Color(0.10f, 0.24f, 0.28f, 1f));
+                        PixelSprites.SetCell(sp.GetComponent<Renderer>(), 1, 1, 4, 2, false, new Color(0.88f, 0.92f, 0.98f, 1f), new Color(0.08f, 0.18f, 0.24f, 0f));
                 }
             }
 

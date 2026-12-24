@@ -188,7 +188,7 @@ namespace Filiz
             g.Sfx("fireball", 0.65f);
             if (g.Combat != null) g.Combat.AddTrauma(0.32f);
 
-            if (g.Player != null)
+            if (g.Player != null && (g.Player.Mega == null || !g.Player.Mega.IsAirborneClear))
             {
                 float dx = g.Player.Pos.x - c.pos.x, dz = g.Player.Pos.z - c.pos.z;
                 if (dx * dx + dz * dz <= (c.rad + 0.25f) * (c.rad + 0.25f))

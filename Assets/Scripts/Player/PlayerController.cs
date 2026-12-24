@@ -81,6 +81,8 @@ namespace Filiz
             spawn.y = GroundY(spawn.x, spawn.z);
             Pos = spawn;
             transform.position = spawn;
+            Mega = new MegabonkMovement();
+            Mega.Init(Game, this);
             BuildVisual();
             BuildFrame();
             UpdateToolVisual();
@@ -88,6 +90,9 @@ namespace Filiz
 
         /// <summary>Dash squash/stretch ve görsel efektler için karakterin gövdesi.</summary>
         public Transform Visual { get { return visual; } }
+        public MegabonkMovement Mega;
+        Transform playerShadowTr;
+        bool useActionSheet;
 
         Transform Pivot(string n, Transform parent, Vector3 lp)
         {
@@ -101,12 +106,22 @@ namespace Filiz
         {
             visual = new GameObject("Visual").transform;
             visual.SetParent(transform, false);
-            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, PixelSprites.Player, 0, 1, 4, 3, 1.92f, 1.92f, true, true, 0.55f, true);
+            useActionSheet = PixelSprites.PlayerAction != null;
+            Texture2D tex = useActionSheet ? PixelSprites.PlayerAction : PixelSprites.Player;
+            int rows = useActionSheet ? 4 : 3;
+            int initCol = useActionSheet ? 3 : 0;
+            int initRow = useActionSheet ? 2 : 1;
+            GameObject card = PixelSprites.CreateCard("PlayerSprite", visual, tex, initCol, initRow, 4, rows, 2.08f, 2.08f, true, true, 0.56f, true);
             Transform sh = card.transform.Find("Shadow");
-            if (sh != null) sh.localPosition = new Vector3(0f, 0.015f, 0.03f);
+            if (sh != null)
+            {
+                sh.SetParent(transform, false); // Anchor shadow directly to player ground root so jumping lifts body above shadow!
+                sh.localPosition = new Vector3(0f, 0.018f, 0.03f);
+                playerShadowTr = sh;
+            }
             Transform sp = card.transform.Find("Sprite");
             playerSpriteR = sp != null ? sp.GetComponent<Renderer>() : card.GetComponentInChildren<Renderer>();
-            PixelSprites.SetCell(playerSpriteR, 0, 1, 4, 3, false, Color.white);
+            PixelSprites.SetCell(playerSpriteR, initCol, initRow, 4, rows, false, Color.white);
         }
 
         void BuildFrame()
@@ -215,12 +230,49 @@ namespace Filiz
             Vector2 inp = ReadMoveInput();
             bool hasInput = inp.sqrMagnitude > 0.01f;
             if (hasInput) CancelAuto();
+
+            bool arena = Game != null && Game.Run != null && Game.Run.Active && Mega != null;
+            if (arena)
+            {
+                Vector3 wish = hasInput ? InputToWorld(inp) : Vector3.zero;
+                Mega.Tick(dt, inp, wish);
+                float sp = Mega.Speed;
+                moving = sp > 0.45f;
+                if (moving)
+                {
+                    Vector3 md = Mega.HorizVel / Mathf.Max(0.01f, sp);
+                    moveVelX = Game.Cam != null ? Vector3.Dot(md, Game.Cam.transform.right) : md.x;
+                    walkPhase += dt * sp * 1.95f;
+                    float targetYaw = Mathf.Atan2(md.x, md.z) * Mathf.Rad2Deg;
+                    Yaw = Mathf.MoveTowardsAngle(Yaw, targetYaw, 960f * dt);
+                    if (Mega.Grounded && !Mega.Sliding)
+                    {
+                        stepTimer -= dt * (sp / Cfg.WalkSpeed);
+                        if (stepTimer <= 0f)
+                        {
+                            stepTimer = 0.20f;
+                            Particles.Emit(Pos + new Vector3(0f, 0.04f, 0f), H("c4aa7e"), 2, 0.45f, 0.25f, 0.065f, 1.4f, 0.9f);
+                        }
+                    }
+                }
+                if (knockTimer > 0f)
+                {
+                    knockTimer -= dt;
+                    Vector3 kd = knockVel * dt;
+                    TryMove(kd.x, 0f);
+                    TryMove(0f, kd.z);
+                    knockVel = Vector3.Lerp(knockVel, Vector3.zero, dt * 5f);
+                }
+                transform.position = Pos;
+                return;
+            }
+
             moving = false;
             if (hasInput)
             {
                 Vector3 mv = InputToWorld(inp);
-                float runMul = Game != null && Game.Run != null && Game.Run.Active ? Game.Run.MoveSpeedMul : 1f;
-                float baseSpd = (Game != null && Game.Run != null && Game.Run.Active) ? Cfg.SprintSpeed : ((Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? Cfg.SprintSpeed : Cfg.WalkSpeed);
+                float runMul = 1f;
+                float baseSpd = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? Cfg.SprintSpeed : Cfg.WalkSpeed;
                 float speed = baseSpd * runMul;
                 Vector3 delta = mv * speed * dt;
                 TryMove(delta.x, 0f);
@@ -620,13 +672,21 @@ namespace Filiz
             {
                 if (Input.GetKeyDown(KeyCode.T)) { Game.Run.AutoAttack = !Game.Run.AutoAttack; Game.Sfx("click", 0.6f); }
                 if (inputLock > 0f) return;
-                if (Input.GetKeyDown(DashKeyPrimary))
+                // Optional quick dash on Q (Space is now full Megabonk Jump / Double-Jump / Slide-Hop!)
+                if (Input.GetKeyDown(KeyCode.Q))
                 {
                     if (Game.Combat != null && Game.Combat.TryDash(InputToWorld(ReadMoveInput()))) { CancelAuto(); return; }
                 }
-                if (!Game.PointerOverUI && HasHover && (Input.GetMouseButtonDown(0) || Input.GetMouseButton(0)))
+                if (!Game.PointerOverUI && (Input.GetMouseButtonDown(0) || Input.GetMouseButton(0)))
                 {
-                    if (Game.Combat != null && Game.Combat.CleaveAttack(HoverPoint) >= 0) swing = 1f;
+                    Vector3 aimPt = HoverPoint;
+                    if (Game.CursorLocked && Game.Cam != null)
+                    {
+                        Vector3 cf = Game.Cam.transform.forward; cf.y = 0f;
+                        if (cf.sqrMagnitude < 0.001f) cf = Vector3.forward; else cf.Normalize();
+                        aimPt = Pos + cf * 2.5f;
+                    }
+                    if ((Game.CursorLocked || HasHover) && Game.Combat != null && Game.Combat.CleaveAttack(aimPt) >= 0) swing = 1f;
                 }
                 return;
             }
@@ -1175,69 +1235,108 @@ namespace Filiz
             transform.position = p;
             knockTimer = 0f;
             knockVel = Vector3.zero;
+            if (Mega != null) Mega.Reset();
             if (View != null) View.EnsureChunksAround(p);
         }
 
-        // ------------------------------------------------------------------ animasyon
+        // ------------------------------------------------------------------ animasyon (16-Frame Megabonk Action Sheet!)
         void UpdateAnim(float dt)
         {
-            swing = Mathf.Max(0f, swing - dt * 5.2f);
+            swing = Mathf.Max(0f, swing - dt * 4.8f);
             bool hurt = Flash > 0f;
             bool dashing = Game != null && Game.Combat != null && Game.Combat.Dashing;
             Vector3 face = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
-            if (face.x < -0.05f) playerFlipX = true;
-            else if (face.x > 0.05f) playerFlipX = false;
+            float sideDot = (Game != null && Game.Cam != null) ? Vector3.Dot(face, Game.Cam.transform.right) : face.x;
+            if (sideDot < -0.06f) playerFlipX = true;
+            else if (sideDot > 0.06f) playerFlipX = false;
+
+            float jumpY = (Game != null && Game.Run != null && Game.Run.Active && Mega != null) ? Mega.HeightY : 0f;
+            if (playerShadowTr != null)
+            {
+                float shS = Mathf.Clamp(1f - jumpY * 0.14f, 0.38f, 1f);
+                playerShadowTr.localScale = new Vector3(2.08f * 0.82f * 0.56f * shS, 1f, 2.08f * 0.52f * 0.56f * shS);
+            }
 
             int col, row;
-            Vector3 locPos = Vector3.zero;
+            int rows = useActionSheet ? 4 : 3;
+            Vector3 locPos = new Vector3(0f, jumpY, 0f);
             Vector3 locScale = Vector3.one;
             float tiltZ = 0f;
 
-            if (hurt)
+            if (useActionSheet)
             {
-                row = 2; col = 0;
-                float sq = Mathf.Sin(Flash * Mathf.PI);
-                locScale = new Vector3(1f + sq * 0.18f, 1f - sq * 0.14f, 1f);
-            }
-            else if (swing > 0f)
-            {
-                row = 1; col = swing > 0.52f ? 2 : 3;
-                float punch = Mathf.Sin(swing * Mathf.PI);
-                locPos = new Vector3(swingDir.x * punch * 0.24f, punch * 0.06f, swingDir.z * punch * 0.24f);
-                locScale = new Vector3(1f + punch * 0.16f, 1f - punch * 0.10f, 1f);
-                tiltZ = (playerFlipX ? 1f : -1f) * punch * 9f;
-            }
-            else if (dashing)
-            {
-                row = 1; col = 1;
-                locPos = new Vector3(0f, 0.08f, 0f);
-                locScale = new Vector3(1.20f, 0.86f, 1f);
-                tiltZ = (playerFlipX ? 1f : -1f) * 12f;
-            }
-            else if (moving)
-            {
-                row = 0;
-                col = Mathf.FloorToInt(walkPhase) & 3;
-                float hop = Mathf.Abs(Mathf.Sin(walkPhase * Mathf.PI * 0.5f));
-                locPos = new Vector3(0f, hop * 0.11f, 0f);
-                locScale = new Vector3(1f + (0.5f - hop) * 0.09f, 1f + (hop - 0.5f) * 0.09f, 1f);
-                tiltZ = -moveVelX * 6.5f;
+                HeroAnimPose pose = (Game != null && Game.Run != null && Game.Run.Active && Mega != null)
+                    ? Mega.CurrentPose(hurt, swing > 0f)
+                    : (hurt ? HeroAnimPose.Hurt : swing > 0f ? HeroAnimPose.Slash : moving ? HeroAnimPose.Run : HeroAnimPose.Idle);
+
+                switch (pose)
+                {
+                    case HeroAnimPose.Run:
+                        row = 0; col = Mathf.FloorToInt(walkPhase) & 3;
+                        float hop = Mathf.Abs(Mathf.Sin(walkPhase * Mathf.PI * 0.5f));
+                        locPos.y += hop * 0.06f;
+                        tiltZ = -Mathf.Clamp(moveVelX, -1f, 1f) * 5.5f;
+                        break;
+                    case HeroAnimPose.JumpUp:
+                        row = 1; col = 0;
+                        locScale = new Vector3(0.94f, 1.10f, 1f);
+                        break;
+                    case HeroAnimPose.AirApex:
+                        row = 1; col = 1;
+                        break;
+                    case HeroAnimPose.Fall:
+                        row = 1; col = 2;
+                        locScale = new Vector3(0.96f, 1.06f, 1f);
+                        break;
+                    case HeroAnimPose.Land:
+                        row = 1; col = 3;
+                        locScale = new Vector3(1.16f, 0.84f, 1f);
+                        break;
+                    case HeroAnimPose.Slide:
+                        row = 2; col = 0;
+                        locPos.y -= 0.08f;
+                        locScale = new Vector3(1.08f, 0.94f, 1f);
+                        break;
+                    case HeroAnimPose.SlamDive:
+                        row = 2; col = 1;
+                        locScale = new Vector3(0.92f, 1.16f, 1f);
+                        break;
+                    case HeroAnimPose.Hurt:
+                        row = 2; col = 2;
+                        float sq = Mathf.Sin(Flash * Mathf.PI);
+                        locScale = new Vector3(1f + sq * 0.16f, 1f - sq * 0.12f, 1f);
+                        break;
+                    case HeroAnimPose.Slash:
+                        row = 3;
+                        col = swing > 0.72f ? 0 : swing > 0.42f ? 1 : swing > 0.16f ? 2 : 3;
+                        float punch = Mathf.Sin(swing * Mathf.PI);
+                        locPos += new Vector3(swingDir.x * punch * 0.22f, punch * 0.04f, swingDir.z * punch * 0.22f);
+                        locScale = new Vector3(1f + punch * 0.10f, 1f - punch * 0.05f, 1f);
+                        break;
+                    default: // Idle
+                        row = 2; col = 3;
+                        float br = Mathf.Sin(Time.time * 3.4f);
+                        locScale = new Vector3(1f - br * 0.02f, 1f + br * 0.025f, 1f);
+                        break;
+                }
+                if (dashing) locScale = new Vector3(1.16f, 0.88f, 1f);
             }
             else
             {
-                walkPhase = 0f;
-                moveVelX = 0f;
-                row = 1; col = 0;
-                float br = Mathf.Sin(Time.time * 3.4f);
-                locScale = new Vector3(1f - br * 0.02f, 1f + br * 0.03f, 1f);
+                if (hurt) { row = 2; col = 0; }
+                else if (swing > 0f) { row = 1; col = swing > 0.52f ? 2 : 3; }
+                else if (dashing) { row = 1; col = 1; }
+                else if (moving) { row = 0; col = Mathf.FloorToInt(walkPhase) & 3; }
+                else { row = 1; col = 0; }
             }
 
             visual.localPosition = locPos;
             visual.localRotation = Quaternion.Euler(0f, 0f, tiltZ);
             visual.localScale = locScale;
-            Color em = hurt ? new Color(Flash * 0.65f, Flash * 0.22f, Flash * 0.18f, 0f) : Color.black;
+            Color em = hurt ? new Color(Flash * 0.65f, Flash * 0.22f, Flash * 0.18f, 0f)
+                : (Mega != null && Mega.Slamming ? new Color(0.65f, 0.32f, 0.06f, 0f) : Color.black);
             Color heroTint = HeroCatalog.Current.spriteTint;
-            PixelSprites.SetCell(playerSpriteR, col, row, 4, 3, playerFlipX, heroTint, em);
+            PixelSprites.SetCell(playerSpriteR, col, row, 4, rows, playerFlipX, heroTint, em);
         }
     }
 }

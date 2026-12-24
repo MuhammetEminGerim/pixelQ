@@ -7,8 +7,8 @@ namespace Filiz
     /// <summary>TASK-04A: shared PNG sprite-sheet cache, card builder and UV atlas helpers.</summary>
     public static class PixelSprites
     {
-        static readonly string[] SheetNames = { "player", "rot", "trees", "nature", "camp", "flame", "crops", "decor", "tiles", "path_auto", "water_auto", "shadow", "monsters" };
-        static readonly Dictionary<string, Texture2D> sheets = new Dictionary<string, Texture2D>(12);
+        static readonly string[] SheetNames = { "player", "player_action", "rot", "trees", "nature", "camp", "flame", "crops", "decor", "tiles", "path_auto", "water_auto", "shadow", "monsters" };
+        static readonly Dictionary<string, Texture2D> sheets = new Dictionary<string, Texture2D>(16);
         static readonly MaterialPropertyBlock mpb = new MaterialPropertyBlock();
         static Mesh unitSpriteQuad, unitGroundQuad;
         static bool inited;
@@ -45,6 +45,7 @@ namespace Filiz
         }
 
         public static Texture2D Player { get { return Sheet("player"); } }
+        public static Texture2D PlayerAction { get { return Sheet("player_action"); } }
         public static Texture2D Rot { get { return Sheet("rot"); } }
         public static Texture2D Trees { get { return Sheet("trees"); } }
         public static Texture2D Nature { get { return Sheet("nature"); } }
@@ -127,6 +128,7 @@ namespace Filiz
             mr.shadowCastingMode = (lit && castShadow) ? ShadowCastingMode.TwoSided : ShadowCastingMode.Off;
             mr.receiveShadows = lit;
             SetCell(mr, col, row, cols, rows, false, Color.white);
+            BillboardDirector.Register(sp.transform);
 
             Texture2D shTex = Sheet("shadow");
             if (addShadow && shTex != null)

@@ -424,7 +424,8 @@ namespace Filiz
             }
 
             float hitDist = z.radius + 0.52f;
-            if (d < hitDist && z.atkCd <= 0f)
+            bool playerAirClear = z.kind != EnemyKind.Imp && Player != null && Player.Mega != null && Player.Mega.IsAirborneClear;
+            if (!playerAirClear && d < hitDist && z.atkCd <= 0f)
             {
                 z.atkCd = 1.05f;
                 Player.TakeHit(z.pos);

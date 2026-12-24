@@ -168,14 +168,37 @@ namespace Filiz
                 PixelUiKit.DrawIcon(i < g.Player.Hp ? "ic_heart" : "ic_heart_empty", new Rect(hx + i * 30f, vitR.y + 12f, 28f, 28f));
             ui.DrawLabel(new Rect(vitR.xMax - 74f, vitR.y + 12f, 62f, 28f), g.Player.Hp + "/" + run.MaxHp, 18, Color.white, TextAnchor.MiddleRight, true);
 
-            // Multi-charge Dash Bar
-            float dash01 = g.Combat != null ? g.Combat.DashReady01 : 1f;
-            int dCh = g.Combat != null ? g.Combat.DashCharges : 1;
-            int dMax = g.Combat != null ? g.Combat.MaxDashCharges : 1;
+            // Megabonk Jump Pips + Live Momentum Speedometer Bar
+            MegabonkMovement mg = g.Player.Mega;
+            float spd = mg != null ? mg.Speed : 0f;
+            int jLeft = mg != null ? mg.JumpsLeft : 2;
+            int jMax = mg != null ? mg.MaxJumps : 2;
+            int hopN = mg != null ? mg.HopChain : 0;
+            float spd01 = Mathf.Clamp01(spd / 16.5f);
+            Color spdCol = spd >= 12.5f ? Cfg.Hex("ff54d8") : spd >= 8.5f ? PixelUiKit.GoldLight : Cfg.Hex("58f0ff");
             PixelUiKit.DrawIcon("s_move", new Rect(hx, vitR.y + 52f, 28f, 28f));
-            PixelUiKit.GlowBar(new Rect(hx + 34f, vitR.y + 57f, 152f, 18f), dCh > 0 ? 1f : dash01, dCh > 0 ? Cfg.Hex("58f0ff") : Cfg.Hex("3878a8"), new Color(0.06f, 0.07f, 0.11f, 0.95f), Cfg.Hex("68b8d8"));
-            string dTxt = dMax > 1 ? Loc.T("hud_dash") + " " + dCh + "/" + dMax : Loc.T("hud_dash");
-            ui.DrawLabel(new Rect(hx + 194f, vitR.y + 52f, 102f, 28f), dTxt, 15, dCh > 0 ? Cfg.Hex("9ef8ff") : new Color(0.7f, 0.75f, 0.82f, 0.8f), TextAnchor.MiddleLeft, true);
+            PixelUiKit.GlowBar(new Rect(hx + 34f, vitR.y + 57f, 134f, 18f), Mathf.Max(0.08f, spd01), spdCol, new Color(0.06f, 0.07f, 0.11f, 0.95f), Cfg.Hex("68b8d8"));
+            string spdTxt = hopN >= 2 ? spd.ToString("0.0") + " · x" + hopN : Loc.F("hud_jump", jLeft, jMax);
+            ui.DrawLabel(new Rect(hx + 174f, vitR.y + 52f, 126f, 28f), spdTxt, 15, spdCol, TextAnchor.MiddleLeft, true);
+
+            // Subtle TPS Aim Dot when cursor is locked in Megabonk 360° camera
+            if (g.CursorLocked && !run.IsPausedByUI)
+            {
+                PixelUiKit.RectFill(new Rect(vw * 0.5f - 3f, vh * 0.5f - 3f, 6f, 6f), PixelUiKit.DarkOuter);
+                PixelUiKit.RectFill(new Rect(vw * 0.5f - 2f, vh * 0.5f - 2f, 4f, 4f), new Color(1f, 0.96f, 0.82f, 0.85f));
+            }
+            // High-speed slide-hop edge speed-lines feel!
+            if (spd > 9.8f && !run.IsPausedByUI)
+            {
+                float sa = Mathf.Clamp01((spd - 9.8f) / 6f) * 0.28f;
+                Color sc = new Color(0.85f, 0.97f, 1f, sa);
+                for (int k = 0; k < 6; k++)
+                {
+                    float ly = 160f + k * 145f + Mathf.Sin(Time.time * 18f + k) * 18f;
+                    PixelUiKit.RectFill(new Rect(0f, ly, 42f + (k % 2) * 26f, 3f), sc);
+                    PixelUiKit.RectFill(new Rect(vw - 42f - (k % 2) * 26f, ly + 40f, 42f + (k % 2) * 26f, 3f), sc);
+                }
+            }
 
             // 6-Slot Active Weapons Strip (Mythic Lv 6 glows crimson-gold!)
             float sx = m, sy = vitR.yMax + 10f;

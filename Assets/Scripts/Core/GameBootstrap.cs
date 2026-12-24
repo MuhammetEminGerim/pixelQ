@@ -60,6 +60,8 @@ namespace Filiz
         public JuiceDirector Juice;
         public TelegraphSystem Telegraphs;
         public AchievementSystem Achievements;
+        public BillboardDirector Billboards;
+        public JumpRampSystem Ramps;
         public RogueliteUI RogueliteUI;
 
         public const float CamLift = 0.72f;
@@ -67,6 +69,10 @@ namespace Filiz
         public float targetCamDist = Cfg.CamDistDefault;
         public float camYaw = Cfg.CamYawDefault;
         public float targetCamYaw = Cfg.CamYawDefault;
+        public float tpsPitch = 23f;
+        public float tpsDist = 11.4f;
+        public bool CursorLocked;
+        public bool IsMegabonkTps { get { return Run != null && Run.Active; } }
 
         bool rmbTracking, rmbDragged;
         Vector3 rmbStart;
@@ -208,9 +214,15 @@ namespace Filiz
             Telegraphs.Init(this);
             Achievements = new AchievementSystem();
             Achievements.Init(this);
+            Billboards = new GameObject("BillboardDirector").AddComponent<BillboardDirector>();
+            Billboards.Init();
+            Ramps = new GameObject("JumpRamps").AddComponent<JumpRampSystem>();
+            Ramps.Init(this);
+            Sky = new GameObject("SkyBackdrop").AddComponent<SkyBackdrop>();
+            Sky.Init(this, Cam);
+            Sky.gameObject.SetActive(false);
             RogueliteUI = new RogueliteUI();
             RogueliteUI.Init(this);
-            Sky = null;
 
             Focus = Cfg.CampCenter;
             bool testMode = selfTest || persistTest || shotsDir != null;
@@ -340,16 +352,32 @@ namespace Filiz
             Player.Teleport(CampSpawnPoint());
             Player.inputLock = 0.25f;
             Focus = Player.Pos;
+            camYaw = targetCamYaw = 0f;
+            tpsPitch = 18.5f;
+            tpsDist = 11.2f;
             Clock.SetHour(15.5f);
             if (Weather != null) Weather.SetWeather(WeatherKind.Sunny, true);
             if (Arena != null) Arena.ResetCrates();
             if (Run != null) Run.StartRun();
+            if (Sky != null) Sky.gameObject.SetActive(true);
+            SetCursorLock(!(selfTest || persistTest || shotsDir != null));
             Audio.Sfx("levelup", 0.7f);
+        }
+
+        public void SetCursorLock(bool locked)
+        {
+            CursorLocked = locked;
+            Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !locked;
         }
 
         public void StartGame(bool rot)
         {
             if (Run != null) Run.StopRun();
+            if (Sky != null) Sky.gameObject.SetActive(false);
+            SetCursorLock(false);
+            if (Cam != null) Cam.fieldOfView = Cfg.CamFov;
+            camYaw = targetCamYaw = Cfg.CamYawDefault;
             RotMode = rot;
             State = GameState.Playing;
             Player.inputLock = 0.35f;
@@ -385,6 +413,10 @@ namespace Filiz
                 if (Zombies != null) Zombies.ResetForRun();
                 if (XpOrbs != null) XpOrbs.ClearAll();
                 if (Weapons != null) Weapons.ResetForRun();
+                if (Telegraphs != null) Telegraphs.ClearAll();
+                if (Sky != null) Sky.gameObject.SetActive(false);
+                SetCursorLock(false);
+                camYaw = targetCamYaw = 0f;
                 State = GameState.Title;
                 if (RogueliteUI != null) RogueliteUI.MetaShopOpen = openMeta;
                 return;
@@ -777,7 +809,36 @@ namespace Filiz
 
         public void AdjustZoom(float wheel)
         {
-            targetCamDist = Mathf.Clamp(targetCamDist - wheel * 5.2f, Cfg.ZoomMin, Cfg.ZoomMax);
+            if (IsMegabonkTps) tpsDist = Mathf.Clamp(tpsDist - wheel * 3.8f, 7.2f, 20.0f);
+            else targetCamDist = Mathf.Clamp(targetCamDist - wheel * 5.2f, Cfg.ZoomMin, Cfg.ZoomMax);
+        }
+
+        void HandleMegabonkTpsCamera(float dt)
+        {
+            bool testMode = selfTest || persistTest || shotsDir != null;
+            bool shouldAllowLock = State == GameState.Playing && IsMegabonkTps && (Run == null || !Run.IsPausedByUI);
+            if (!shouldAllowLock)
+            {
+                if (CursorLocked) SetCursorLock(false);
+                return;
+            }
+            if (!testMode)
+            {
+                if (Input.GetKeyDown(KeyCode.Tab)) SetCursorLock(!CursorLocked);
+                else if (!CursorLocked && Input.GetMouseButtonDown(0) && !PointerOverUI) SetCursorLock(true);
+            }
+            if (CursorLocked)
+            {
+                float mx = Input.GetAxis("Mouse X");
+                float my = Input.GetAxis("Mouse Y");
+                targetCamYaw += mx * 3.4f;
+                tpsPitch = Mathf.Clamp(tpsPitch - my * 2.2f, 10f, 38f);
+            }
+            else if (Input.GetMouseButton(1) && !PointerOverUI)
+            {
+                targetCamYaw += Input.GetAxis("Mouse X") * 3.8f;
+                tpsPitch = Mathf.Clamp(tpsPitch - Input.GetAxis("Mouse Y") * 2.4f, 10f, 38f);
+            }
         }
 
         void HandleCameraRightClick()
@@ -871,11 +932,14 @@ namespace Filiz
                 }
             }
 
-            // yumuşak izometrik/perspektif kamera (döndürme + zoom)
-            HandleCameraRightClick();
+            // yumuşak izometrik/perspektif veya Megabonk 360° TPS kamera + Dinamik Hız FOV!
+            if (IsMegabonkTps) HandleMegabonkTpsCamera(dt);
+            else HandleCameraRightClick();
+            if (Sky != null && Sky.gameObject.activeSelf != IsMegabonkTps) Sky.gameObject.SetActive(IsMegabonkTps);
+
             targetCamDist = Mathf.Clamp(targetCamDist, Cfg.ZoomMin, Cfg.ZoomMax);
-            camDist = Mathf.Lerp(camDist, targetCamDist, 1f - Mathf.Exp(-10f * dt));
-            camYaw = Mathf.LerpAngle(camYaw, targetCamYaw, 1f - Mathf.Exp(-12f * dt));
+            camDist = Mathf.Lerp(camDist, IsMegabonkTps ? tpsDist : targetCamDist, 1f - Mathf.Exp(-10f * dt));
+            camYaw = Mathf.LerpAngle(camYaw, targetCamYaw, 1f - Mathf.Exp(-14f * dt));
 
             Vector3 target;
             if (State == GameState.Title)
@@ -884,16 +948,23 @@ namespace Filiz
                 target = Cfg.CampCenter + new Vector3(0.5f + Mathf.Sin(tt * 0.12f) * 1.4f, 0f, 0.4f + Mathf.Cos(tt * 0.1f) * 1.1f);
             }
             else target = Player.Pos;
-            Focus = Vector3.Lerp(Focus, target, 1f - Mathf.Exp(-5f * dt));
+            Focus = Vector3.Lerp(Focus, target, 1f - Mathf.Exp(-(IsMegabonkTps ? 12f : 5f) * dt));
             float lim = Cfg.N * 0.5f - 9f;
+            float liftY = IsMegabonkTps ? (1.28f + (Player != null && Player.Mega != null ? Player.Mega.HeightY * 0.65f : 0f)) : CamLift;
             Vector3 cf = new Vector3(Mathf.Clamp(Focus.x, -lim, lim), Focus.y, Mathf.Clamp(Focus.z, -lim, lim));
-            Vector3 lookTarget = cf + new Vector3(0f, CamLift, 0f);
-            float pitch = CameraPitch();
+            Vector3 lookTarget = cf + new Vector3(0f, liftY, 0f);
+            float pitch = IsMegabonkTps ? tpsPitch : CameraPitch();
             Quaternion camRot = Quaternion.Euler(pitch, camYaw, 0f);
             camForward = camRot * Vector3.forward;
             Cam.transform.rotation = camRot;
+            float wantFov = IsMegabonkTps
+                ? Mathf.Lerp(48f, 62f, Player != null && Player.Mega != null ? Mathf.InverseLerp(6f, 16.5f, Player.Mega.Speed) : 0f)
+                : Cfg.CamFov;
+            Cam.fieldOfView = Mathf.Lerp(Cam.fieldOfView, wantFov, 1f - Mathf.Exp(-8f * dt));
             Vector3 shake = Combat != null ? Combat.ShakeOffset : Vector3.zero;
-            Cam.transform.position = lookTarget - camForward * camDist + shake;
+            Vector3 camPos = lookTarget - camForward * camDist + shake;
+            if (camPos.y < 1.1f) camPos.y = 1.1f;
+            Cam.transform.position = camPos;
             if (Weather != null) Weather.Tick(dt);
             if (PondFish != null) PondFish.Tick(dt);
         }
@@ -1031,7 +1102,7 @@ namespace Filiz
                 "camera HD-2D perspective fov=" + Cam.fieldOfView.ToString("0.0") + " pitch=" + pitch.ToString("0.0") + " yaw=" + yaw.ToString("0.0") + " zoomMax=" + Cfg.ZoomMax);
             Color bgWant = Cfg.Hex("293d1f");
             float bgDiff = Mathf.Abs(Cam.backgroundColor.r - bgWant.r) + Mathf.Abs(Cam.backgroundColor.g - bgWant.g) + Mathf.Abs(Cam.backgroundColor.b - bgWant.b);
-            Check(ref pass, ref fail, !RenderSettings.fog && Sky == null && bgDiff < 0.02f && Cam.clearFlags == CameraClearFlags.SolidColor,
+            Check(ref pass, ref fail, !RenderSettings.fog && (Sky == null || !Sky.gameObject.activeSelf) && bgDiff < 0.02f && Cam.clearFlags == CameraClearFlags.SolidColor,
                 "HD-2D backdrop: no fog, bg=#293d1f (diff=" + bgDiff.ToString("0.000") + ")");
             Ray topRay = Cam.ViewportPointToRay(new Vector3(0.5f, 1f, 0f));
             Check(ref pass, ref fail, topRay.direction.y < -0.15f && topRay.direction.y > -0.92f,
@@ -1534,8 +1605,14 @@ namespace Filiz
             HeroCatalog.Selected = HeroId.SunRanger;
             StartArenaRun();
             Player.inputLock = 999f;
-            bool rlInit = Run.Active && PixelSprites.Monsters != null && Shrines.All.Count >= 11 && Run.WeaponLv[(int)WeaponId.Sunblade] == 1
+            bool rlInit = Run.Active && PixelSprites.Monsters != null && PixelSprites.PlayerAction != null && Shrines.All.Count >= 11 && Ramps.Ramps.Count >= 8 && IsMegabonkTps && Run.WeaponLv[(int)WeaponId.Sunblade] == 1
                 && PixelUiKit.HasPixelFont && PixelUiKit.HasIconAtlas && Combat.MaxDashCharges == 2;
+            // Test Megabonk Movement: Jump, Ramp Sample & Air Bonk Slam!
+            bool megaOk = Player.Mega != null && Player.Mega.MaxJumps >= 2;
+            Player.Mega.Tick(0.05f, Vector2.up, Vector3.forward);
+            Player.Mega.StartGroundSlam();
+            float rH; Vector3 rD; bool rLip;
+            bool rampSampleOk = Ramps.SampleRamp(Ramps.Ramps[0].center, out rH, out rD, out rLip) && rH > 0.1f;
             // Spawn 5 enemy archetypes + test hybrid cleave & XP orb spawn
             Zombies.SpawnArchetype(Player.Pos + new Vector3(1.4f, 0f, 0.3f), EnemyKind.Slime);
             Zombies.SpawnArchetype(Player.Pos + new Vector3(1.6f, 0f, -0.4f), EnemyKind.Imp);
@@ -1581,8 +1658,8 @@ namespace Filiz
             Meta.Data.bankGold += 200;
             int rankBefore = Meta.GetRank(MetaStat.Damage);
             bool metaBuyOk = rankBefore >= MetaProgression.MaxRank || Meta.Buy(MetaStat.Damage);
-            Check(ref pass, ref fail, rlInit && archetypesOk && draftOk && rerollOk && pickOk && evoOk && chestOk && telOk && dpsOk && shrineOk && bossSpawned && bossKilled && summaryOk && metaBuyOk,
-                "ROGUELITE: PixelFont+Icons, 3 Heroes, 6 Mythic Evolutions, Jackpot Chest, Telegraphs, DPS, Bosses, Achievements & Meta Shop ok");
+            Check(ref pass, ref fail, rlInit && megaOk && rampSampleOk && archetypesOk && draftOk && rerollOk && pickOk && evoOk && chestOk && telOk && dpsOk && shrineOk && bossSpawned && bossKilled && summaryOk && metaBuyOk,
+                "ROGUELITE: Megabonk TPS+360 Billboards, Jump/Slam/Ramps, 16-Frame Action Sheet, PixelFont+Icons, 3 Heroes, 6 Mythic Evolutions, Jackpot Chest, Telegraphs, DPS & Achievements ok");
 
             Log("SELFTEST DONE pass=" + pass + " fail=" + fail);
             yield return new WaitForSecondsRealtime(0.2f);
@@ -1631,11 +1708,13 @@ namespace Filiz
             yield return Shot("07_meta_shop.png");
             RogueliteUI.MetaShopOpen = false;
 
-            // 02: Arena Horde Action (5 monster archetypes + XP gems + Cleave slash + Combo!)
+            // 02: Megabonk 3. Şahıs Aksiyon (Alçak TPS kamera + Gökyüzü Ufku + Rampa + 5 Canavar + XP Kristalleri!)
             StartArenaRun();
             Player.inputLock = 999f;
-            targetCamDist = camDist = 14.5f;
-            Clock.SetHour(17.4f);
+            tpsPitch = 18.0f;
+            tpsDist = 11.0f;
+            targetCamYaw = camYaw = 24f;
+            Clock.SetHour(16.6f);
             Run.WeaponLv[(int)WeaponId.Sunblade] = 3;
             Run.WeaponLv[(int)WeaponId.Scythes] = 2;
             Run.WeaponLv[(int)WeaponId.Lightning] = 2;
@@ -1688,9 +1767,12 @@ namespace Filiz
                 yield return Shot("05_shrine_chest.png");
             }
 
-            // 06: Giant Boss Fight + Red Ground Danger Telegraphs + Hades Boss HP Bar!
+            // 06: Giant Boss Fight in Megabonk 360° TPS + Sky Horizon + Red Ground Danger Telegraphs + Hades Boss HP Bar!
             if (Run.DraftOpen) Run.PickCard(0);
-            Clock.SetHour(19.2f);
+            Clock.SetHour(18.6f);
+            tpsPitch = 17.5f;
+            tpsDist = 11.4f;
+            targetCamYaw = camYaw = -18f;
             Player.Teleport(CampSpawnPoint());
             Focus = Player.Pos;
             Zombies.ResetForRun();
